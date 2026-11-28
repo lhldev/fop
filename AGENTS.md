@@ -6,13 +6,15 @@
 
 It pairs a strict, rubric-compliant **Java backend** and **Graphical User Interface (GUI)** with a **Retrieval-Augmented Generation (RAG) & MCP financial harness** powered by **`ilmu-glm-5.3`** (YTL AI Labs' sovereign Malaysian LLM; *note: verify any institutional partnership phrasing against official citations before including in the final report cover/intro*). **`docker-compose.yml` (`docker compose`) is the single source of compilation, verification, test, and runtime truth**—we compile, audit, test, and run the entire stack exclusively through Docker Compose:
 
-- **Java Backend (Core System of Record):** Owns all domain entities, inheritance hierarchies, business rules, custom validation exceptions, plain-array (`T[]` + `int count`) data structures, zero-dependency JSON serialization/parsing, and `.txt` file persistence. Compiled and verified inside the multi-stage `Dockerfile` (`eclipse-temurin:21-jdk`).
-- **GUI Frontend:** Web-based interface (static HTML/CSS/Vanilla JS in `src/main/resources/web/` served directly by the Java `HttpServer`) communicating strictly with the Java backend over HTTP/JSON.
+- **Java Backend (Core System of Record):** Owns all domain entities, inheritance hierarchies, business rules, custom validation exceptions, plain-array (`T[]` + `int count`) data structures, analytics/visualization aggregations, zero-dependency JSON serialization/parsing, and `.txt` file persistence. Compiled and verified inside the multi-stage `Dockerfile` (`eclipse-temurin:21-jdk`).
+- **Two-Tab GUI Frontend (AI Harness + Interactive Financial Visualizer):** Web-based interface (static HTML/CSS/Vanilla JS in `src/main/resources/web/` served directly by the Java `HttpServer`) communicating strictly with the Java backend over HTTP/JSON, organized into two primary views:
+  1. **Tab 1 — AI Financial Harness (`ilmu-glm-5.3` + RAG + MCP Console):** Conversational & action studio where the Pi agent queries Malaysian financial knowledge (`knowledge/`) and calls MCP tools to **both query and mutate** accounts, DuitNow/FPX feeds, transactions, and budgets.
+  2. **Tab 2 — Interactive Financial Visualizer & Ledger Dashboard:** Visual analytics and CRUD dashboard featuring zero-dependency SVG/Canvas charts (**Category Spending Breakdown**, **Monthly Income vs. Expense Cashflow**, **Budget Burn-Rate Gauges**, **Polymorphic Account Distribution**, and **Flagged Anomaly Badges**) powered by `GET /api/analytics/summary`, automatically refreshing whenever the AI Harness mutates state via MCP.
 - **AI, RAG & MCP Harness (Wrapped Pi Agent Runtime in `docker-compose` + Java Fallback):**
   - **Wrapped Pi Agent Harness (Zero Custom LLM/MCP/Tool-Loop Code):** Instead of writing custom MCP protocol clients, tool-call orchestration loops, or LLM SDK logic, the runtime container **wraps the `@earendil-works/pi-coding-agent` CLI** (`pi --print --no-session --agent-dir /app/pi-config --model ilmu/ilmu-glm-5.3`). Pi natively handles model routing, multi-turn tool calling, `pi-config/mcp.json` server lifecycle, and `codemode` / `tool_search`.
   - **Primary LLM (`ilmu-glm-5.3` via `pi-config/models.json`):** Configured declaratively in the agent directory `pi-config/models.json` (`PI_CODING_AGENT_DIR=/app/pi-config`) under an `ilmu` provider (`"api": "openai-completions"`, `"baseUrl": "https://api.ilmu.ai/v1"`, `"apiKey": "${ILMU_API_KEY}"`, `"models": [{ "id": "ilmu-glm-5.3" }, { "id": "ilmu-glm-5.3-flash" }]`). No fine-tuned model is used.
   - **Malaysian Financial Knowledge RAG (`knowledge/` + Pi MCP/Tools):** Curated local corpus of Malaysian finance documents (BNM, DuitNow/FPX, EPF/KWSP, LHDN student/lifestyle tax reliefs, PIDM, ASNB, PTPTN, and student budgeting rules) retrieved via the RAG MCP server or Pi's native file/search tools over `knowledge/` and synthesized by `ilmu-glm-5.3`.
-  - **Mock Malaysian Bank & Financial Analyzer MCP Servers (`pi-config/mcp.json`):** Registered in `pi-config/mcp.json` (`stdio` child processes spawned by Pi inside the unified runtime container); Pi discovers and calls their tools automatically while all state reads/writes go strictly through documented Java backend endpoints (`FOP_BACKEND_URL=http://127.0.0.1:8080`).
+  - **Bidirectional Mock Malaysian Bank & Financial Analyzer MCP Servers (`pi-config/mcp.json`):** Registered in `pi-config/mcp.json` (`stdio` child processes spawned by Pi inside the unified runtime container); Pi discovers and calls their tools automatically to **both query analytics and mutate financial state** while routing all reads, calculations, and mutations strictly through documented Java backend endpoints (`FOP_BACKEND_URL=http://127.0.0.1:8080`).
   - **API-Resilient Deterministic Fallback:** When `ILMU_API_KEY` is unset, `ILMU_MODE=offline` is set for deterministic testing/comparison, or the live API returns HTTP `429` (`x-ilmu-error-code: billing.token_quota_exhausted`), `402`, `5xx`, or times out, the Java backend seamlessly falls back to its built-in deterministic plain-array rule & keyword RAG engine over `data/*.txt` and `knowledge/*.md`.
 
 ---
@@ -172,20 +174,20 @@ Do **not** implement custom OpenAI HTTP clients, tool-call loops, or MCP client 
      }
    }
    ```
-3. **Declarative MCP Discovery & Tool Execution (`pi-config/mcp.json`):**
-   Register the MCP servers in `pi-config/mcp.json` (`stdio`). Because `pi-config/` is loaded as the agent directory, Pi loads these MCP servers unconditionally without interactive project-trust prompts, spawns them as child processes in the same container, exposes their tools (`mcp__<server>__<tool>`), and executes tool calls when `ilmu-glm-5.3` requests them. The MCP servers query the Java backend via `FOP_BACKEND_URL` (default `http://127.0.0.1:8080`):
+3. **Declarative MCP Discovery & Bidirectional Tool Execution (`pi-config/mcp.json`):**
+   Register the MCP servers in `pi-config/mcp.json` (`stdio`). Because `pi-config/` is loaded as the agent directory, Pi loads these MCP servers unconditionally without interactive project-trust prompts, spawns them as child processes in the same container, exposes their tools (`mcp__<server>__<tool>`), and executes tool calls when `ilmu-glm-5.3` requests them. The MCP servers **both query and mutate state** by calling the Java backend via `FOP_BACKEND_URL` (default `http://127.0.0.1:8080`):
    ```json
    {
      "mcpServers": {
        "malaysian-bank": {
          "command": "node",
          "args": ["/app/mcp/bank-server.js"],
-         "description": "Mock Malaysian Bank & DuitNow/FPX feed querying the Java backend API"
+         "description": "Mock Malaysian Bank & DuitNow/FPX feed querying and mutating accounts/transactions via Java backend API"
        },
        "financial-analyzer": {
          "command": "node",
          "args": ["/app/mcp/analyzer-server.js"],
-         "description": "Spending anomaly detector and student budget analyzer querying Java backend API"
+         "description": "Spending anomaly detector, visualizer analytics query, and budget mutator via Java backend API"
        },
        "malaysian-finance-rag": {
          "command": "node",
@@ -194,6 +196,43 @@ Do **not** implement custom OpenAI HTTP clients, tool-call loops, or MCP client 
        }
      }
    }
+   ```
+
+   #### Bidirectional MCP Tool Contract & Visualizer Data Flow
+   Because `stdio` MCP servers are ephemeral per `pi --print` invocation and FOP Part A §2 requires Java to own all core calculations and `.txt` persistence, the MCP servers act as the Pi agent's **read/write tool bridge** into the Java backend, while `GET /api/analytics/summary` feeds **both** the `financial-analyzer` MCP server and the GUI's **Interactive Visualizer Tab**:
+
+   | MCP Server | Exposed MCP Tools (`mcp__<server>__<tool>`) | Backing Java Endpoint / Source |
+   |---|---|---|
+   | `malaysian-bank` | `list_accounts`, `create_account`, `delete_account`, `list_transactions`, `create_transaction`, `transfer_funds`, `sync_duitnow_feed` *(simulates importing Maybank2u / TNG eWallet / DuitNow QR statement rows)* | `GET/POST/DELETE /api/accounts`, `GET/POST/DELETE /api/transactions` |
+   | `financial-analyzer` | `get_analytics_summary` *(fetches category breakdown, cashflow, budget gauges, anomalies)*, `list_budgets`, `upsert_budget`, `delete_budget` | `GET /api/analytics/summary`, `GET/POST/PUT/DELETE /api/budgets` |
+   | `malaysian-finance-rag` | `search_knowledge`, `get_document` | `/app/knowledge/*.md` (`SOURCE\|TITLE\|URL\|UPDATED_DATE`) |
+
+   ```text
+   ┌─────────────────────────────────────────────────────────────────────────────┐
+   │                    GUI Frontend (Two-Tab Interface)                         │
+   │                                                                             │
+   │  [Tab 1: AI Financial Harness]         [Tab 2: Interactive Visualizer]      │
+   │  Chat & action studio (ilmu-glm-5.3)   SVG/Canvas Charts, Budget Gauges,    │
+   │  POST /api/ai/advice                   Ledger, Anomalies (auto-refreshes)   │
+   └──────────────┬──────────────────────────────────────────┬───────────────────┘
+                  │                                          │
+                  ▼                                          │ GET /api/analytics/summary
+   ┌──────────────────────────────┐                          │ GET /api/accounts, etc.
+   │ Pi Agent (ilmu-glm-5.3)      │                          │
+   │ Calls MCP Tools (Read/Write):│                          │
+   │ • malaysian-bank MCP         │                          │
+   │ • financial-analyzer MCP     │                          │
+   │ • malaysian-finance-rag MCP  │                          │
+   └──────────────┬───────────────┘                          │
+                  │ HTTP JSON calls to                       │
+                  │ http://127.0.0.1:8080/api/...            │
+                  ▼                                          ▼
+   ┌─────────────────────────────────────────────────────────────────────────────┐
+   │               Java Backend (Authoritative System of Record)                 │
+   │  • Validates business rules & throws Custom Exceptions                      │
+   │  • Mutates Plain Arrays (T[] + int count) & persists to data/*.txt          │
+   │  • Computes GET /api/analytics/summary using plain-array BigDecimal math    │
+   └─────────────────────────────────────────────────────────────────────────────┘
    ```
 
 ### 4.2 Malaysian Financial Knowledge RAG Pipeline
@@ -237,17 +276,27 @@ Do **not** implement custom OpenAI HTTP clients, tool-call loops, or MCP client 
   - `GET /api/accounts`, `POST /api/accounts`, `DELETE /api/accounts/{id}`
   - `GET /api/transactions?accountId=&category=&type=&q=&sortBy=date|amount&order=asc|desc` *(filtering and sorting **must** execute in Java using manual plain-array loops and manual insertion/bubble sort)*, `POST /api/transactions`, `DELETE /api/transactions/{id}`
   - `GET /api/budgets`, `POST /api/budgets`, `PUT /api/budgets/{id}`, `DELETE /api/budgets/{id}` *(exercises manual left-shift array deletion on `BudgetRepository`)*
-  - `POST /api/ai/advice` *(triggers savings tips, unusual expense flagging, and RAG query via `ilmu-glm-5.3` or deterministic fallback)*
+  - `GET /api/analytics/summary` *(computed in Java using plain-array `T[]` + `int count` loops and `BigDecimal` math; returns category spending breakdown, monthly income vs. expense cashflow series, budget utilization & burn-rate gauges, polymorphic account type distribution, and flagged anomaly list—shared by both `mcp__financial-analyzer__get_analytics_summary` and Tab 2 of the GUI)*
+  - `POST /api/ai/advice` *(invokes the Pi harness or deterministic fallback to answer Malaysian finance RAG queries, trigger MCP bank/budget mutations, and return structured savings tips + anomaly explanations)*
   - `GET /api/system/persistence-status` *(returns `.txt` file paths, record counts, and last reload/save timestamps for GUI proof)*
   - `POST /api/system/reload` *(re-reads `data/*.txt` on demand; catches `CorruptedDataFileException` and returns HTTP `422` error JSON so corrupted-file handling can be demonstrated live in the GUI error banner)*
 
-### 5.2 GUI Requirements (Part A §3 & Report Section 4)
+### 5.2 GUI Requirements: Two-Tab Architecture (Part A §3 & Report Section 4)
 - A working **GUI is mandatory** (console-only programs are rejected; well-designed GUIs earn higher hackathon marks, while feature correctness is paramount).
-- The GUI must visually demonstrate and allow screenshotting:
-  1. **Main dashboard & all planned features** (accounts, polymorphic transactions, category budgets, server-backed filtering/sorting).
-  2. **Custom exception error banners** for every custom exception class when invalid input is submitted (or when `POST /api/system/reload` encounters a malformed `.txt` line).
-  3. **AI Financial Advisor & Anomaly Detector** (`ilmu-glm-5.3` RAG advice with citations + unusual expense badges + visible Live/Fallback status).
-  4. **Persistence across restarts** (status indicator + reload verification after `docker compose restart`).
+- The web GUI (`src/main/resources/web/`) must implement a **Two-Tab Interface** plus persistent status/error banners that allow screenshotting every required deliverable:
+  1. **Tab 1 — AI Financial Harness (`ilmu-glm-5.3` + RAG + MCP Studio):**
+     - Interactive prompt console & quick-action chips (e.g., *"Sync DuitNow/TNG feed via MCP"*, *"Audit my food budget & flag anomalies"*, *"How do PTPTN & LHDN lifestyle reliefs work?"*).
+     - Displays the live/fallback mode badge (`"Pi Harness + ILMU-GLM-5.3 RAG (Live)"` vs. `"Deterministic RAG Fallback (Offline)"`), MCP tool actions performed, cited Malaysian finance RAG sources (`knowledge/*.md`), and concrete RM savings recommendations.
+     - Whenever an AI turn mutates state via MCP tools, the GUI automatically refreshes `GET /api/analytics/summary` and the ledger so switching to Tab 2 immediately reflects the new state.
+  2. **Tab 2 — Interactive Financial Visualizer & Ledger Dashboard:**
+     - **Visual Analytics Charts** (rendered with clean zero-dependency SVG/HTML5 Canvas from `GET /api/analytics/summary`):
+       - **Category Spending Breakdown Chart** (donut/bar chart of MYR spent per category with % share).
+       - **Monthly Income vs. Expense Cashflow Chart** (comparative bar/trend chart of income, expenses, fees, and net savings).
+       - **Budget Burn-Rate & Threshold Gauges** (visual progress bars per category showing spent vs. `MONTHLY_LIMIT_MYR`, changing color when crossing `ALERT_THRESHOLD_PCT` or exceeding 100%).
+       - **Polymorphic Account & Asset Distribution** (`SavingsAccount` vs. `StudentEWalletAccount` vs. `StablecoinAccount` balances and polymorphic fee/rule indicators).
+     - **Interactive Ledger & CRUD Controls:** Create/delete polymorphic accounts and transactions, create/update/delete category budgets, inspect **Flagged Unusual Expense Badges** ($>2\times$ category average), and filter/sort transactions via Java backend query parameters.
+  3. **Custom Exception Error Banners:** Visible top banner rendering the exact exception class (`InvalidTransactionAmountException`, `InsufficientBalanceException`, `BudgetLimitExceededException`, `DuplicateAccountException`, `EntityNotFoundException`, `CorruptedDataFileException`), HTTP status, and message whenever invalid input is submitted or `POST /api/system/reload` encounters a corrupted `.txt` line.
+  4. **Persistence Across Restarts Bar:** Live indicator backed by `GET /api/system/persistence-status` and `POST /api/system/reload` showing `data/*.txt` paths, record counts, and verification after `docker compose restart`.
 
 ---
 
