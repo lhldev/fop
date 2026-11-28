@@ -2,20 +2,17 @@
 
 ## 1. Project Overview
 
-**fop — Self-Hosted Malaysian Fintech & Personal Finance Harness** is a **Track 8 (Fintech & Personal Finance — Student Budget & Expense Tracker)** system built for the Universiti Malaya **WIX1002 Fundamentals of Programming (FOP)** project.
+**fop — Self-Hosted Malaysian Fintech & Personal Finance Harness** is a **Track 8 (Fintech & Personal Finance — Student Budget & Expense Tracker)** system for the Universiti Malaya **WIX1002 Fundamentals of Programming (FOP)** project (`FOP_Project_Report_Template.pdf`).
 
-It pairs a strict, rubric-compliant **Java backend** and **Graphical User Interface (GUI)** with a **Retrieval-Augmented Generation (RAG) & MCP financial harness** powered by **`ilmu-glm-5.3`** (YTL AI Labs' sovereign Malaysian LLM; *note: verify any institutional partnership phrasing against official citations before including in the final report cover/intro*). **`docker-compose.yml` (`docker compose`) is the single source of compilation, verification, test, and runtime truth**—we compile, audit, test, and run the entire stack exclusively through Docker Compose:
+`docker-compose.yml` is the single source of compilation, audit, test, and runtime truth (`WORKDIR /app`), while zero-dependency relative defaults ensure the `.zip` archive also compiles and runs directly on a bare host JDK 21:
 
-- **Java Backend (Core System of Record):** Owns all domain entities, inheritance hierarchies, business rules, custom validation exceptions, plain-array (`T[]` + `int count`) data structures, analytics/visualization aggregations, zero-dependency JSON serialization/parsing, and `.txt` file persistence. Compiled and verified inside the multi-stage `Dockerfile` (`eclipse-temurin:21-jdk`).
-- **Two-Tab GUI Frontend (AI Harness + Interactive Financial Visualizer):** Web-based interface (static HTML/CSS/Vanilla JS in `src/main/resources/web/` served directly by the Java `HttpServer`) communicating strictly with the Java backend over HTTP/JSON, organized into two primary views:
-  1. **Tab 1 — AI Financial Harness (`ilmu-glm-5.3` + RAG + MCP Console):** Conversational & action studio where the Pi agent queries Malaysian financial knowledge (`knowledge/`) and calls MCP tools to **both query and mutate** accounts, DuitNow/FPX feeds, transactions, and budgets.
-  2. **Tab 2 — Interactive Financial Visualizer & Ledger Dashboard:** Visual analytics and CRUD dashboard featuring zero-dependency SVG/Canvas charts (**Category Spending Breakdown**, **Monthly Income vs. Expense Cashflow**, **Budget Burn-Rate Gauges**, **Polymorphic Account Distribution**, and **Flagged Anomaly Badges**) powered by `GET /api/analytics/summary`, automatically refreshing whenever the AI Harness mutates state via MCP.
-- **AI, RAG & MCP Harness (Wrapped Pi Agent Runtime in `docker-compose` + Java Fallback):**
-  - **Wrapped Pi Agent Harness (Zero Custom LLM/MCP/Tool-Loop Code):** Instead of writing custom MCP protocol clients, tool-call orchestration loops, or LLM SDK logic, the runtime container **wraps the `@earendil-works/pi-coding-agent` CLI** (`pi --print --no-session --agent-dir /app/pi-config --model ilmu/ilmu-glm-5.3`). Pi natively handles model routing, multi-turn tool calling, `pi-config/mcp.json` server lifecycle, and `codemode` / `tool_search`.
-  - **Primary LLM (`ilmu-glm-5.3` via `pi-config/models.json`):** Configured declaratively in the agent directory `pi-config/models.json` (`PI_CODING_AGENT_DIR=/app/pi-config`) under an `ilmu` provider (`"api": "openai-completions"`, `"baseUrl": "https://api.ilmu.ai/v1"`, `"apiKey": "${ILMU_API_KEY}"`, `"models": [{ "id": "ilmu-glm-5.3" }, { "id": "ilmu-glm-5.3-flash" }]`). No fine-tuned model is used.
-  - **Malaysian Financial Knowledge RAG (`knowledge/` + Pi MCP/Tools):** Curated local corpus of Malaysian finance documents (BNM, DuitNow/FPX, EPF/KWSP, LHDN student/lifestyle tax reliefs, PIDM, ASNB, PTPTN, and student budgeting rules) retrieved via the RAG MCP server or Pi's native file/search tools over `knowledge/` and synthesized by `ilmu-glm-5.3`.
-  - **Bidirectional Mock Malaysian Bank & Financial Analyzer MCP Servers (`pi-config/mcp.json`):** Registered in `pi-config/mcp.json` (`stdio` child processes spawned by Pi inside the unified runtime container); Pi discovers and calls their tools automatically to **both query analytics and mutate financial state** while routing all reads, calculations, and mutations strictly through documented Java backend endpoints (`FOP_BACKEND_URL=http://127.0.0.1:8080`).
-  - **API-Resilient Deterministic Fallback:** When `ILMU_API_KEY` is unset, `ILMU_MODE=offline` is set for deterministic testing/comparison, or the live API returns HTTP `429` (`x-ilmu-error-code: billing.token_quota_exhausted`), `402`, `5xx`, or times out, the Java backend seamlessly falls back to its built-in deterministic plain-array rule & keyword RAG engine over `data/*.txt` and `knowledge/*.md`.
+- **Java Backend (Authoritative System of Record):** Pure Java (`com.sun.net.httpserver.HttpServer`, zero external JARs) owning all domain classes, abstract inheritance hierarchies, business rules, custom exceptions, plain-array (`T[]` + `int count`) storage, analytics aggregations, JSON serialization (`my.um.fop.util.Json`), and pipe-delimited `.txt` persistence (`data/*.txt`).
+- **Two-Tab Web GUI (`src/main/resources/web/`):** Static HTML/CSS/Vanilla JS served by the Java `HttpServer` and communicating strictly with the Java backend over HTTP/JSON:
+  1. **Tab 1 — AI Financial Harness (`ilmu-glm-5.3` + RAG + MCP Studio):** Conversational and action console where the Pi agent queries Malaysian finance documents (`knowledge/`) and calls MCP tools to both query and mutate accounts, transactions, DuitNow/FPX feeds, and budgets.
+  2. **Tab 2 — Interactive Financial Visualizer & Ledger Dashboard:** Zero-dependency SVG/Canvas charts, budget burn-rate gauges, anomaly badges, and polymorphic CRUD/filter/sort controls powered by `GET /api/analytics/summary` and auto-refreshed after AI MCP mutations.
+- **Wrapped Pi Agent Runtime + Deterministic Java Fallback:**
+  - Wraps `@earendil-works/pi-coding-agent` (`pi --print --no-session`) configured via `pi-config/models.json` (`ilmu-glm-5.3`, built by YTL AI Labs in partnership with Z.ai on sovereign Malaysian infrastructure and adopted first at Universiti Malaya via the ILMUcode program) and `pi-config/mcp.json` (`"exposure": "direct"`).
+  - Automatically falls back to a built-in pure-Java deterministic anomaly, savings, and keyword-RAG engine whenever `ILMU_API_KEY` is unset, `ILMU_MODE=offline`, `pi` is absent on a bare-JDK host, or the live API returns HTTP `429` (`x-ilmu-error-code: billing.token_quota_exhausted`), `402`, `5xx`, or times out.
 
 ---
 
@@ -23,22 +20,22 @@ It pairs a strict, rubric-compliant **Java backend** and **Graphical User Interf
 
 ```text
 fop/
-├── AGENTS.md                        # Authoritative engineering & FOP rubric spec
+├── AGENTS.md                        # Authoritative engineering & FOP rubric specification
 ├── CLAUDE.md                        # Agent entry pointer to AGENTS.md
-├── README.md                        # Run instructions (docker compose up --build) + .txt format table
-├── Dockerfile                       # Multi-stage build: Stage 1 (audit + javac + tests), Stage 2 (JRE 21 + Node 22 + Pi)
-├── docker-compose.yml               # Single source of truth: builds, audits, tests, and runs the full stack
+├── README.md                        # Run instructions (Docker Compose + 2-line bare-JDK fallback) & .txt format table
+├── Dockerfile                       # Multi-stage: Stage 1 (audit + javac + TestRunner), Stage 2 (JRE 21 + Node 22 + Pi)
+├── docker-compose.yml               # Builds, audits, tests, and runs the unified stack on port 8080
 ├── .env.example                     # Template for ILMU_API_KEY, ILMU_MODEL, ILMU_MODE (committed)
 ├── .env                             # Local secrets (gitignored — NEVER commit)
-├── pi-config/                       # Pi agent directory (mounted at /app/pi-config via PI_CODING_AGENT_DIR)
-│   ├── models.json                  # Declares ilmu-glm-5.3 provider (https://api.ilmu.ai/v1)
-│   ├── mcp.json                     # Declares Mock Bank, Financial Analyzer & RAG MCP stdio servers
-│   └── settings.json                # Default model (ilmu/ilmu-glm-5.3) & tool exposure
-├── data/                            # Plain-text (.txt) persistence directory (bind-mounted as ./data:/app/data)
+├── pi-config/                       # Pi agent directory (PI_CODING_AGENT_DIR, default: pi-config)
+│   ├── models.json                  # Declares ilmu provider (https://api.ilmu.ai/v1 -> ilmu-glm-5.3)
+│   ├── mcp.json                     # Declares stdio MCP servers with "exposure": "direct"
+│   └── settings.json                # Default model (ilmu/ilmu-glm-5.3) & agent settings
+├── data/                            # Pipe-delimited .txt persistence directory (bind-mounted ./data:/app/data)
 │   ├── accounts.txt
 │   ├── transactions.txt
 │   └── budgets.txt
-├── knowledge/                       # Curated Malaysian finance RAG corpus (.md / .txt chunks)
+├── knowledge/                       # Curated Malaysian finance RAG corpus (SOURCE|TITLE|URL|UPDATED_DATE header)
 │   ├── bnm_consumer_protection.md
 │   ├── duitnow_fpx_ewallet.md
 │   ├── epf_kwsp_ptptn_student.md
@@ -48,15 +45,15 @@ fop/
 ├── src/
 │   ├── main/
 │   │   ├── java/my/um/fop/
-│   │   │   ├── Main.java            # Entry point: loads data/*.txt, starts HTTP server on 0.0.0.0:8080
+│   │   │   ├── Main.java            # Entry point: loads data/*.txt, starts multi-threaded HttpServer on 0.0.0.0:8080
 │   │   │   ├── model/               # Domain classes + abstract inheritance hierarchies
-│   │   │   ├── repository/          # Plain-array (T[] + int count) + .txt file I/O repositories
-│   │   │   ├── service/             # Business rules, budget/expense calculations, validation
-│   │   │   ├── exception/           # Custom checked/unchecked exception classes
-│   │   │   ├── ai/                  # Thin wrapper invoking Pi CLI via ProcessBuilder + deterministic fallback
-│   │   │   ├── http/                # Java HttpServer controllers & static GUI file handler
-│   │   │   └── util/                # Pure-Java zero-dependency JSON parser/serializer & string helpers
-│   │   └── resources/web/           # GUI frontend assets (index.html, styles.css, app.js)
+│   │   │   ├── repository/          # Plain-array (T[] + int count) + synchronized .txt file I/O repositories
+│   │   │   ├── service/             # Business rules, polymorphic transaction application, analytics & validation
+│   │   │   ├── exception/           # Custom exception classes with When-Thrown / Where-Caught Javadoc
+│   │   │   ├── ai/                  # PiHarnessService (ProcessBuilder wrapper + deterministic Java fallback)
+│   │   │   ├── http/                # HttpServer controllers & static GUI file handler
+│   │   │   └── util/                # Zero-dependency JSON parser/serializer & string helpers
+│   │   └── resources/web/           # Two-tab GUI frontend assets (index.html, styles.css, app.js)
 │   └── test/
 │       └── java/my/um/fop/          # Plain-array, exception, persistence & API tests (TestRunner.java)
 ├── mcp/                             # MCP stdio servers (bank-server.js, analyzer-server.js, rag-server.js)
@@ -65,99 +62,92 @@ fop/
     └── screenshots/                 # Captioned screenshots for Report Section 4
 ```
 
-> **Why `pi-config/` (Agent Directory) Instead of Project `.pi/`:**
-> In `@earendil-works/pi-coding-agent`, `models.json` is loaded **only** from the agent directory (`PI_CODING_AGENT_DIR` or `--agent-dir`, via `getModelsPath()`), never from a project-local `.pi/models.json`. Furthermore, project-scoped `.pi/mcp.json` and `.pi/settings.json` are gated by interactive project trust prompts that cannot be shown in `--print` mode, whereas agent-dir `mcp.json` and `settings.json` load unconditionally. Mounting `./pi-config:/app/pi-config:ro` as `PI_CODING_AGENT_DIR=/app/pi-config` guarantees both `models.json` and `mcp.json` load deterministically in headless container runs.
+- **Relative Default Paths (Docker & Bare-JDK Parity):** Set `WORKDIR /app` in `Dockerfile` and resolve paths via environment variables with relative defaults (`FOP_DATA_DIR` $\rightarrow$ `"data"`, `FOP_KNOWLEDGE_DIR` $\rightarrow$ `"knowledge"`, `PI_CODING_AGENT_DIR` $\rightarrow$ `"pi-config"`, static web assets $\rightarrow$ `"src/main/resources/web"` on disk with `ClassLoader.getResourceAsStream("web/...")` fallback). Never hardcode `/app/...` inside Java or `mcp/*.js`.
 
 ---
 
 ## 3. Non-Negotiable FOP Academic Constraints (Java Backend)
 
-Every line of `.java` code is graded against **Part A (Project Submission Guidelines)** of `FOP_Project_Report_Template.pdf`. Violating any constraint below is a build-breaking defect enforced during `docker compose build`.
+Every `.java` file is graded against **Part A** of `FOP_Project_Report_Template.pdf` and audited during `docker compose build`.
 
 ### 3.1 Java Backend Owns All Core Logic (Part A §2)
-- All domain classes, business rules, calculations, validation, filtering/sorting, in-memory storage, exception handling, and `.txt` file I/O **must be written in Java**.
-- Neither the GUI frontend nor the AI/MCP servers may bypass the Java backend to validate rules, filter/sort authoritative records, compute authoritative balances, or read/write `data/*.txt` directly.
-- The frontend <-> Java backend HTTP/JSON connection **must be explained clearly in both Report Section 3.5 and the viva video**.
+- All domain classes, business rules, balance/budget calculations, filtering, sorting, in-memory storage, exception handling, and `.txt` file I/O **must be written in Java**.
+- Neither the GUI frontend nor the MCP servers may bypass the Java backend to validate rules, filter/sort records, compute authoritative balances, or read/write `data/*.txt` directly.
 
 ### 3.2 Zero Java Collections (`java.util.*` Collection Ban — Part A §4)
-- **STRICTLY FORBIDDEN** in any `.java` file:
-  - Standard, legacy & concurrent collections: `ArrayList`, `LinkedList`, `List`, `HashMap`, `TreeMap`, `LinkedHashMap`, `IdentityHashMap`, `WeakHashMap`, `EnumMap`, `SortedMap`, `NavigableMap`, `Map`, `HashSet`, `TreeSet`, `LinkedHashSet`, `EnumSet`, `SortedSet`, `NavigableSet`, `Set`, `Queue`, `Deque`, `ArrayDeque`, `PriorityQueue`, `Vector`, `Stack`, `Hashtable`, `Properties`, `Enumeration`, `Dictionary`, `BitSet`, `Collections`, `Collection`, `Iterator`, `ListIterator`, `Spliterator`, `Iterable` (`java.lang.Iterable`), `Comparator`, `Optional`, and any collection class in `java.util.concurrent.*` (`ConcurrentHashMap`, `CopyOnWriteArrayList`, `BlockingQueue`, etc.).
-  - Wildcard or static imports: `import java.util.*;`, `import java.util.stream.*;`, `import java.util.function.*;`, `import static java.util.Arrays.*;`.
-  - Factory, stream & iteration methods: `List.of()`, `List.copyOf()`, `Set.of()`, `Set.copyOf()`, `Map.of()`, `Map.ofEntries()`, `Map.copyOf()`, `Map.entry()`, `Arrays.asList()`, `Arrays.stream()`, `.stream()`, `.parallelStream()`, `.toList()`, `.iterator()`, `.listIterator()`, `.spliterator()`, `.forEach()`, `Collectors.*`, `Stream.*`, `IntStream`, `LongStream`, `DoubleStream`, `StreamSupport`.
-  - Array helper shortcuts that replace manual FOP loop evidence: `java.util.Arrays` (`Arrays.copyOf()`, `Arrays.copyOfRange()`, `Arrays.sort()`, `Arrays.fill()`, `Arrays.equals()`, `Arrays.toString()`), `System.arraycopy()`.
-  - Type inference `var` (banned anywhere in `.java` files, including local declarations `var x = ...` and enhanced for-loops `for (var x : arr)`, because `var` can silently infer a `List` or `Map` return type without importing `java.util.List`).
-  - External JSON libraries (`Gson`, `Jackson`, `org.json`): banned because they require external JARs and internally materialize `List`/`Map`/`LinkedTreeMap`.
-- **Explicitly Permitted Non-Collection JDK Utilities (Allowlist for `java.util.*`):**
-  - `java.util.Scanner`, `java.util.UUID`, `java.util.Locale`, `java.util.Objects`, `java.util.concurrent.TimeUnit` (solely for `Process.waitFor(timeout, TimeUnit.SECONDS)`), `java.util.regex.Pattern`, `java.util.regex.Matcher`, `java.math.BigDecimal`, `java.math.RoundingMode`, `java.time.*`, `java.io.*`, `java.nio.charset.StandardCharsets`.
-- **Comment & Javadoc Hygiene Rule:**
-  - When writing Javadoc or inline comments in `.java` files, **do not write literal forbidden class names** (write *"plain array instead of Java collections"* rather than mentioning `ArrayList` or `List` by name), and our automated audit strips comments before scanning tokens.
-- **Plain Arrays + Separate Integer Counter Only:**
-  ```java
-  private Transaction[] transactions;
-  private int transactionCount;
-  ```
-- **Manual Index-Based Array Operations Required (Report Section 3.1 Evidence):**
-  - **Insert & Manual Resize:** When `count == array.length`, allocate `new T[array.length == 0 ? 4 : array.length * 2]` and copy elements using an explicit index-based `for (int i = 0; i < count; i++)` loop (never `System.arraycopy` or `Arrays.copyOf`).
-  - **Delete & Manual Shift:** Locate the target index `idx`, shift remaining elements left with `for (int i = idx; i < count - 1; i++) { array[i] = array[i + 1]; }`, decrement `count--`, and clear `array[count] = null`.
-  - **Search, Filter & Sort:** Use two-pass or resize-loop patterns returning an exact-sized plain array `T[]`, and sort with an explicit manual algorithm (e.g., insertion sort or bubble sort on `T[]`) executed in the Java service/repository layer.
+- **Strictly Forbidden in `.java` Code (Enforced by §8.1 Audit):**
+  - Any class/interface from the Java Collections Framework, legacy collections, or concurrent collections (`List`, `ArrayList`, `LinkedList`, `Map`, `HashMap`, `TreeMap`, `LinkedHashMap`, `Set`, `HashSet`, `TreeSet`, `Queue`, `Deque`, `ArrayDeque`, `PriorityQueue`, `Vector`, `Stack`, `Hashtable`, `Properties`, `Enumeration`, `Dictionary`, `BitSet`, `Collections`, `Collection`, `Iterator`, `ListIterator`, `Spliterator`, `Iterable`, `Comparator`, `Optional`, `ConcurrentHashMap`, `CopyOnWriteArrayList`, etc.).
+  - Streams, collection factories, and array-copy shortcuts: `java.util.stream.*`, `java.util.function.*`, `java.util.Arrays` (`Arrays.copyOf`, `Arrays.sort`, `Arrays.asList`, `Arrays.stream`, etc.), `System.arraycopy`, `List.of`, `Set.of`, `Map.of`, `.stream()`, `.toList()`, `.forEach()`, `.iterator()`.
+  - Type inference `var` (banned everywhere in `.java` files because `var` can silently infer a collection return type without importing it).
+  - External JSON libraries (`Gson`, `Jackson`, `org.json`).
+- **Explicitly Permitted `java.util.*` & JDK Types:**
+  - `java.util.Scanner`, `java.util.UUID`, `java.util.Locale`, `java.util.Objects`, `java.util.concurrent.{TimeUnit,Executor,Executors,ExecutorService}`, `java.util.regex.{Pattern,Matcher}`, `java.math.{BigDecimal,RoundingMode}`, `java.time.*`, `java.io.*`, `java.nio.charset.StandardCharsets`.
+- **Plain Arrays + Separate Integer Counter (`T[]` + `int count`):**
+  - **Insert & Manual Resize:** When `count == array.length`, allocate `new T[array.length == 0 ? 4 : array.length * 2]` and copy elements using an explicit index-based `for (int i = 0; i < count; i++)` loop.
+  - **Delete & Manual Left-Shift:** Locate target index `idx`, shift remaining elements left via `for (int i = idx; i < count - 1; i++) { array[i] = array[i + 1]; }`, decrement `count--`, and set `array[count] = null`.
+  - **Filter & Sort:** Return exact-sized `T[]` arrays using manual loops, and sort in Java using explicit manual insertion sort or bubble sort on `T[]`.
 
-#### Known JDK & Parsing Traps (And Mandatory Safe Idioms)
+#### Known JDK & Parsing Traps (Mandatory Safe Idioms)
 
-| Sneaky Trap | Why It Breaks FOP Rules or Corrupts Data | Mandatory Safe Idiom |
+| Trap | Why It Breaks FOP Rules or Corrupts Data | Mandatory Safe Idiom |
 |---|---|---|
-| `Files.readAllLines(path)` / `Files.lines(path)` | Returns `java.util.List<String>` / `Stream<String>` | Use `BufferedReader` with `new InputStreamReader(new FileInputStream(file), StandardCharsets.UTF_8)` and a `while ((line = reader.readLine()) != null)` loop |
-| `String.lines()` | Returns `java.util.stream.Stream<String>` | Use `text.split("\\r?\\n", -1)` (returns `String[]`) or `BufferedReader.readLine()` |
-| `line.split("|")` or `line.split("\\|")` (1-arg) | `split("|")` splits every character (`\|` is regex OR); 1-arg `split("\\|")` strips trailing empty fields (`"A\|B\|\|".split("\\|")` yields length 2, not 4!), corrupting optional trailing columns | **Always** call `line.split("\\|", -1)` with a negative limit so trailing empty fields are preserved |
-| `new BigDecimal(double)` / `bd.divide(other)` (1-arg) | `double` constructor introduces binary floating-point inaccuracy (`0.10000000000000000555...`); 1-arg `divide` throws `ArithmeticException` on non-terminating decimals (e.g., `1/3` category averages) | Always construct with `new BigDecimal(stringValue.trim())` and divide with `a.divide(b, 2, RoundingMode.HALF_UP)` |
-| `HttpExchange.getRequestHeaders().get("X")` or `getResponseHeaders().get("X")` | `Headers` implements `Map<String, List<String>>`; `.get()`, `.values()`, `.keySet()`, `.entrySet()` return `List` or `Set` | **Only** call `exchange.getRequestHeaders().getFirst("Header-Name")` (returns `String`) and `exchange.getResponseHeaders().set("Content-Type", "application/json; charset=utf-8")`. Note: `MyEnum.values()` on a Java `enum` returns `MyEnum[]` (a plain array) and is **permitted** |
-| Empty HTTP responses (e.g., `204` or empty `200` on `DELETE`) | Passing `0` to `sendResponseHeaders(status, 0)` means chunked encoding; if stream isn't closed properly or length mismatches, client hangs | Return a small JSON confirmation body with explicit `byte[].length`, or pass `-1` (`sendResponseHeaders(204, -1)`) for no-body responses and always close `exchange.getResponseBody()` |
-| External JSON libs (`Gson` / `Jackson`) | Require external JARs, materialize `List`/`Map` internally, and fail on `abstract class Transaction` | Use hand-rolled zero-dependency `my.um.fop.util.Json` built with `String`, `StringBuilder`, and plain `String[]` arrays (escape `\\`, `\"`, `\n`, `\r`, `\t`) |
-| `new PrintWriter(file)` / `new FileReader(file)` | Uses OS default charset | Always pass `StandardCharsets.UTF_8` explicitly via `InputStreamReader` / `OutputStreamWriter` |
+| `Files.readAllLines` / `Files.lines` / `String.lines()` | Returns `List<String>` or `Stream<String>` (*audit-enforced*) | Read with `BufferedReader(new InputStreamReader(new FileInputStream(file), StandardCharsets.UTF_8))` or `text.split("\\r?\\n", -1)` |
+| `line.split("|")` or 1-arg `line.split("\\|")` | `"|"` splits every char; 1-arg `split("\\|")` drops trailing empty columns (`"A\|B\|\|"` $\rightarrow$ length 2) | Always call 2-arg `line.split("\\|", -1)` to preserve empty trailing columns |
+| `new BigDecimal(double)` / 1-arg `bd.divide(other)` | `double` constructor corrupts precision (*audit-enforced*); 1-arg `divide` throws `ArithmeticException` on `1/3` | Construct via `new BigDecimal(str.trim())` and divide via `a.divide(b, 2, RoundingMode.HALF_UP)` |
+| `HttpExchange.getRequestHeaders().get("X")` / `.keySet()` / `.entrySet()` | `Headers` implements `Map<String, List<String>>` (*audit-enforced*) | Only call `exchange.getRequestHeaders().getFirst("Header")` and `exchange.getResponseHeaders().set("Content-Type", "application/json; charset=utf-8")`. (`MyEnum.values()` on an `enum` returns `MyEnum[]` and is permitted) |
+| `sendResponseHeaders(status, 0)` on empty responses | `0` enables chunked encoding; mismatched length hangs clients | Return a JSON confirmation body with explicit `bytes.length`, or pass `-1` for `204` and close `getResponseBody()` |
+| `new FileReader(f)` / `new PrintWriter(f)` (1-arg) | Uses OS default charset (*audit-enforced*) | Always wrap `FileInputStream` / `FileOutputStream` with `StandardCharsets.UTF_8` |
 
-### 3.3 Inheritance & Polymorphism (Part A §4, Report Sections 2.1–2.3)
-- Define and actively use **at least one `abstract` parent class** with **multiple concrete subclasses** (e.g., `abstract class Transaction` extended by `ExpenseTransaction`, `IncomeTransaction`, and `TransferTransaction`; and `abstract class Account` extended by `SavingsAccount`, `StudentEWalletAccount`, and `StablecoinAccount`).
-- Subclasses **must override polymorphic methods** (e.g., `applyToAccount(Account acc)`, `calculateFee()`, `validateTransaction()`, `getRecordType()`, `toFileRecord()`, `getCategorySummary()`) with genuinely different domain behavior.
-- Service and repository layers must operate on parent-type arrays (`Transaction[]`, `Account[]`) and invoke overridden methods polymorphically so Report Section 2.3 has concrete code evidence.
+### 3.3 Inheritance, Polymorphism & Dual-Account Transfers (Part A §4, Report Sections 2.1–2.3)
+- Define and actively use **two abstract hierarchies** operated through parent-type arrays (`Account[]`, `Transaction[]`):
+  1. `abstract class Account` $\rightarrow$ `SavingsAccount`, `StudentEWalletAccount`, `StablecoinAccount` (overriding minimum-balance rules, fee policies, `getRecordType()`, `toFileRecord()`).
+  2. `abstract class Transaction` $\rightarrow$ `ExpenseTransaction`, `IncomeTransaction`, `TransferTransaction` (overriding `calculateFee()`, `validateTransaction()`, `getRecordType()`, `toFileRecord()`, `getCategorySummary()`).
+- **Polymorphic Dual-Account Contract (`TransferTransaction` Atomicity):**
+  - Define `public abstract void applyToAccount(Account primaryAccount, Account secondaryAccount) throws InsufficientBalanceException, InvalidTransactionAmountException` and `public abstract void reverseFromAccount(Account primaryAccount, Account secondaryAccount) throws InsufficientBalanceException` on `Transaction`:
+    - `ExpenseTransaction`: debits `amount.add(calculateFee())` from `primaryAccount` (`secondaryAccount` is `null`).
+    - `IncomeTransaction`: credits `amount.subtract(calculateFee())` to `primaryAccount` (`secondaryAccount` is `null`).
+    - `TransferTransaction`: validates `secondaryAccount != null && !primaryAccount.getId().equals(secondaryAccount.getId())`, checks `primaryAccount` minimum balance for `amount.add(calculateFee())`, debits `primaryAccount`, and credits `amount` to `secondaryAccount` without `instanceof` branching in the service layer.
 
-### 3.4 Custom Exceptions (Part A §4, Report Section 3.3)
-- Place all custom exceptions in `my.um.fop.exception` extending `Exception` (or `RuntimeException` where documented), including at minimum:
-  - `InvalidTransactionAmountException` (thrown when amount $\le 0$, NaN, or exceeds per-transaction cap)
-  - `InsufficientBalanceException` (thrown when an expense/transfer would drop an account below its minimum balance)
-  - `BudgetLimitExceededException` (thrown or surfaced when an expense breaches a strict category budget rule or invalid budget limit is set)
-  - `DuplicateAccountException` / `EntityNotFoundException` (thrown on duplicate IDs or missing account/transaction/budget lookups)
-  - `CorruptedDataFileException` (thrown when a `.txt` persistence line has missing delimiters, wrong column count via `split("\\|", -1)`, unknown record type, or unparseable fields; surfaced both at startup and via `POST /api/system/reload` so it can be caught at the HTTP controller boundary and displayed in the GUI error banner)
-- Every custom exception class **must include class-level Javadoc** stating:
-  1. **When it is thrown** (exact class, method, and business condition).
-  2. **Where it is caught/handled** (exact controller/service boundary and resulting HTTP status + GUI error banner message).
+### 3.4 Custom Exceptions & Deterministic Trigger Rules (Part A §4, Report Section 3.3)
+Place all custom exceptions in `my.um.fop.exception` with class-level Javadoc documenting **(1) exact class/method/condition when thrown** and **(2) exact HTTP controller boundary where caught and resulting status/banner**:
+- `InvalidTransactionAmountException` (HTTP `400`): amount $\le 0$, NaN/unparseable number, or exceeds per-transaction cap.
+- `InsufficientBalanceException` (HTTP `422`): expense, transfer, or transaction reversal would drop an account below its polymorphic minimum balance.
+- `BudgetLimitExceededException` (HTTP `422`):
+  - **On `POST/PUT /api/budgets`:** thrown when `monthlyLimit <= 0` or `alertThresholdPct` is outside `1..100`.
+  - **On `POST /api/transactions`:** thrown by default when an `ExpenseTransaction` pushes monthly spend for `(CATEGORY, YYYY-MM)` above `MONTHLY_LIMIT_MYR`, **unless** the request JSON sets `"allowOverBudget": true` (mapped to a *"Force Override Budget Limit"* checkbox in the GUI). This lets the viva demonstrate `BudgetLimitExceededException` live when unchecked, while allowing `>100%` red burn-rate gauges when checked or loaded from seed data.
+- `DuplicateAccountException` (HTTP `409`) / `EntityNotFoundException` (HTTP `404`): duplicate ID on creation or missing account/transaction/budget ID on lookup/transfer/delete.
+- `CorruptedDataFileException` (HTTP `422`): malformed `.txt` line (wrong column count from `line.split("\\|", -1)`, unknown record type, or unparseable `BigDecimal`/date), surfaced at startup and on `POST /api/system/reload`.
 
-### 3.5 Plain-Text (`.txt`) File Persistence, Docker Volume Rules & Startup Reload (Part A §4, Report Sections 2.4 & 3.4)
-- Save all persistent state in human-readable, pipe-delimited (`.txt`) files under `data/`:
-  - `data/accounts.txt` — 5 columns: `ACCOUNT_TYPE|ID|NAME|BALANCE_MYR|EXTRA_FIELD`
-  - `data/transactions.txt` — 9 columns: `TX_TYPE|ID|ACCOUNT_ID|CATEGORY|AMOUNT_MYR|DATE_ISO|DESCRIPTION|FLAGGED|EXTRA_FIELD` *(where `EXTRA_FIELD` stores target account ID for `TransferTransaction` or merchant/source metadata for `ExpenseTransaction`/`IncomeTransaction`)*
-  - `data/budgets.txt` — 6 columns: `BUDGET|ID|CATEGORY|MONTHLY_LIMIT_MYR|ALERT_THRESHOLD_PCT|MONTH_YYYY_MM`
-- **Startup & On-Demand Reload:** On startup (and when `POST /api/system/reload` is called), the Java backend reads `data/*.txt` via UTF-8 `BufferedReader`, splits each non-empty line with `line.split("\\|", -1)`, validates column counts and types (throwing `CorruptedDataFileException` on malformed lines), and reconstructs all in-memory plain arrays (`T[]` + `int count`).
-- **Immediate Mutation Sync & Docker Directory Mount Rule:**
-  - `docker-compose.yml` **must bind-mount `./data:/app/data` as a directory** (never bind-mount individual `.txt` files, because per-file bind mounts attach to host file inodes and fail POSIX `rename(2)` with `EBUSY` — see `moby/moby#6011`).
-  - Every create, update, or delete operation must persist the updated array under a `synchronized` repository lock: write UTF-8 lines to `new File(dataDir, "<file>.txt.tmp")` in the same `/app/data` directory, flush and close the `OutputStreamWriter`, and replace `new File(dataDir, "<file>.txt")` via `tmpFile.renameTo(targetFile)` (with a stream copy + delete fallback if `renameTo` returns `false`).
-- **Concurrency & Non-Blocking AI Boundary:** Keep `HttpServer` with its default (`null`) executor or simple `Thread`-per-request dispatch, guard all repository reads/writes with `synchronized`, and bound any `PiHarnessService` subprocess with `process.waitFor(timeoutSeconds, TimeUnit.SECONDS)` + `process.destroyForcibly()` so an unresponsive external LLM call never hangs the server.
-- **No Databases:** Do not use SQLite, H2, PostgreSQL, or binary `ObjectOutputStream`.
+### 3.5 Plain-Text (`.txt`) Persistence, Concurrency & Subprocess Rules (Part A §4, Report Sections 2.4 & 3.4)
+- **Pipe-Delimited File Formats (`data/`):**
+  - `data/accounts.txt` (5 cols): `ACCOUNT_TYPE|ID|NAME|BALANCE_MYR|EXTRA_FIELD`
+  - `data/transactions.txt` (9 cols): `TX_TYPE|ID|ACCOUNT_ID|CATEGORY|AMOUNT_MYR|DATE_ISO|DESCRIPTION|FLAGGED|EXTRA_FIELD` *(`EXTRA_FIELD` = target account ID for `TransferTransaction`, or merchant/source note)*
+  - `data/budgets.txt` (6 cols): `BUDGET|ID|CATEGORY|MONTHLY_LIMIT_MYR|ALERT_THRESHOLD_PCT|MONTH_YYYY_MM`
+- **Startup & Reload Rule (No Balance Double-Counting):** Loading `data/transactions.txt` at startup or via `POST /api/system/reload` **only reconstructs `Transaction[]`** and never re-invokes `applyToAccount()`, because `data/accounts.txt` already stores post-transaction balances.
+- **Synchronized Atomic Save & Docker Directory Mount:**
+  - `docker-compose.yml` **must bind-mount `./data:/app/data` as a directory** (never individual `.txt` files, which fail `rename(2)` with `EBUSY`).
+  - Under a `synchronized` lock, write UTF-8 lines to `<file>.txt.tmp` in `FOP_DATA_DIR`, flush/close, and replace `<file>.txt` via `tmpFile.renameTo(targetFile)` with a stream-copy + delete fallback. If both fail, record the error in `lastSaveError` (surfaced by `GET /api/system/persistence-status`) and throw an exception rather than failing silently.
+- **Multi-Threaded `HttpServer` Executor (Mandatory for MCP Callbacks):**
+  - Configure `HttpServer` with `server.setExecutor(r -> new Thread(r).start())` (or `Executors.newFixedThreadPool(8)`). **Never use the default `null` executor**, which runs all handlers on a single thread and self-deadlocks when Pi's MCP servers call `http://127.0.0.1:8080/api/...` while `POST /api/ai/advice` is waiting on Pi.
+- **Non-Blocking `ProcessBuilder` Pipe Draining (`PiHarnessService`):**
+  - Configure `pb.redirectErrorStream(true)` to merge stderr into stdout, and drain `process.getInputStream()` to EOF on a dedicated reader thread (into a bounded `StringBuilder`) started **before** calling `process.waitFor(timeoutSeconds, TimeUnit.SECONDS)`. On timeout, call `process.destroyForcibly()` and fall back to the deterministic Java engine. Never call no-arg `waitFor()`.
 
 ---
 
-## 4. AI, RAG & MCP Architecture (Wrapping the Pi Agent Harness + `ilmu-glm-5.3` in Docker Compose)
+## 4. AI, RAG & MCP Architecture (`@earendil-works/pi-coding-agent` + `ilmu-glm-5.3`)
 
-### 4.1 Core Principle: Unified Container Wrapping Pi Agent (`@earendil-works/pi-coding-agent`)
-Do **not** implement custom OpenAI HTTP clients, tool-call loops, or MCP client protocols from scratch. Instead, the runtime container (`Dockerfile` Stage 2: `eclipse-temurin:21` + Node 22 + `@earendil-works/pi-coding-agent`) **wraps the Pi coding agent CLI**:
+### 4.1 Wrapped Pi CLI Invocation & `pi-config/` Agent Directory
+Instead of custom LLM HTTP clients or MCP protocol loops, `PiHarnessService` invokes the Pi CLI inside the unified runtime container.
 
-1. **Canonical Invocation (`my.um.fop.ai.PiHarnessService`):**
-   - `PiHarnessService` invokes Pi inside the container via `ProcessBuilder`:
-     ```bash
-     pi --print --no-session --agent-dir /app/pi-config --model "${ILMU_MODEL:-ilmu/ilmu-glm-5.3}" "<prompt>"
-     ```
-   - `PI_CODING_AGENT_DIR=/app/pi-config` (or `--agent-dir /app/pi-config`) points Pi at the mounted `pi-config/` directory.
-   - `PiHarnessService` bounds execution with `process.waitFor(timeoutSeconds, TimeUnit.SECONDS)` and falls back to the deterministic Java engine on non-zero exit, timeout, or when `ILMU_MODE=offline` / `ILMU_API_KEY` is blank.
-2. **Declarative Model Routing (`pi-config/models.json` $\rightarrow$ `ilmu-glm-5.3`):**
-   Configure `ilmu-glm-5.3` in `pi-config/models.json` using Pi's native OpenAI-compatible provider support and `${ILMU_API_KEY}` environment interpolation:
+> **Why `pi-config/` (`PI_CODING_AGENT_DIR`) Instead of Project `.pi/`:**
+> In `@earendil-works/pi-coding-agent` v1.7.0, `models.json` is loaded **only** from the agent directory (`PI_CODING_AGENT_DIR` / `--agent-dir`), never from `<cwd>/.pi/models.json`. Additionally, project `.pi/mcp.json` is gated by interactive trust prompts and skipped in `--print` mode, whereas agent-dir `mcp.json` loads unconditionally.
+
+1. **ProcessBuilder Argument Array (No Shell Interpolation):**
+   Resolve `agentDir` (`System.getenv("PI_CODING_AGENT_DIR")`, default `"pi-config"`) and `model` (`System.getenv("ILMU_MODEL")`, default `"ilmu/ilmu-glm-5.3"`) in Java and pass discrete arguments using `--` and a leading space before `prompt` (so prompts starting with `-` or `@` are never parsed as flags or `@file` attachments):
+   ```java
+   new ProcessBuilder("pi", "--print", "--no-session", "--agent-dir", agentDir, "--model", model, "--", " " + prompt)
+   ```
+2. **Model Routing (`pi-config/models.json`):**
    ```json
    {
      "$schema": "https://pi.dev/schemas/models.schema.json",
@@ -174,208 +164,137 @@ Do **not** implement custom OpenAI HTTP clients, tool-call loops, or MCP client 
      }
    }
    ```
-3. **Declarative MCP Discovery & Bidirectional Tool Execution (`pi-config/mcp.json`):**
-   Register the MCP servers in `pi-config/mcp.json` (`stdio`). Because `pi-config/` is loaded as the agent directory, Pi loads these MCP servers unconditionally without interactive project-trust prompts, spawns them as child processes in the same container, exposes their tools (`mcp__<server>__<tool>`), and executes tool calls when `ilmu-glm-5.3` requests them. The MCP servers **both query and mutate state** by calling the Java backend via `FOP_BACKEND_URL` (default `http://127.0.0.1:8080`):
+3. **Direct MCP Tool Exposure (`pi-config/mcp.json`):**
+   Pi defaults MCP servers to `codemode` exposure unless `"exposure": "direct"` is set. Every server in `pi-config/mcp.json` **must set `"exposure": "direct"`** and use relative script paths (`mcp/...`) so tools (`mcp__<server>__<tool>`) are registered directly for `ilmu-glm-5.3`:
    ```json
    {
      "mcpServers": {
        "malaysian-bank": {
          "command": "node",
-         "args": ["/app/mcp/bank-server.js"],
+         "args": ["mcp/bank-server.js"],
+         "exposure": "direct",
          "description": "Mock Malaysian Bank & DuitNow/FPX feed querying and mutating accounts/transactions via Java backend API"
        },
        "financial-analyzer": {
          "command": "node",
-         "args": ["/app/mcp/analyzer-server.js"],
+         "args": ["mcp/analyzer-server.js"],
+         "exposure": "direct",
          "description": "Spending anomaly detector, visualizer analytics query, and budget mutator via Java backend API"
        },
        "malaysian-finance-rag": {
          "command": "node",
-         "args": ["/app/mcp/rag-server.js"],
-         "description": "RAG retrieval over /app/knowledge/ (BNM, DuitNow, EPF, LHDN, PIDM, ASNB, PTPTN)"
+         "args": ["mcp/rag-server.js"],
+         "exposure": "direct",
+         "description": "RAG retrieval over knowledge/*.md (BNM, DuitNow, EPF, LHDN, PIDM, ASNB, PTPTN)"
        }
      }
    }
    ```
 
-   #### Bidirectional MCP Tool Contract & Visualizer Data Flow
-   Because `stdio` MCP servers are ephemeral per `pi --print` invocation and FOP Part A §2 requires Java to own all core calculations and `.txt` persistence, the MCP servers act as the Pi agent's **read/write tool bridge** into the Java backend, while `GET /api/analytics/summary` feeds **both** the `financial-analyzer` MCP server and the GUI's **Interactive Visualizer Tab**:
+| MCP Server | Direct Tools (`mcp__<server>__<tool>`) | Backing Java API / Corpus |
+|---|---|---|
+| `malaysian-bank` | `list_accounts`, `create_account`, `delete_account`, `list_transactions`, `create_transaction`, `transfer_funds`, `sync_duitnow_feed` | `GET/POST/DELETE /api/accounts`, `GET/POST/DELETE /api/transactions` |
+| `financial-analyzer` | `get_analytics_summary`, `list_budgets`, `upsert_budget`, `delete_budget` | `GET /api/analytics/summary`, `GET/POST/PUT/DELETE /api/budgets` |
+| `malaysian-finance-rag` | `search_knowledge`, `get_document` | `knowledge/*.md` (`FOP_KNOWLEDGE_DIR`, default `"knowledge"`) |
 
-   | MCP Server | Exposed MCP Tools (`mcp__<server>__<tool>`) | Backing Java Endpoint / Source |
-   |---|---|---|
-   | `malaysian-bank` | `list_accounts`, `create_account`, `delete_account`, `list_transactions`, `create_transaction`, `transfer_funds`, `sync_duitnow_feed` *(simulates importing Maybank2u / TNG eWallet / DuitNow QR statement rows)* | `GET/POST/DELETE /api/accounts`, `GET/POST/DELETE /api/transactions` |
-   | `financial-analyzer` | `get_analytics_summary` *(fetches category breakdown, cashflow, budget gauges, anomalies)*, `list_budgets`, `upsert_budget`, `delete_budget` | `GET /api/analytics/summary`, `GET/POST/PUT/DELETE /api/budgets` |
-   | `malaysian-finance-rag` | `search_knowledge`, `get_document` | `/app/knowledge/*.md` (`SOURCE\|TITLE\|URL\|UPDATED_DATE`) |
+### 4.2 Malaysian Financial RAG Corpus & Deterministic Java Fallback
+- **Knowledge Corpus (`knowledge/*.md`):** Line 1 of each file uses `SOURCE|TITLE|URL|UPDATED_DATE`, covering BNM consumer protection & NSRC 997 scam alerts, DuitNow QR/FPX/e-wallets, EPF (KWSP i-Saraan) & PTPTN repayment rules, LHDN student/lifestyle tax reliefs, PIDM RM 250,000 protection & ASNB, and the Malaysian student 50/30/20 budgeting framework.
+- **Deterministic Fallback Engine (in Java):**
+  1. **Anomaly & Savings Engine:** Uses plain-array `BigDecimal` math to flag any `ExpenseTransaction` $> 2\times$ its category average or breaching budget threshold %, and computes concrete RM monthly savings targets per category.
+  2. **Keyword RAG Engine:** Tokenizes the user query into `String[]`, scores `knowledge/*.md` chunks by keyword overlap, and returns top passages with `SOURCE|TITLE` citations.
+- **Visible Mode Indicator:** Every `POST /api/ai/advice` response and GUI badge explicitly reports `"mode": "Pi Harness + ILMU-GLM-5.3 RAG (Live)"` or `"mode": "Deterministic RAG Fallback (Offline)"`.
 
-   ```text
-   ┌─────────────────────────────────────────────────────────────────────────────┐
-   │                    GUI Frontend (Two-Tab Interface)                         │
-   │                                                                             │
-   │  [Tab 1: AI Financial Harness]         [Tab 2: Interactive Visualizer]      │
-   │  Chat & action studio (ilmu-glm-5.3)   SVG/Canvas Charts, Budget Gauges,    │
-   │  POST /api/ai/advice                   Ledger, Anomalies (auto-refreshes)   │
-   └──────────────┬──────────────────────────────────────────┬───────────────────┘
-                  │                                          │
-                  ▼                                          │ GET /api/analytics/summary
-   ┌──────────────────────────────┐                          │ GET /api/accounts, etc.
-   │ Pi Agent (ilmu-glm-5.3)      │                          │
-   │ Calls MCP Tools (Read/Write):│                          │
-   │ • malaysian-bank MCP         │                          │
-   │ • financial-analyzer MCP     │                          │
-   │ • malaysian-finance-rag MCP  │                          │
-   └──────────────┬───────────────┘                          │
-                  │ HTTP JSON calls to                       │
-                  │ http://127.0.0.1:8080/api/...            │
-                  ▼                                          ▼
-   ┌─────────────────────────────────────────────────────────────────────────────┐
-   │               Java Backend (Authoritative System of Record)                 │
-   │  • Validates business rules & throws Custom Exceptions                      │
-   │  • Mutates Plain Arrays (T[] + int count) & persists to data/*.txt          │
-   │  • Computes GET /api/analytics/summary using plain-array BigDecimal math    │
-   └─────────────────────────────────────────────────────────────────────────────┘
-   ```
-
-### 4.2 Malaysian Financial Knowledge RAG Pipeline
-1. **Knowledge Corpus (`knowledge/`):** Committed plain-text/Markdown files with a deterministic metadata header on line 1 (`SOURCE|TITLE|URL|UPDATED_DATE`) covering:
-   - **Student Budgeting & Expense Rules:** 50/30/20 rule adapted for Malaysian university students, PTPTN disbursement budgeting, campus food/transport benchmarks.
-   - **BNM & Payments Malaysia:** DuitNow QR, FPX, e-wallet safety, scam red flags (Macau scam, mule accounts, NSRC 997).
-   - **EPF (KWSP) & ASNB:** i-Saraan student voluntary contributions, Akaun Fleksibel / Sejahtera / Persaraan, ASB/ASM basics.
-   - **LHDN & PIDM:** Lifestyle/education/medical tax reliefs, PIDM RM 250,000 protection limit.
-2. **Retrieval & Tool Loop:**
-   - **Live Mode (Wrapped Pi Harness + `ilmu-glm-5.3`):** When a user requests financial advice, anomaly checks, or Malaysian finance Q&A, Java invokes the Pi CLI. Pi uses its MCP tools (`malaysian-finance-rag`, `financial-analyzer`, `malaysian-bank`) over `knowledge/*.md` and the Java HTTP API (`http://127.0.0.1:8080/api/...`), and `ilmu-glm-5.3` synthesizes actionable **savings tips**, **unusual expense explanations**, and **cited Q&A**.
-   - **Deterministic Fallback Mode (when `ILMU_API_KEY` is unset, `ILMU_MODE=offline`, or the live API returns HTTP `429` `billing.token_quota_exhausted` / `402` / `5xx` / timeout):** `PiHarnessService` automatically falls back to its built-in pure-Java deterministic engine:
-     1. **Deterministic Anomaly & Savings Engine (in Java):** Flags any expense exceeding $2\times$ the category average or breaching budget threshold %, and computes concrete RM savings targets per category using plain-array `BigDecimal` math.
-     2. **Local Keyword RAG (in Java):** Scores `knowledge/*.md` chunks by keyword overlap using plain `String[]` token arrays and returns the top matching Malaysian financial guidance with source citations.
-3. **Visible Mode Indicator:** The GUI and API response must explicitly state `"mode": "Pi Harness + ILMU-GLM-5.3 RAG (Live)"` or `"mode": "Deterministic RAG Fallback (Offline)"` so both modes can be demonstrated and verified.
-
-### 4.3 Secrets, Environment Variables & Compose Wiring Hygiene
-- **Standardized Environment Variables (`.env.example` & `docker-compose.yml`):**
-  - `ILMU_API_KEY` — API key for `https://api.ilmu.ai/v1` (prefixed `sk-`; blank in `.env.example`)
-  - `ILMU_MODEL` — defaults to `ilmu/ilmu-glm-5.3` (can be set to `ilmu/ilmu-glm-5.3-flash` for lower-cost development runs)
-  - `ILMU_MODE` — `auto` (default: live if `ILMU_API_KEY` is set, fallback on error), `live`, or `offline`
-  - `FOP_BACKEND_URL` — `http://127.0.0.1:8080`
-- **Explicit Compose Container Injection:** In Docker Compose, `.env` only provides variable interpolation for `docker-compose.yml` itself and does **not** automatically inject variables into containers. `docker-compose.yml` **must explicitly pass** `environment:` (e.g., `ILMU_API_KEY=${ILMU_API_KEY:-}`, `ILMU_MODEL=${ILMU_MODEL:-ilmu/ilmu-glm-5.3}`, `ILMU_MODE=${ILMU_MODE:-auto}`, `PI_CODING_AGENT_DIR=/app/pi-config`) into the service container so Pi can interpolate `${ILMU_API_KEY}` from `pi-config/models.json`.
-- **Never hardcode `ILMU_API_KEY`** in `.java`, `.js`, `pi-config/models.json`, `.yml`, or report screenshots. Keep `.env` in `.gitignore`.
+### 4.3 Environment Variables & Secret Hygiene
+- `.env.example` and `docker-compose.yml` (`environment:` block) must explicitly wire:
+  - `ILMU_API_KEY=${ILMU_API_KEY:-}` (blank in `.env.example`; never commit `.env` or hardcode `sk-...`)
+  - `ILMU_MODEL=${ILMU_MODEL:-ilmu/ilmu-glm-5.3}`
+  - `ILMU_MODE=${ILMU_MODE:-auto}` (`auto` | `live` | `offline`)
+  - `PI_CODING_AGENT_DIR=${PI_CODING_AGENT_DIR:-pi-config}`
+  - `FOP_BACKEND_URL=${FOP_BACKEND_URL:-http://127.0.0.1:8080}`
 
 ---
 
-## 5. HTTP API & GUI Requirements
+## 5. HTTP API & Two-Tab GUI Contract
 
-### 5.1 HTTP/JSON Contract (Report Section 3.5)
-- The Java `HttpServer` binds `0.0.0.0:8080` inside the container (exposed as `8080:8080` in `docker-compose.yml`).
-- All endpoints return UTF-8 JSON (`Content-Type: application/json; charset=utf-8`) serialized via `my.um.fop.util.Json`.
-- Standard error envelope whenever a custom exception is caught:
-  ```json
-  {
-    "error": "InsufficientBalanceException",
-    "message": "SavingsAccount ACC-01 balance (RM 25.00) is insufficient for expense of RM 40.00 (minimum balance RM 10.00).",
-    "timestamp": "2025-05-01T12:00:00Z"
-  }
-  ```
-- Required endpoints:
-  - `GET /api/accounts`, `POST /api/accounts`, `DELETE /api/accounts/{id}`
-  - `GET /api/transactions?accountId=&category=&type=&q=&sortBy=date|amount&order=asc|desc` *(filtering and sorting **must** execute in Java using manual plain-array loops and manual insertion/bubble sort)*, `POST /api/transactions`, `DELETE /api/transactions/{id}`
-  - `GET /api/budgets`, `POST /api/budgets`, `PUT /api/budgets/{id}`, `DELETE /api/budgets/{id}` *(exercises manual left-shift array deletion on `BudgetRepository`)*
-  - `GET /api/analytics/summary` *(computed in Java using plain-array `T[]` + `int count` loops and `BigDecimal` math; returns category spending breakdown, monthly income vs. expense cashflow series, budget utilization & burn-rate gauges, polymorphic account type distribution, and flagged anomaly list—shared by both `mcp__financial-analyzer__get_analytics_summary` and Tab 2 of the GUI)*
-  - `POST /api/ai/advice` *(invokes the Pi harness or deterministic fallback to answer Malaysian finance RAG queries, trigger MCP bank/budget mutations, and return structured savings tips + anomaly explanations)*
-  - `GET /api/system/persistence-status` *(returns `.txt` file paths, record counts, and last reload/save timestamps for GUI proof)*
-  - `POST /api/system/reload` *(re-reads `data/*.txt` on demand; catches `CorruptedDataFileException` and returns HTTP `422` error JSON so corrupted-file handling can be demonstrated live in the GUI error banner)*
+### 5.1 HTTP/JSON Endpoints (Report Section 3.5)
+`HttpServer` binds `0.0.0.0:8080` and returns UTF-8 JSON (`Content-Type: application/json; charset=utf-8`). Caught custom exceptions return `{ "error": "<ExceptionSimpleName>", "message": "...", "timestamp": "<ISO-8601>" }`.
 
-### 5.2 GUI Requirements: Two-Tab Architecture (Part A §3 & Report Section 4)
-- A working **GUI is mandatory** (console-only programs are rejected; well-designed GUIs earn higher hackathon marks, while feature correctness is paramount).
-- The web GUI (`src/main/resources/web/`) must implement a **Two-Tab Interface** plus persistent status/error banners that allow screenshotting every required deliverable:
-  1. **Tab 1 — AI Financial Harness (`ilmu-glm-5.3` + RAG + MCP Studio):**
-     - Interactive prompt console & quick-action chips (e.g., *"Sync DuitNow/TNG feed via MCP"*, *"Audit my food budget & flag anomalies"*, *"How do PTPTN & LHDN lifestyle reliefs work?"*).
-     - Displays the live/fallback mode badge (`"Pi Harness + ILMU-GLM-5.3 RAG (Live)"` vs. `"Deterministic RAG Fallback (Offline)"`), MCP tool actions performed, cited Malaysian finance RAG sources (`knowledge/*.md`), and concrete RM savings recommendations.
-     - Whenever an AI turn mutates state via MCP tools, the GUI automatically refreshes `GET /api/analytics/summary` and the ledger so switching to Tab 2 immediately reflects the new state.
-  2. **Tab 2 — Interactive Financial Visualizer & Ledger Dashboard:**
-     - **Visual Analytics Charts** (rendered with clean zero-dependency SVG/HTML5 Canvas from `GET /api/analytics/summary`):
-       - **Category Spending Breakdown Chart** (donut/bar chart of MYR spent per category with % share).
-       - **Monthly Income vs. Expense Cashflow Chart** (comparative bar/trend chart of income, expenses, fees, and net savings).
-       - **Budget Burn-Rate & Threshold Gauges** (visual progress bars per category showing spent vs. `MONTHLY_LIMIT_MYR`, changing color when crossing `ALERT_THRESHOLD_PCT` or exceeding 100%).
-       - **Polymorphic Account & Asset Distribution** (`SavingsAccount` vs. `StudentEWalletAccount` vs. `StablecoinAccount` balances and polymorphic fee/rule indicators).
-     - **Interactive Ledger & CRUD Controls:** Create/delete polymorphic accounts and transactions, create/update/delete category budgets, inspect **Flagged Unusual Expense Badges** ($>2\times$ category average), and filter/sort transactions via Java backend query parameters.
-  3. **Custom Exception Error Banners:** Visible top banner rendering the exact exception class (`InvalidTransactionAmountException`, `InsufficientBalanceException`, `BudgetLimitExceededException`, `DuplicateAccountException`, `EntityNotFoundException`, `CorruptedDataFileException`), HTTP status, and message whenever invalid input is submitted or `POST /api/system/reload` encounters a corrupted `.txt` line.
-  4. **Persistence Across Restarts Bar:** Live indicator backed by `GET /api/system/persistence-status` and `POST /api/system/reload` showing `data/*.txt` paths, record counts, and verification after `docker compose restart`.
+| Method & Path | Purpose & Java Backend Behavior |
+|---|---|
+| `GET /api/accounts`, `POST /api/accounts`, `DELETE /api/accounts/{id}` | List, create (`DuplicateAccountException` on duplicate ID), or left-shift delete polymorphic `Account` records and persist `accounts.txt`. |
+| `GET /api/transactions?accountId=&category=&type=&q=&sortBy=date\|amount&order=asc\|desc` | Filter and sort `Transaction[]` in Java using manual plain-array loops and manual insertion/bubble sort. |
+| `POST /api/transactions`, `DELETE /api/transactions/{id}` | Validate and apply/reverse polymorphic transactions (`applyToAccount` / `reverseFromAccount`), enforce `BudgetLimitExceededException` unless `"allowOverBudget": true`, and persist `accounts.txt` + `transactions.txt`. |
+| `GET /api/budgets`, `POST /api/budgets`, `PUT /api/budgets/{id}`, `DELETE /api/budgets/{id}` | List, create, update, or left-shift delete category budgets (`BudgetLimitExceededException` on invalid limit/threshold) and persist `budgets.txt`. |
+| `GET /api/analytics/summary` | Compute category spending breakdown, monthly income vs. expense cashflow, budget burn-rate gauges, polymorphic account distribution, and flagged anomalies ($>2\times$ category average) using plain-array `BigDecimal` math. |
+| `POST /api/ai/advice` | Run Pi CLI (`ilmu-glm-5.3` + MCP tools) or deterministic Java fallback; return `"mode"`, answer, citations, tool actions, savings tips, and flagged anomalies. |
+| `GET /api/system/persistence-status` | Return `data/*.txt` paths, record counts, last load/save timestamps, and `lastSaveError`. |
+| `POST /api/system/reload` | Re-read `data/*.txt` on demand; surface `CorruptedDataFileException` as HTTP `422` for live GUI demonstration. |
+
+### 5.2 Two-Tab GUI Requirements (Part A §3 & Report Section 4)
+1. **Tab 1 — AI Financial Harness (`ilmu-glm-5.3` + RAG + MCP Studio):** Prompt console, quick-action chips (*"Sync DuitNow/TNG feed via MCP"*, *"Audit my food budget & flag anomalies"*, *"How do PTPTN & LHDN lifestyle reliefs work?"*), live/offline mode badge, cited `knowledge/*.md` sources, and automatic refresh of Tab 2 analytics after MCP mutations.
+2. **Tab 2 — Interactive Financial Visualizer & Ledger Dashboard:**
+   - Zero-dependency SVG/Canvas charts from `GET /api/analytics/summary`: **Category Spending Breakdown**, **Monthly Income vs. Expense Cashflow**, **Budget Burn-Rate & Threshold Gauges** (changing color at `ALERT_THRESHOLD_PCT` and `>100%`), and **Polymorphic Account Distribution**.
+   - Full CRUD forms (including the *"Force Override Budget Limit"* checkbox for `allowOverBudget`), **Flagged Unusual Expense Badges**, and server-backed filter/sort controls.
+3. **Persistent Top Banners:**
+   - **Custom Exception Error Banner:** Displays the exact exception class name, HTTP status, and message on any error or corrupted file reload.
+   - **Persistence Status Bar:** Shows live `.txt` record counts, timestamps, and reload trigger from `/api/system/persistence-status` and `/api/system/reload`.
 
 ---
 
-## 6. Alignment with `FOP_Project_Report_Template.pdf` (Sections 1–9 & Viva)
-
-Keep code, comments, and documentation structured so every section of `FOP_Project_Report_Template.pdf` can be populated directly from the repository:
+## 6. Alignment with `FOP_Project_Report_Template.pdf` & Viva
 
 | Report Section | Required Template Content | Repository Source of Truth |
 |---|---|---|
-| **Cover Page** | Project Title, Track 8, Group Name/No., Lecturer, Backend (`Java`), Frontend tool, Submission Date (`DD/MM/YYYY`), Video Link, 4-member table (Name, Matric No., Role) | `README.md` metadata header |
-| **1. Introduction** | **1.1** Project Overview (1 paragraph); **1.2** Objectives (3–5 bullets); **1.3** Scope, User Roles & main Business Rules | `README.md` §1 & `service/` Javadoc |
-| **2. System Design** | **2.1** UML Class Diagram (image showing fields, methods, inheritance arrows); **2.2** Class Descriptions table (`Class Name \| Type \| Purpose`); **2.3** Inheritance & Polymorphism explanation; **2.4** Data Files table (`File Name \| Format \| Example Line`) | `docs/uml/`, `model/` hierarchy, `README.md` Data File table & `data/*.txt` |
-| **3. Implementation** | **3.1** Use of Arrays (No Collections) + short add/remove/resize snippet; **3.2** Key Methods & Business Rules table; **3.3** Custom Exception Handling table (`Exception \| When Thrown \| Where Caught/Handled`); **3.4** File I/O load/save flow; **3.5** Frontend & Connection to Backend; **3.6** AI Feature (`ilmu-glm-5.3` + RAG, how program uses it, example input & output) | `repository/*Repository.java`, `service/*Service.java`, `exception/*.java`, `http/*Handler.java`, `ai/*` |
-| **4. Screenshots** | Captioned screenshots (`Figure 1: ...`): Main screen, every main feature, custom-exception error messages, generated `.txt` output files, data reloaded after restart | `docs/screenshots/` |
-| **5. Checklist** | 8-row Requirements Checklist (`Done? [Yes/No]` + `Evidence (Figure/section)`): Java backend, GUI connected, Plain arrays w/ counters, Inheritance & polymorphism, Custom exceptions thrown & caught, Data saved & reloaded from `.txt`, AI feature included, All planned features working | Verified by §8 Pre-Completion Checklist below |
-| **6–9. Closing** | **6.** Challenges Faced table (`Challenge \| How It Was Solved`); **7.** Conclusion; **8.** Individual Contribution table (`Name \| Matric No. \| Tasks/Classes`); **9.** References (APA style) | Project docs & commit history |
+| **Cover Page** | Project Title, Track 8, Group Name/No., Lecturer, Backend (`Java`), Frontend tool, Submission Date (`DD/MM/YYYY`), Video Link, 4-member table | `README.md` metadata header *(cite ILMU-GLM-5.3 as built by YTL AI Labs in partnership with Z.ai, adopted first at UM via ILMUcode)* |
+| **1. Introduction** | **1.1** Project Overview (1 paragraph); **1.2** Objectives (3–5 bullets); **1.3** Scope and User Roles (+ main business rules) | `README.md` §1 & `service/` Javadoc |
+| **2. System Design** | **2.1** Class Diagram (UML image); **2.2** Class Descriptions table; **2.3** Inheritance and Polymorphism; **2.4** Data Files table (`File Name \| Format \| Example Line`) | `docs/uml/`, `model/`, `README.md` & `data/*.txt` |
+| **3. Implementation Details** | **3.1** Use of Arrays (No Collections) + add/remove/resize snippet; **3.2** Key Methods and Business Rules; **3.3** Custom Exception Handling table; **3.4** File Input and Output; **3.5** Frontend and Connection to the Backend; **3.6** AI Feature (what it does, how program uses it, example I/O) | `repository/*Repository.java`, `service/*Service.java`, `exception/*.java`, `http/*Handler.java`, `ai/PiHarnessService.java` |
+| **4. Screenshots of Output** | Captioned figures (`Figure 1: ...`): Main screen, every main feature, custom exception error banners, generated `.txt` files, data reloaded after restart | `docs/screenshots/` |
+| **5. Requirements Checklist** | 8-row checklist (`Done?` + `Evidence`): Java backend, GUI connected, Plain arrays w/ counters, Inheritance & polymorphism, Custom exceptions, File I/O save/reload, AI feature, All planned features working | Verified by §8 Pre-Completion Gates |
+| **6–9. Closing** | **6.** Challenges Faced; **7.** Conclusion; **8.** Individual Contribution; **9.** References (APA style) | Project docs & commit history |
 
-### Submission Packaging & 5–7 Minute Video Viva Rules (Part A §5 & §6)
-- **Three Mandatory Deliverables:**
-  1. **Source Code Archive:** `GroupNo_TrackNo_ProjectName.zip` (e.g., `G05_T8_BudgetTracker.zip`) containing all Java backend sources, frontend files, `Dockerfile`, `docker-compose.yml`, `pi-config/`, `mcp/`, sample `data/*.txt` files, `knowledge/*.md` RAG files, and `README.md` run instructions (`docker compose up --build`).
-  2. **Project Report:** Completed `FOP_Project_Report_Template` exported as `.docx` or `.pdf`.
-  3. **Video Presentation (5–7 minutes, MP4 or unlisted YouTube/Google Drive link with open access):**
-     - **Introduction:** Group members, Track 8, project name, and purpose.
-     - **Code Explanation:** Main Java classes, inheritance hierarchy, how plain arrays + `int` counters replace Java collections, custom exceptions, and `.txt` file I/O.
-     - **Implementation:** Key methods, business rules, `ilmu-glm-5.3` RAG AI feature, and how the GUI frontend connects to the Java backend.
-     - **Live Demonstration:** Run the stack via `docker compose up --build` and demonstrate the GUI and every main feature.
-     - **Results:** Show the generated `data/*.txt` files on the bind-mounted `./data/` directory and prove data reloads after `docker compose restart`.
-     - **Error Handling:** Enter invalid inputs live and show each custom exception being thrown, caught, and displayed in the GUI.
-     - **Individual Contribution:** Each team member must present their own part.
+- **Three Mandatory Deliverables (Part A §§5–6):** (1) `GroupNo_TrackNo_ProjectName.zip` (e.g., `G05_T8_BudgetTracker.zip`) containing all sources, `Dockerfile`, `docker-compose.yml`, `pi-config/`, `mcp/`, `data/*.txt`, `knowledge/*.md`, and `README.md`; (2) completed report (`.docx`/`.pdf`); (3) 5–7 minute video presentation covering all 7 bullets in Part A §6.
 
 ---
 
-## 7. Build, Run & Verification Commands (`docker-compose` as Single Source of Truth)
+## 7. Build, Run & Verification Commands
 
-We assume only our environment compiles and runs the project, and **`docker-compose.yml` + `Dockerfile` is the single source of compilation, audit, test, and runtime truth**. No manual host `javac` setup is required:
+### Primary Workflow: Docker Compose (Single Source of Engineering Truth)
+`Dockerfile` Stage 1 (`FROM eclipse-temurin:21-jdk`) runs Checks §8.1 and §8.2, compiles all sources with `javac -encoding UTF-8 -Xlint:all`, and runs `java -Dfile.encoding=UTF-8 -ea -cp /out:/out-test:src/main/resources my.um.fop.TestRunner` so any rubric violation or test failure aborts the image build:
 
 ```bash
-# 1. Configure environment (once)
-cp -n .env.example .env   # Set ILMU_API_KEY=sk-... (or leave blank / ILMU_MODE=offline for fallback mode)
-
-# 2. Build & verify (Stage 1 of Dockerfile runs Zero-Collections audit, javac compilation, and TestRunner)
-docker compose build
-
-# 3. Start the unified stack (Java Backend + Static Web GUI + Pi/MCP Harness on http://localhost:8080)
-docker compose up --build -d
-
-# 4. Inspect logs & verify persistence across full JVM container restarts
-docker compose logs -f
-docker compose restart
+cp -n .env.example .env              # Set ILMU_API_KEY=sk-... (or leave blank for deterministic fallback)
+docker compose up --build -d         # Runs Stage 1 audits/tests, starts stack on http://localhost:8080
+docker compose logs -f               # Inspect runtime logs
+docker compose restart               # Verify data/*.txt persistence round-trip across JVM restart
 ```
 
-### What `Dockerfile` Stage 1 (`verify-and-compile`) Must Execute Internally
-Inside `Dockerfile` (`FROM eclipse-temurin:21-jdk`), the build stage must execute these exact steps so **any rubric violation, compile error, or unit test failure aborts `docker compose build` immediately**:
-```dockerfile
-# 1. Run Zero-Collections & Secret Leak Audits (see §8.1 & §8.2)
-# 2. Compile main Java sources with zero external JAR dependencies:
-RUN mkdir -p /out && \
-    javac -encoding UTF-8 -Xlint:all -d /out $(find src/main/java -name "*.java")
-# 3. Compile and run unit & rubric verification tests with assertions enabled:
-RUN mkdir -p /out-test && \
-    javac -encoding UTF-8 -cp /out -d /out-test $(find src/test/java -name "*.java") && \
-    java -Dfile.encoding=UTF-8 -ea -cp /out:/out-test:src/main/resources my.um.fop.TestRunner
+### Bare-JDK Grader Fallback (Zero-Docker `.zip` Execution)
+For markers running the extracted `.zip` directly on JDK 21 without Docker (automatically uses deterministic RAG fallback if `pi` is not installed):
+
+```bash
+mkdir -p out out-test && javac -encoding UTF-8 -Xlint:all -d out $(find src/main/java -name "*.java")
+javac -encoding UTF-8 -cp out -d out-test $(find src/test/java -name "*.java") && java -Dfile.encoding=UTF-8 -ea -cp out:out-test:src/main/resources my.um.fop.TestRunner
+java -Dfile.encoding=UTF-8 -cp out:src/main/resources my.um.fop.Main
 ```
 
 ---
 
 ## 8. Pre-Completion Verification Checklist for Agents
 
-Before considering any Java backend or full-stack change complete, run **all** of the following checks (and ensure `Dockerfile` Stage 1 runs Checks 1–3 automatically during `docker compose build`):
+Run all 5 gates before completing any backend or full-stack task (`Dockerfile` Stage 1 must execute Gates 1 and 2 automatically before `javac` and `TestRunner`):
 
-1. **Non-Vacuous Zero-Collections & Trap Audit (Comment-Stripped + `java.util` Allowlist — Must Return 0 Violations Across `src/`):**
-   Strips `/* ... */` and `// ...` comments first (so Javadoc never triggers false positives) and allows `MyEnum.values()` (which returns a plain array), while rejecting any non-allowlisted `java.util.*` import, collection/stream/iterator identifier, `var`, `System.arraycopy`, `java.util.Arrays`, or `Headers` collection accessor:
+1. **Non-Vacuous Zero-Collections & Trap Audit (String/Comment-Stripped — Must Return 0 Violations):**
+   Strips text blocks, string/char literals, and comments in a single lexer pass (preventing both `"http://..."` comment-stripping bypasses and false positives on English words in UI strings), and rejects non-allowlisted `java.util.*` imports, collections/streams/iterators, `var`, `System.arraycopy`, `java.util.Arrays`, `Headers` collection methods, `new BigDecimal(double)`, and default-charset `FileReader`/`FileWriter`/`PrintWriter`:
    ```bash
    test -n "$(find src -name '*.java' 2>/dev/null)" && \
    python3 -c '
    import pathlib, re, sys
-   COMMENT_RE = re.compile(r"//[^\n]*|/\*.*?\*/", re.S)
+   STRIP_RE = re.compile(
+       r"\"\"\"[\s\S]*?\"\"\"|\"(?:\\.|[^\"\\])*\"|\x27(?:\\.|[^\x27\\])*\x27|//[^\n]*|/\*[\s\S]*?\*/"
+   )
    ALLOW_UTIL_RE = re.compile(
-       r"import\s+(?:static\s+)?java\.util\.(?!(?:Scanner|UUID|Locale|Objects|concurrent\.TimeUnit|regex\.(?:Pattern|Matcher))\s*;)"
+       r"import\s+(?:static\s+)?java\.util\.(?!(?:Scanner|UUID|Locale|Objects|concurrent\.(?:TimeUnit|Executor|Executors|ExecutorService)|regex\.(?:Pattern|Matcher))\s*;)"
    )
    BANNED_RE = re.compile(
        r"\b(?:"
@@ -385,7 +304,7 @@ Before considering any Java backend or full-stack change complete, run **all** o
        r"ConcurrentHashMap|CopyOnWriteArrayList|CopyOnWriteArraySet|BlockingQueue|BlockingDeque|"
        r"Collections|Collection|List|Map|Set|Queue|Deque|Iterator|ListIterator|Spliterator|Iterable|"
        r"Comparator|Optional|Stream|IntStream|LongStream|DoubleStream|StreamSupport|Collectors|"
-       r"var|Gson|JsonObject|JsonArray|TypeToken|TypeReference"
+       r"var|Gson|JsonObject|JsonArray|TypeToken|TypeReference|FileReader|FileWriter"
        r")\b"
        r"|java\.util\.\*"
        r"|java\.util\.(?:stream|function|Arrays)\b"
@@ -394,14 +313,18 @@ Before considering any Java backend or full-stack change complete, run **all** o
        r"|\.(?:stream|parallelStream|toList|iterator|listIterator|spliterator|forEach|lines|entrySet|keySet)\s*\("
        r"|\bFiles\.(?:readAllLines|lines|newDirectoryStream|list|walk|find)\s*\("
        r"|\bget(?:Request|Response)Headers\(\)\.(?:get\b|values\s*\(|entrySet\s*\(|keySet\s*\(|size\s*\(|put\s*\(|putAll\s*\()"
+       r"|\bnew\s+BigDecimal\s*\(\s*\d"
+       r"|\bnew\s+PrintWriter\s*\([^,\n)]+\)"
    )
    bad = []
    for p in sorted(pathlib.Path("src").rglob("*.java")):
-       code = COMMENT_RE.sub(lambda m: "\n" * m.group(0).count("\n"), p.read_text(encoding="utf-8"))
+       code = STRIP_RE.sub(
+           lambda m: ("\"\"" if m.group(0)[0] in "\"\x27" else "") + "\n" * m.group(0).count("\n"),
+           p.read_text(encoding="utf-8")
+       )
        for idx, line in enumerate(code.splitlines(), 1):
            for rx in (ALLOW_UTIL_RE, BANNED_RE):
-               m = rx.search(line)
-               if m:
+               for m in rx.finditer(line):
                    bad.append(f"{p}:{idx}: forbidden construct `{m.group(0)}` -> {line.strip()}")
    if bad:
        print("\n".join(bad), file=sys.stderr)
@@ -412,6 +335,6 @@ Before considering any Java backend or full-stack change complete, run **all** o
    ```bash
    ! rg -n 'sk-[A-Za-z0-9]{16,}' src/ mcp/ pi-config/ knowledge/ README.md AGENTS.md Dockerfile docker-compose.yml .env.example 2>/dev/null
    ```
-3. **Array + Counter Audit:** Confirm every multi-element holder in `src/main/java` uses `Type[]` + `int count` with explicit manual resize (`* 2` loop) and manual left-shift deletion.
-4. **Docker Compose Build, Test & Persistence Round-Trip Check:** Verify `docker compose up --build -d` succeeds, mutations write UTF-8 pipe-delimited records to the directory-mounted `./data/*.txt`, and state accurately reconstructs across `docker compose restart`.
-5. **Compose Environment & AI Live / Deterministic Fallback Check:** Verify `docker compose config` wires `ILMU_API_KEY`, `ILMU_MODEL`, `ILMU_MODE`, and `PI_CODING_AGENT_DIR=/app/pi-config` into the container, and `/api/ai/advice` succeeds both when `ILMU_MODE=offline` and when configured with `ILMU_MODEL=ilmu/ilmu-glm-5.3`.
+3. **Manual Array + Counter Audit:** Confirm every multi-element holder in `src/main/java` uses `Type[]` + `int count` with manual `* 2` resize loops, manual left-shift deletion, and 2-arg `line.split("\\|", -1)`.
+4. **Persistence & Restart Round-Trip Gate:** Verify `docker compose up --build -d` succeeds, mutations persist to `./data/*.txt`, and state survives `docker compose restart` without double-applying transaction balances.
+5. **Dual-Mode AI & MCP Callback Gate:** Verify `POST /api/ai/advice` succeeds both with `ILMU_MODE=offline` and in live mode (`ILMU_MODEL=ilmu/ilmu-glm-5.3`) with MCP callbacks completing without deadlocking `HttpServer`.
