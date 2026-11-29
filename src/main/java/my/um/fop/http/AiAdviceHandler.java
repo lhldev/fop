@@ -12,8 +12,7 @@ import my.um.fop.ai.PiHarnessService;
 import my.um.fop.util.Json;
 
 /**
- * HTTP handler for /api/ai/advice connecting HTTP/JSON requests to
- * PiHarnessService.
+ * HTTP handler for /api/ai/advice connecting HTTP/JSON requests to PiHarnessService.
  */
 public class AiAdviceHandler implements HttpHandler {
     private final PiHarnessService harnessService;
@@ -25,10 +24,8 @@ public class AiAdviceHandler implements HttpHandler {
     @Override
     public void handle(HttpExchange exchange) throws IOException {
         exchange.getResponseHeaders().set("Access-Control-Allow-Origin", "*");
-        exchange.getResponseHeaders().set("Access-Control-Allow-Methods",
-            "GET, POST, OPTIONS");
-        exchange.getResponseHeaders().set("Access-Control-Allow-Headers",
-            "Content-Type");
+        exchange.getResponseHeaders().set("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+        exchange.getResponseHeaders().set("Access-Control-Allow-Headers", "Content-Type");
 
         String method = exchange.getRequestMethod();
         if ("OPTIONS".equalsIgnoreCase(method)) {
@@ -38,9 +35,7 @@ public class AiAdviceHandler implements HttpHandler {
         }
 
         if (!"POST".equalsIgnoreCase(method) && !"GET".equalsIgnoreCase(method)) {
-            sendJson(exchange, 405,
-                "{\"error\":\"MethodNotAllowed\",\"message\":\"Use POST or "
-                    + "GET /api/ai/advice\"}");
+            sendJson(exchange, 405, "{\"error\":\"MethodNotAllowed\",\"message\":\"Use POST or GET /api/ai/advice\"}");
             return;
         }
 
@@ -57,7 +52,8 @@ public class AiAdviceHandler implements HttpHandler {
             String bodyMode = Json.extractString(body, "mode");
             if (bodyPrompt != null && !bodyPrompt.trim().isEmpty()) {
                 prompt = bodyPrompt;
-            } else if ((prompt == null || prompt.trim().isEmpty()) && !body.trim().isEmpty() && !body.trim().startsWith("{")) {
+            } else if ((prompt == null || prompt.trim().isEmpty()) && !body.trim().isEmpty()
+                && !body.trim().startsWith("{")) {
                 prompt = body.trim();
             }
             if (bodyMode != null && !bodyMode.trim().isEmpty()) {
@@ -69,11 +65,10 @@ public class AiAdviceHandler implements HttpHandler {
         sendJson(exchange, 200, result.toJson());
     }
 
-    private static String readRequestBody(HttpExchange exchange)
-        throws IOException {
+    private static String readRequestBody(HttpExchange exchange) throws IOException {
         StringBuilder sb = new StringBuilder();
-        try (BufferedReader reader = new BufferedReader(new InputStreamReader(
-                 exchange.getRequestBody(), StandardCharsets.UTF_8))) {
+        try (BufferedReader reader =
+                 new BufferedReader(new InputStreamReader(exchange.getRequestBody(), StandardCharsets.UTF_8))) {
             char[] buf = new char[1024];
             int n;
             while ((n = reader.read(buf, 0, buf.length)) != -1) {
@@ -108,11 +103,9 @@ public class AiAdviceHandler implements HttpHandler {
         }
     }
 
-    public static void sendJson(HttpExchange exchange, int statusCode,
-        String jsonBody) throws IOException {
+    public static void sendJson(HttpExchange exchange, int statusCode, String jsonBody) throws IOException {
         byte[] bytes = jsonBody.getBytes(StandardCharsets.UTF_8);
-        exchange.getResponseHeaders().set("Content-Type",
-            "application/json; charset=utf-8");
+        exchange.getResponseHeaders().set("Content-Type", "application/json; charset=utf-8");
         exchange.sendResponseHeaders(statusCode, bytes.length);
         try (OutputStream os = exchange.getResponseBody()) {
             os.write(bytes);
