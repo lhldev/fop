@@ -6,7 +6,7 @@ const path = require("path");
 
 const SERVER_INFO = {
   name: "malaysian-finance-rag",
-  version: "0.2.0",
+  version: "0.3.0",
 };
 
 const DEFAULT_PROTOCOL_VERSION = "2024-11-05";
@@ -324,6 +324,212 @@ function scoreTokenSet(haystack, directTokens, expansionTokens) {
   return score;
 }
 
+// Hybrid field-weighted BM25 retrieval (v0.3.0). Classic BM25 (k1=1.5,
+// b=0.75) is computed per virtual field (TITLE 2.5x, SOURCE 1.8x, BODY 1.0x)
+// over cached section chunks, then combined with phrase, bigram, statutory
+// number and markdown-table boosts. Direct query tokens enter BM25 with
+// term weight 1.0; synonym-expanded tokens are down-weighted at 0.65.
+const BM25_K1 = 1.5;
+const BM25_B = 0.75;
+const FIELD_WEIGHTS = { title: 2.5, source: 1.8, body: 1.0 };
+const IDF_FLOOR = 0.05;
+const IDF_CAP = 6.0;
+const EXPANSION_TERM_WEIGHT = 0.65; // synonym tokens vs 1.0 for direct tokens
+const PHRASE_BOOST = 3.0; // exact contiguous query phrase in field sequence
+const BIGRAM_BOOST = 1.0; // per contiguous adjacent query pair (body)
+const PHRASE_BIGRAM_CAP = 5.0; // total phrase + bigram contribution cap
+const STATUTE_BOOST = 2.0; // per distinct matched numeric token (body/title)
+const STATUTE_DISTINCTIVE_BOOST = 2.5; // when token is a distinctive numeral anchor
+const STATUTE_MAX_DISTINCT_NUMBERS = 2; // cap total statute boost contribution
+const TABLE_BOOST = 1.5; // flat boost for chunks containing a markdown table
+const DEFAULT_SEARCH_LIMIT = 5;
+
+// Field term-frequency map: term -> count. Compounds and their compact
+// variants are preserved from the shared tokenizer pipeline.
+function isStatutoryNumber(token) {
+  return /^\d/.test(token) && token.length >= 2;
+}
+
+function fieldTfMap(fieldText) {
+  const seq = tokenizeSequence(fieldText);
+  const tf = new Map();
+  for (const raw of seq) {
+    let terms;
+    if (raw.includes("-") || raw.includes("/")) {
+      const termsList = [raw, raw.replace(/[-\/]/g, "")];
+      for (const part of raw.split(/[-\/]/)) {
+        if (part.length > 0 && !STOPWORDS.has(part) && !STOPWORDS.has(stemToken(part))) {
+          termsList.push(part.length >= 3 ? stemToken(part) : part);
+        }
+      }
+      terms = termsList;
+    } else {
+      const stemmed = stemToken(raw);
+      terms =
+        raw.length > 0 &&
+        !STOPWORDS.has(raw) &&
+        !STOPWORDS.has(stemmed) &&
+        stemmed.length >= 2
+          ? [stemmed]
+          : [];
+    }
+    for (const term of terms) {
+      if (/^\d$/.test(term)) continue; // "5" never indexes into BM25 fields
+      tf.set(term, (tf.get(term) || 0) + 1);
+    }
+  }
+  return tf;
+}
+
+// Corpus-wide field statistics: N (chunks; SOURCE uses doc count), average
+// field lengths, and document frequencies per field. Rebuilt lazily on the
+// first search after any cache change; derived from the per-chunk field
+// structures computed at loadDoc time.
+let corpusIndex = null;
+
+function buildCorpusIndex(knowledgeDir, files) {
+  const fieldLens = { title: 0, source: 0, body: 0 };
+  const df = {
+    title: new Map(),
+    source: new Map(),
+    body: new Map(),
+  };
+  let chunkCount = 0;
+  let docCount = 0;
+  for (const file of files) {
+    let doc;
+    try {
+      doc = loadDoc(path.join(knowledgeDir, file));
+    } catch (_err) {
+      continue;
+    }
+    docCount++;
+    for (const chunk of doc.chunks) {
+      chunkCount++;
+      fieldLens.title += chunk.bm25.fieldLens.title;
+      fieldLens.body += chunk.bm25.fieldLens.body;
+      for (const term of chunk.bm25.fieldTf.title.keys()) {
+        df.title.set(term, (df.title.get(term) || 0) + 1);
+      }
+      for (const term of chunk.bm25.fieldTf.body.keys()) {
+        df.body.set(term, (df.body.get(term) || 0) + 1);
+      }
+    }
+    // SOURCE field is document-level: one sample per doc, propagated to
+    // every chunk at query time.
+    fieldLens.source += doc.bm25Source.fieldLen;
+    const seenTerms = new Set(doc.bm25Source.fieldTf.keys());
+    for (const term of seenTerms) {
+      df.source.set(term, (df.source.get(term) || 0) + 1);
+    }
+  }
+  const avgLen = {
+    title: chunkCount > 0 ? fieldLens.title / chunkCount : 1,
+    source: docCount > 0 ? fieldLens.source / docCount : 1,
+    body: chunkCount > 0 ? fieldLens.body / chunkCount : 1,
+  };
+  const N = { title: chunkCount, source: docCount, body: chunkCount };
+  return {
+    stamp: files.join("|") + "#" + docCacheStamp(docCache),
+    N,
+    avgLen,
+    df,
+  };
+}
+
+function docCacheStamp(cache) {
+  const parts = [];
+  for (const [p, entry] of cache.entries()) {
+    parts.push(`${p}:${entry.mtimeMs}`);
+  }
+  parts.sort();
+  return parts.join(";");
+}
+
+function getCorpusIndex(knowledgeDir, files) {
+  const stamp = files.join("|") + "#" + docCacheStamp(docCache);
+  if (corpusIndex && corpusIndex.stamp === stamp) {
+    return corpusIndex;
+  }
+  corpusIndex = buildCorpusIndex(knowledgeDir, files);
+  return corpusIndex;
+}
+
+// Per-field BM25 for one weighted term bucket. `terms` is a map of
+// term -> weight (direct tokens weight 1.0, synonym-expanded 0.65).
+function bm25Field(field, fieldTf, fieldLen, avgLen, dfMap, N, terms) {
+  let score = 0;
+  const avg = avgLen > 0 ? avgLen : 1;
+  for (const term of Object.keys(terms)) {
+    const weight = terms[term];
+    const tf = fieldTf.get(term);
+    if (!tf || tf < 1) continue;
+    // Cap effective tf: headings repeat via breadcrumb; numeric tokens are
+    // monotonic and must not double-count from repeated mentions.
+    const effectiveTf =
+      field === "title" ? Math.min(tf, 3) : isStatutoryNumber(term) ? 1 : tf;
+    const df = dfMap.get(term) || 0;
+    const idfRaw = Math.log(1 + (N - df + 0.5) / (df + 0.5));
+    const idf = Math.min(IDF_CAP, Math.max(IDF_FLOOR, idfRaw));
+    const norm = BM25_K1 * (1 - BM25_B + (BM25_B * fieldLen) / avg);
+    score += (weight * (idf * effectiveTf * (BM25_K1 + 1))) / (effectiveTf + norm);
+  }
+  return score;
+}
+
+// Contiguity scan: does `seq` contain `sub` as an adjacent run?
+function containsSubsequence(seq, sub) {
+  if (sub.length < 1 || seq.length < sub.length) return false;
+  const limit = seq.length - sub.length;
+  for (let i = 0; i <= limit; i++) {
+    let ok = true;
+    for (let j = 0; j < sub.length; j++) {
+      if (seq[i + j] !== sub[j]) {
+        ok = false;
+        break;
+      }
+    }
+    if (ok) return true;
+  }
+  return false;
+}
+
+function countBigramHits(bodySeq, directSeq) {
+  if (directSeq.length < 2) return 0;
+  let hits = 0;
+  const cap = Math.min(3, directSeq.length - 1);
+  for (let i = 0; i + 1 < directSeq.length && hits < cap; i++) {
+    if (containsSubsequence(bodySeq, [directSeq[i], directSeq[i + 1]])) {
+      hits++;
+    }
+  }
+  return hits;
+}
+
+// Statutory number boost: distinct normalized numeric tokens (length >= 2,
+// or any numeric token when the query has no other tokens) that appear
+// exactly in the chunk body or title field maps.
+function statuteBoost(queryNums, chunkTf) {
+  let boost = 0;
+  const seen = new Set();
+  for (const token of queryNums) {
+    if (seen.has(token)) continue;
+    if (seen.size >= STATUTE_MAX_DISTINCT_NUMBERS) break;
+    if (chunkTf.body.has(token) || chunkTf.title.has(token)) {
+      seen.add(token);
+      boost += DISTINCTIVE_TOKENS.has(token)
+        ? STATUTE_DISTINCTIVE_BOOST
+        : STATUTE_BOOST;
+    }
+  }
+  return boost;
+}
+
+// Markdown table detection (pipe-delimited row + separator row).
+function hasMarkdownTable(text) {
+  return /^\|.*\|/m.test(text) && /^\|[\s:|-]+\|/m.test(text);
+}
+
 const TOOLS = [
   {
     name: "hello_world",
@@ -343,7 +549,7 @@ const TOOLS = [
   {
     name: "search_knowledge",
     description:
-      "Search the Malaysian finance RAG corpus (knowledge/*.md) by bilingual BM/EN keyword query with acronym, synonym and currency-figure normalization (e.g. KWSP<->EPF, gaya hidup<->lifestyle, RM250,000<->250k).",
+      "Hybrid BM25 keyword search over Malaysian finance RAG corpus sections (knowledge/*.md) with field weighting (heading 2.5x, source 1.8x, body 1.0x), bilingual BM/EN synonym expansion (KWSP<->EPF, gaya hidup<->lifestyle), currency-figure normalization (RM250,000<->250k), exact phrase/bigram and statutory number boosts. Accepts `limit` (default 5) or its alias `topK`, plus optional `sourceFilter` (e.g. BNM, LHDN, PIDM).",
     inputSchema: {
       type: "object",
       properties: {
@@ -354,7 +560,16 @@ const TOOLS = [
         },
         limit: {
           type: "integer",
-          description: "Maximum number of matching passages to return (default: 3)",
+          description: "Maximum number of matching passages to return (default: 5)",
+        },
+        topK: {
+          type: "integer",
+          description: "Alias of limit; takes precedence when both are set",
+        },
+        sourceFilter: {
+          type: "string",
+          description:
+            "Case-insensitive substring filter on the document header source (e.g. BNM, LHDN, PIDM); empty means no filter",
         },
       },
       required: ["query"],
@@ -364,16 +579,25 @@ const TOOLS = [
   {
     name: "get_document",
     description:
-      "Retrieve a full Malaysian finance knowledge document by filename from FOP_KNOWLEDGE_DIR.",
+      "Retrieve a full Malaysian finance knowledge document by filename from FOP_KNOWLEDGE_DIR. Accepts `filename` or its alias `document` (with or without .md suffix); optional `section` selects a single chunk by 0-based sectionIndex or heading/breadcrumb text.",
     inputSchema: {
       type: "object",
       properties: {
         filename: {
           type: "string",
-          description: "Markdown filename inside knowledge/ (e.g., student_budgeting_rules.md)",
+          description: "Markdown filename inside knowledge/ (e.g., student_budgeting_rules.md); takes precedence over `document`",
+        },
+        document: {
+          type: "string",
+          description:
+            "Alias of filename; accepts bare name without .md suffix (e.g., student_budgeting_rules)",
+        },
+        section: {
+          type: ["integer", "string"],
+          description:
+            "Optional: 0-based sectionIndex, or case-insensitive sectionHeading/breadcrumb text match; returns only that section",
         },
       },
-      required: ["filename"],
       additionalProperties: false,
     },
   },
@@ -453,6 +677,7 @@ function chunkMarkdown(body, fallbackTitle) {
         startLine: currentStartLine,
         lineCount: currentLines.length,
         text,
+        hasTable: !inFence && hasMarkdownTable(text),
       });
     }
   }
@@ -519,7 +744,43 @@ function loadDoc(fullPath) {
       `${c.sectionHeading || ""} ${c.breadcrumb} ${c.text}`
     )
   );
-  const data = { header, body, text, chunks, bodyTokens, chunkTokenSets };
+  // BM25 field statistics per chunk: TITLE (sectionHeading + breadcrumb),
+  // SOURCE (doc-level header.source + title fallback), BODY (chunk.text).
+  // Body sequences keep duplicates (stemmed, not set-deduplicated) for exact
+  // phrase/bigram contiguity scans at query time.
+  const sourceFieldText = header.headerValid
+    ? header.source
+    : `${header.source} ${header.title}`;
+  const bm25Source = {
+    fieldTf: fieldTfMap(sourceFieldText),
+    fieldLen: sourceFieldText.length > 0 ? tokenizeSequence(sourceFieldText).length : 1,
+  };
+  for (const chunk of chunks) {
+    const titleFieldText = `${chunk.sectionHeading || ""} ${chunk.breadcrumb}`;
+    const bodySeq = stemSequence(tokenizeSequence(chunk.text));
+    const titleSeq = stemSequence(tokenizeSequence(titleFieldText));
+    chunk.bm25 = {
+      fieldLens: {
+        title: titleFieldText.length > 0 ? titleSeq.length : 1,
+        body: bodySeq.length > 0 ? bodySeq.length : 1,
+      },
+      fieldTf: {
+        title: fieldTfMap(titleFieldText),
+        body: fieldTfMap(chunk.text),
+      },
+      bodySeq,
+      titleSeq,
+    };
+  }
+  const data = {
+    header,
+    body,
+    text,
+    chunks,
+    bodyTokens,
+    chunkTokenSets,
+    bm25Source,
+  };
   docCache.set(fullPath, { mtimeMs: stat.mtimeMs, data });
   return data;
 }
@@ -571,11 +832,42 @@ function handleHelloWorld(args) {
   };
 }
 
+function firstPositiveInteger(...values) {
+  for (const v of values) {
+    if (typeof v === "number" && Number.isInteger(v) && v > 0) return v;
+  }
+  return null;
+}
+
+function pickString(...values) {
+  for (const v of values) {
+    if (typeof v === "string" && v.trim().length > 0) return v.trim();
+  }
+  return "";
+}
+
+function matchedTermsFor(directTokens, expansionTokens, chunkTokenSet) {
+  const matched = [];
+  for (const t of directTokens) {
+    if (chunkTokenSet.has(t)) matched.push(t);
+  }
+  for (const t of expansionTokens) {
+    if (chunkTokenSet.has(t) && !matched.includes(t)) matched.push(t);
+  }
+  return matched;
+}
+
 function handleSearchKnowledge(args) {
   const rawQuery =
     args && typeof args.query === "string" ? args.query.trim() : "";
+  // topK is an alias of limit and wins when both are set.
   const limit =
-    args && Number.isInteger(args.limit) && args.limit > 0 ? args.limit : 3;
+    firstPositiveInteger(args && args.topK, args && args.limit) ||
+    DEFAULT_SEARCH_LIMIT;
+  const sourceFilter =
+    args && typeof args.sourceFilter === "string"
+      ? args.sourceFilter.trim().toLowerCase()
+      : "";
   const knowledgeDir = getKnowledgeDir();
   const files = listMarkdownFiles(knowledgeDir);
 
@@ -588,6 +880,7 @@ function handleSearchKnowledge(args) {
             {
               query: rawQuery,
               knowledgeDir,
+              resultCount: 0,
               matches: [],
               note: "Hello World RAG stub: no markdown documents found yet in knowledge directory.",
             },
@@ -604,7 +897,30 @@ function handleSearchKnowledge(args) {
   const expansionTokens = expandQueryTokens(directSeq);
   const hasQuery = directTokens.size > 0 || expansionTokens.size > 0;
 
-  const scored = [];
+  // Weighted term buckets: direct tokens 1.0 (single digits 0.1), synonym
+  // expansions 0.65. Expansion tokens already covered as direct keep 1.0.
+  const termWeights = {};
+  for (const t of directTokens) {
+    termWeights[t] = /^\d$/.test(t) ? 0.1 : 1;
+  }
+  for (const t of expansionTokens) {
+    if (termWeights[t] === undefined) {
+      termWeights[t] = EXPANSION_TERM_WEIGHT;
+    }
+  }
+  // Statutory numbers: normalized numeric tokens from the direct sequence
+  // (length >= 2 when other tokens exist, else any numeric token).
+  const hasOtherTokens =
+    directSeq.some((t) => !/^\d/.test(t)) || expansionTokens.size > 0;
+  const queryNums = directSeq.filter(
+    (t) =>
+      /^\d/.test(t) && (hasOtherTokens ? t.length >= 2 : t.length >= 1)
+  );
+
+  const index = getCorpusIndex(knowledgeDir, files);
+
+  const docMatches = [];
+  const allChunkMatches = [];
   for (const file of files) {
     const fullPath = path.join(knowledgeDir, file);
     let doc;
@@ -614,58 +930,200 @@ function handleSearchKnowledge(args) {
       continue;
     }
     const header = doc.header;
+    if (
+      sourceFilter &&
+      !header.source.toLowerCase().includes(sourceFilter)
+    ) {
+      continue; // sourceFilter applied before scoring/sorting
+    }
 
-    const score = scoreTokenSet(doc.bodyTokens, directTokens, expansionTokens);
-    if (score > 0 || !hasQuery) {
-      scored.push({
+    // Document-level fallback score: flat set-overlap (kept for `matches`
+    // ordering of documents that contain the keywords anywhere).
+    const docScore = scoreTokenSet(
+      doc.bodyTokens,
+      directTokens,
+      expansionTokens
+    );
+    if (docScore > 0 || !hasQuery) {
+      docMatches.push({
         filename: file,
         source: header.source,
         title: header.title,
         url: header.url,
         updatedDate: header.updatedDate,
         citation: header.citation,
-        score,
+        score: docScore,
         excerpt: doc.body.slice(0, 500),
         chunkCount: doc.chunks.length,
       });
     }
-  }
 
-  scored.sort((a, b) => b.score - a.score || a.filename.localeCompare(b.filename));
-
-  const topMatches = scored.slice(0, limit);
-  const topChunks = [];
-  for (const match of topMatches) {
-    let doc;
-    try {
-      doc = loadDoc(path.join(knowledgeDir, match.filename));
-    } catch (_err) {
-      // File vanished or became unreadable after the scoring pass; skip it.
-      continue;
-    }
-    const scoredChunks = [];
+    // Hybrid field-weighted BM25 + boosts per chunk.
     for (let i = 0; i < doc.chunks.length; i++) {
       const chunk = doc.chunks[i];
-      const chunkScore = scoreTokenSet(
-        doc.chunkTokenSets[i],
-        directTokens,
-        expansionTokens
+      const bm25 = chunk.bm25;
+      const bm25Parts = { title: 0, source: 0, body: 0 };
+      bm25Parts.title = bm25Field(
+        "title",
+        bm25.fieldTf.title,
+        bm25.fieldLens.title,
+        index.avgLen.title,
+        index.df.title,
+        index.N.title,
+        termWeights
       );
-      if (chunkScore > 0 || !hasQuery) {
-        scoredChunks.push({
-          index: i,
-          breadcrumb: chunk.breadcrumb,
+      bm25Parts.source = bm25Field(
+        "source",
+        doc.bm25Source.fieldTf,
+        doc.bm25Source.fieldLen,
+        index.avgLen.source,
+        index.df.source,
+        index.N.source,
+        termWeights
+      );
+      bm25Parts.body = bm25Field(
+        "body",
+        bm25.fieldTf.body,
+        bm25.fieldLens.body,
+        index.avgLen.body,
+        index.df.body,
+        index.N.body,
+        termWeights
+      );
+
+      // Exact contiguous phrase boost on BODY and TITLE sequences.
+      let phrase = 0;
+      if (directSeq.length >= 2) {
+        if (containsSubsequence(bm25.bodySeq, directSeq)) {
+          phrase += PHRASE_BOOST * FIELD_WEIGHTS.body;
+        }
+        if (containsSubsequence(bm25.titleSeq, directSeq)) {
+          phrase += PHRASE_BOOST * FIELD_WEIGHTS.title;
+        }
+      }
+      // Bigram fallback boost on the body sequence (capped at min(3, n-1)).
+      const bigramHits = countBigramHits(bm25.bodySeq, directSeq);
+      let bigram = bigramHits * BIGRAM_BOOST * FIELD_WEIGHTS.body;
+      // Cap total phrase + bigram contribution.
+      if (phrase + bigram > PHRASE_BIGRAM_CAP) {
+        const scale = PHRASE_BIGRAM_CAP / (phrase + bigram);
+        phrase *= scale;
+        bigram *= scale;
+      }
+
+      const statute = statuteBoost(queryNums, bm25.fieldTf);
+      const table = chunk.hasTable ? TABLE_BOOST : 0;
+
+      const score =
+        FIELD_WEIGHTS.title * bm25Parts.title +
+        FIELD_WEIGHTS.source * bm25Parts.source +
+        FIELD_WEIGHTS.body * bm25Parts.body +
+        phrase +
+        bigram +
+        statute +
+        table;
+
+      const matchedTerms = matchedTermsFor(
+        directTokens,
+        expansionTokens,
+        doc.chunkTokenSets[i]
+      );
+
+      if (score > 0 || !hasQuery) {
+        allChunkMatches.push({
+          filename: file,
+          source: header.source,
+          title: header.title,
+          url: header.url,
+          updatedDate: header.updatedDate,
+          citation: header.citation,
           sectionHeading: chunk.sectionHeading,
-          score: chunkScore,
+          breadcrumb: chunk.breadcrumb,
+          index: i,
+          score,
+          scoreBreakdown: {
+            bm25: {
+              title: bm25Parts.title,
+              source: bm25Parts.source,
+              body: bm25Parts.body,
+            },
+            phrase,
+            bigram,
+            statute,
+            table,
+          },
+          matchedTerms,
+          excerpt: chunk.text.slice(0, 500),
           text: chunk.text,
         });
       }
     }
-    scoredChunks.sort((a, b) => b.score - a.score || a.index - b.index);
+  }
+
+  allChunkMatches.sort(
+    (a, b) =>
+      b.score - a.score ||
+      a.filename.localeCompare(b.filename) ||
+      a.index - b.index
+  );
+  docMatches.sort(
+    (a, b) => b.score - a.score || a.filename.localeCompare(b.filename)
+  );
+
+  // Document-level `matches` surface the best-scoring chunk per document
+  // with full metadata (filename/source/title/url/updatedDate/citation/
+  // sectionHeading/breadcrumb/score/matchedTerms/excerpt).
+  const bestChunkByDoc = new Map();
+  for (const cm of allChunkMatches) {
+    if (!bestChunkByDoc.has(cm.filename)) bestChunkByDoc.set(cm.filename, cm);
+  }
+  const topMatches = [];
+  for (const dm of docMatches) {
+    const best = bestChunkByDoc.get(dm.filename);
+    if (best) {
+      topMatches.push({
+        filename: dm.filename,
+        source: dm.source,
+        title: dm.title,
+        url: dm.url,
+        updatedDate: dm.updatedDate,
+        citation: dm.citation,
+        sectionHeading: best.sectionHeading,
+        breadcrumb: best.breadcrumb,
+        score: best.score,
+        scoreBreakdown: best.scoreBreakdown,
+        matchedTerms: best.matchedTerms,
+        excerpt: best.excerpt,
+        chunkCount: dm.chunkCount,
+      });
+    } else if (!hasQuery) {
+      topMatches.push(dm);
+    }
+  }
+  topMatches.sort(
+    (a, b) => b.score - a.score || a.filename.localeCompare(b.filename)
+  );
+  topMatches.length = Math.min(topMatches.length, limit);
+
+  const topChunks = [];
+  for (const file of files) {
+    if (topMatches.length > 0 && !topMatches.some((m) => m.filename === file)) {
+      continue;
+    }
+    const chunksForFile = allChunkMatches.filter((c) => c.filename === file);
+    if (chunksForFile.length === 0) continue;
     topChunks.push({
-      filename: match.filename,
-      citation: match.citation,
-      chunks: scoredChunks.slice(0, 3),
+      filename: file,
+      citation: chunksForFile[0].citation,
+      chunks: chunksForFile.slice(0, 3).map((c) => ({
+        index: c.index,
+        breadcrumb: c.breadcrumb,
+        sectionHeading: c.sectionHeading,
+        score: c.score,
+        scoreBreakdown: c.scoreBreakdown,
+        matchedTerms: c.matchedTerms,
+        text: c.text,
+      })),
     });
   }
 
@@ -677,6 +1135,7 @@ function handleSearchKnowledge(args) {
           {
             query: rawQuery,
             knowledgeDir,
+            resultCount: topMatches.length,
             matches: topMatches,
             topChunks,
           },
@@ -689,21 +1148,26 @@ function handleSearchKnowledge(args) {
 }
 
 function handleGetDocument(args) {
-  const filename =
-    args && typeof args.filename === "string" ? path.basename(args.filename.trim()) : "";
-  const knowledgeDir = getKnowledgeDir();
-
+  // `filename` wins over the `document` alias when both are set (lenient
+  // backward compatibility: differing values never error).
+  let filename = pickString(args && args.filename, args && args.document);
   if (!filename) {
     return {
       isError: true,
       content: [
         {
           type: "text",
-          text: "Missing required argument: filename",
+          text: "Missing required argument: filename (or its alias document)",
         },
       ],
     };
   }
+  if (!filename.toLowerCase().endsWith(".md")) {
+    filename += ".md";
+  }
+  filename = path.basename(filename); // traversal guard (unchanged)
+  const sectionArg = args ? args.section : undefined;
+  const knowledgeDir = getKnowledgeDir();
 
   const fullPath = path.join(knowledgeDir, filename);
   if (!fs.existsSync(fullPath)) {
@@ -752,6 +1216,73 @@ function handleGetDocument(args) {
     };
   }
   const header = doc.header;
+
+  // Optional `section` filter: integer sectionIndex or heading/breadcrumb
+  // text (exact case-insensitive first, then substring). Never errors on a
+  // miss: returns the full document with a note.
+  let sectionNote = null;
+  let selected = null;
+  if (sectionArg !== undefined && sectionArg !== null) {
+    if (typeof sectionArg === "number" && Number.isInteger(sectionArg)) {
+      if (sectionArg >= 0 && sectionArg < doc.chunks.length) {
+        selected = doc.chunks[sectionArg];
+      } else {
+        sectionNote = `section ${sectionArg} not found (0..${doc.chunks.length - 1})`;
+      }
+    } else if (typeof sectionArg === "string" && sectionArg.trim().length > 0) {
+      const needle = sectionArg.trim().toLowerCase();
+      selected =
+        doc.chunks.find(
+          (c) =>
+            (c.sectionHeading || "").toLowerCase() === needle ||
+            c.breadcrumb.toLowerCase() === needle
+        ) ||
+        doc.chunks.find(
+          (c) =>
+            (c.sectionHeading || "").toLowerCase().includes(needle) ||
+            c.breadcrumb.toLowerCase().includes(needle)
+        );
+      if (!selected) {
+        sectionNote = `section '${sectionArg.trim()}' not found`;
+      }
+    }
+  }
+
+  if (selected) {
+    const chunk = selected;
+    const section = {
+      index: chunk.sectionIndex,
+      level: chunk.level,
+      sectionHeading: chunk.sectionHeading,
+      breadcrumb: chunk.breadcrumb,
+      startLine: chunk.startLine,
+      lineCount: chunk.lineCount,
+      hasTable: chunk.hasTable,
+      text: chunk.text,
+    };
+    return {
+      content: [
+        {
+          type: "text",
+          text: JSON.stringify(
+            {
+              filename,
+              found: true,
+              ...header,
+              chunkCount: doc.chunks.length,
+              selectedSection: chunk.sectionIndex,
+              sections: [section],
+              section,
+              content: chunk.text,
+            },
+            null,
+            2
+          ),
+        },
+      ],
+    };
+  }
+
   const sections = doc.chunks.map((chunk) => ({
     index: chunk.sectionIndex,
     level: chunk.level,
@@ -759,30 +1290,31 @@ function handleGetDocument(args) {
     breadcrumb: chunk.breadcrumb,
     startLine: chunk.startLine,
     lineCount: chunk.lineCount,
+    hasTable: chunk.hasTable,
     textPreview: chunk.text.slice(0, 160),
   }));
+
+  const payload = {
+    filename,
+    found: true,
+    ...header,
+    chunkCount: doc.chunks.length,
+    sections,
+    content: doc.text,
+  };
+  if (sectionNote) {
+    payload.note = sectionNote;
+  }
 
   return {
     content: [
       {
         type: "text",
-        text: JSON.stringify(
-          {
-            filename,
-            found: true,
-            ...header,
-            chunkCount: doc.chunks.length,
-            sections,
-            content: doc.text,
-          },
-          null,
-          2
-        ),
+        text: JSON.stringify(payload, null, 2),
       },
     ],
   };
 }
-
 function handleRequest(msg) {
   if (!msg || typeof msg !== "object") {
     return null;
