@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "malaysian-finance-rag": {
+      "command": "node",
+      "args": ["mcp/rag-server.js"],
+      "exposure": "direct",
+      "description": "RAG retrieval over knowledge/*.md (BNM, DuitNow, EPF, LHDN, PIDM, ASNB, PTPTN)"
+    }
+  }
+}
