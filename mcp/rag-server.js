@@ -86,20 +86,140 @@ function listMarkdownFiles(dirPath) {
 
 function parseHeader(firstLine, fallbackName) {
   const parts = (firstLine || "").split("|");
-  if (parts.length >= 4) {
-    return {
+  // Strict 4-column SOURCE|TITLE|URL|UPDATED_DATE line; the URL and date
+  // columns may legitimately be empty, but source/title must be populated.
+  if (
+    parts.length === 4 &&
+    parts[0].trim() !== "" &&
+    parts[1].trim() !== ""
+  ) {
+    const header = {
       source: parts[0].trim(),
       title: parts[1].trim(),
       url: parts[2].trim(),
       updatedDate: parts[3].trim(),
     };
+    header.citation = [header.source, header.title, header.url, header.updatedDate].join("|");
+    header.headerValid = true;
+    return header;
   }
   return {
     source: "FOP-RAG",
     title: fallbackName,
     url: "",
     updatedDate: "",
+    citation: `FOP-RAG|${fallbackName}||`,
+    headerValid: false,
   };
+}
+
+// In-memory document & section-chunk cache keyed by fullPath + mtimeMs so
+// unchanged .md files are not re-read/re-parsed on every tool call.
+const docCache = new Map();
+
+function chunkMarkdown(body, fallbackTitle) {
+  const lines = (body || "").split(/\r?\n/);
+  const chunks = [];
+  let rootTitle = fallbackTitle;
+  let section = null; // current ## heading text
+  let subsection = null; // current ### heading text
+  let currentHeading = null; // heading text of the chunk being built (null = preamble)
+  let currentLevel = null;
+  let currentStartLine = 1;
+  let currentLines = [];
+  let inFence = false;
+
+  function flush() {
+    const text = currentLines.join("\n").trim();
+    if (text.length > 0 || currentHeading !== null) {
+      const headingPath = [rootTitle, section, subsection].filter(
+        (p) => p !== null && p !== undefined && p.length > 0
+      );
+      chunks.push({
+        sectionIndex: chunks.length,
+        level: currentLevel,
+        sectionHeading: currentHeading,
+        breadcrumb: headingPath.join(" > "),
+        headingPath,
+        startLine: currentStartLine,
+        lineCount: currentLines.length,
+        text,
+      });
+    }
+  }
+
+  for (let i = 0; i < lines.length; i++) {
+    // Track fenced code blocks: a '#'-prefixed line inside ``` fences is
+    // content (e.g. a shell comment), not a Markdown heading.
+    if (/^\s*(```|~~~)/.test(lines[i])) {
+      inFence = !inFence;
+      currentLines.push(lines[i]);
+      continue;
+    }
+    if (inFence) {
+      currentLines.push(lines[i]);
+      continue;
+    }
+    const match = /^(#{1,3})\s+(.*)$/.exec(lines[i]);
+    if (!match) {
+      currentLines.push(lines[i]);
+      continue;
+    }
+    flush();
+    const level = match[1].length;
+    const headingText = match[2].trim();
+    if (level === 1) {
+      rootTitle = headingText;
+      section = null;
+      subsection = null;
+    } else if (level === 2) {
+      section = headingText;
+      subsection = null;
+    } else {
+      subsection = headingText;
+    }
+    currentHeading = headingText;
+    currentLevel = level;
+    currentStartLine = i + 1;
+    currentLines = [];
+  }
+  flush();
+
+  return chunks;
+}
+
+function loadDoc(fullPath) {
+  const stat = fs.statSync(fullPath);
+  const cached = docCache.get(fullPath);
+  if (cached && cached.mtimeMs === stat.mtimeMs) {
+    return cached.data;
+  }
+  const text = fs.readFileSync(fullPath, "utf8");
+  const lines = text.split(/\r?\n/);
+  const firstLine = lines[0] || "";
+  const header = parseHeader(firstLine, path.basename(fullPath));
+  const body = lines.slice(1).join("\n").trim();
+  const chunks = chunkMarkdown(body, header.title);
+  const data = { header, body, text, chunks };
+  docCache.set(fullPath, { mtimeMs: stat.mtimeMs, data });
+  return data;
+}
+
+function countCorpusChunks(knowledgeDir, files) {
+  const byFile = {};
+  let total = 0;
+  for (const file of files) {
+    let count = 0;
+    try {
+      const doc = loadDoc(path.join(knowledgeDir, file));
+      count = doc.chunks.length;
+    } catch (_err) {
+      count = 0;
+    }
+    byFile[file] = count;
+    total += count;
+  }
+  return { total, byFile };
 }
 
 function handleHelloWorld(args) {
@@ -109,6 +229,7 @@ function handleHelloWorld(args) {
       : "Malaysian Finance Explorer";
   const knowledgeDir = getKnowledgeDir();
   const files = listMarkdownFiles(knowledgeDir);
+  const corpusChunks = countCorpusChunks(knowledgeDir, files);
   return {
     content: [
       {
@@ -121,6 +242,7 @@ function handleHelloWorld(args) {
             knowledgeDir,
             documentsAvailable: files.length,
             files,
+            corpusChunks,
           },
           null,
           2
@@ -166,15 +288,14 @@ function handleSearchKnowledge(args) {
   const scored = [];
   for (const file of files) {
     const fullPath = path.join(knowledgeDir, file);
-    let text = "";
+    let doc;
     try {
-      text = fs.readFileSync(fullPath, "utf8");
+      doc = loadDoc(fullPath);
     } catch (_err) {
       continue;
     }
-    const lines = text.split(/\r?\n/);
-    const header = parseHeader(lines[0], file);
-    const body = lines.slice(1).join("\n").trim();
+    const header = doc.header;
+    const body = doc.body;
     const haystack = `${header.source} ${header.title} ${body}`.toLowerCase();
 
     let score = 0;
@@ -190,13 +311,55 @@ function handleSearchKnowledge(args) {
         title: header.title,
         url: header.url,
         updatedDate: header.updatedDate,
+        citation: header.citation,
         score,
         excerpt: body.slice(0, 500),
+        chunkCount: doc.chunks.length,
       });
     }
   }
 
   scored.sort((a, b) => b.score - a.score || a.filename.localeCompare(b.filename));
+
+  const topMatches = scored.slice(0, limit);
+  const topChunks = [];
+  for (const match of topMatches) {
+    let doc;
+    try {
+      doc = loadDoc(path.join(knowledgeDir, match.filename));
+    } catch (_err) {
+      // File vanished or became unreadable after the scoring pass; skip it.
+      continue;
+    }
+    const haystacks = doc.chunks.map((c) =>
+      `${c.sectionHeading || ""} ${c.breadcrumb} ${c.text}`.toLowerCase()
+    );
+    const scoredChunks = [];
+    for (let i = 0; i < haystacks.length; i++) {
+      const chunk = doc.chunks[i];
+      let chunkScore = 0;
+      for (const token of tokens) {
+        if (haystacks[i].includes(token)) {
+          chunkScore += 1;
+        }
+      }
+      if (chunkScore > 0 || tokens.length === 0) {
+        scoredChunks.push({
+          index: i,
+          breadcrumb: chunk.breadcrumb,
+          sectionHeading: chunk.sectionHeading,
+          score: chunkScore,
+          text: chunk.text,
+        });
+      }
+    }
+    scoredChunks.sort((a, b) => b.score - a.score || a.index - b.index);
+    topChunks.push({
+      filename: match.filename,
+      citation: match.citation,
+      chunks: scoredChunks.slice(0, 3),
+    });
+  }
 
   return {
     content: [
@@ -206,7 +369,8 @@ function handleSearchKnowledge(args) {
           {
             query: rawQuery,
             knowledgeDir,
-            matches: scored.slice(0, limit),
+            matches: topMatches,
+            topChunks,
           },
           null,
           2
@@ -254,9 +418,41 @@ function handleGetDocument(args) {
     };
   }
 
-  const content = fs.readFileSync(fullPath, "utf8");
-  const firstLine = content.split(/\r?\n/, 1)[0] || "";
-  const header = parseHeader(firstLine, filename);
+  let doc;
+  try {
+    doc = loadDoc(fullPath);
+  } catch (_err) {
+    doc = null;
+  }
+  if (!doc) {
+    return {
+      content: [
+        {
+          type: "text",
+          text: JSON.stringify(
+            {
+              filename,
+              knowledgeDir,
+              found: false,
+              note: `Starter RAG stub: document '${filename}' could not be read from '${knowledgeDir}'.`,
+            },
+            null,
+            2
+          ),
+        },
+      ],
+    };
+  }
+  const header = doc.header;
+  const sections = doc.chunks.map((chunk) => ({
+    index: chunk.sectionIndex,
+    level: chunk.level,
+    sectionHeading: chunk.sectionHeading,
+    breadcrumb: chunk.breadcrumb,
+    startLine: chunk.startLine,
+    lineCount: chunk.lineCount,
+    textPreview: chunk.text.slice(0, 160),
+  }));
 
   return {
     content: [
@@ -267,7 +463,9 @@ function handleGetDocument(args) {
             filename,
             found: true,
             ...header,
-            content,
+            chunkCount: doc.chunks.length,
+            sections,
+            content: doc.text,
           },
           null,
           2
@@ -355,7 +553,7 @@ function handleRequest(msg) {
       jsonrpc: "2.0",
       id,
       error: {
-        code: -32601,
+        code: -32602,
         message: `Unknown tool: ${toolName}`,
       },
     };
@@ -427,10 +625,9 @@ function processBuffer() {
 }
 
 function dispatchJson(rawText) {
+  let parsed;
   try {
-    const parsed = JSON.parse(rawText);
-    const response = handleRequest(parsed);
-    sendResponse(response);
+    parsed = JSON.parse(rawText);
   } catch (err) {
     sendResponse({
       jsonrpc: "2.0",
@@ -440,7 +637,22 @@ function dispatchJson(rawText) {
         message: `Parse error: ${err.message}`,
       },
     });
+    return;
   }
+  let response;
+  try {
+    response = handleRequest(parsed);
+  } catch (err) {
+    response = {
+      jsonrpc: "2.0",
+      id: parsed && parsed.id !== undefined ? parsed.id : null,
+      error: {
+        code: -32603,
+        message: `Internal error: ${err.message}`,
+      },
+    };
+  }
+  sendResponse(response);
 }
 
 process.stdin.on("data", (chunk) => {
