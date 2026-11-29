@@ -7,6 +7,8 @@ Golden rule: BNM, the National Scam Response Centre, and the police (PDRM) will 
 
 ## National Scam Response Centre (NSRC) and hotline 997
 
+**Keywords / Kata Kunci:** scam, fraud, NSRC, 997, National Scam Response Centre, Pusat Respons Scam Kebangsaan, phishing, malware, Macau scam, love scam, investment scam, mule account, akaun keldai, PDRM, CCID, MCMC, NFCC, Kill Switch, SemakMule, hotline, emergency, 24 hours, 24 jam, police report, laporan polis, freeze, pembekuan
+
 The National Scam Response Centre (NSRC, Pusat Respons Scam Kebangsaan) is the joint rapid-response centre for **online financial fraud** — unauthorized transfers or victims tricked into transferring money via phishing, malware/APK attacks, Macau scams, love scams, e-commerce and investment scams. It is run jointly by PDRM/CCID, BNM, MCMC, NFCC, financial institutions and telcos, and coordinates immediate freezing of mule accounts (akaun keldai).
 
 - **Hotline:** 997 (emergency line only — not a complaints or case follow-up channel).
@@ -14,6 +16,8 @@ The National Scam Response Centre (NSRC, Pusat Respons Scam Kebangsaan) is the j
 - **Follow-ups:** contact your assigned PDRM investigating officer or district JSJK; for blocked (suspected mule) accounts contact your bank; for complaints against a bank use the escalation matrix below.
 
 ### Emergency SOP: first 24 hours (Langkah kecemasan dalam 24 jam)
+
+**Keywords / Kata Kunci:** SOP, emergency steps, langkah kecemasan, 24 hours, 24 jam, first response, Kill Switch, bank hotline, 997 call, police report, laporan polis, SemakMule, evidence, bukti, screenshot
 
 | Step | Action | Detail |
 |---|---|---|
@@ -28,9 +32,13 @@ Call order tip: bank hotline/997 first, then confirm a police report exists — 
 
 ### Mule accounts (akaun keldai)
 
+**Keywords / Kata Kunci:** mule account, akaun keldai, mule, lend account, sewa akaun, jual akaun, stolen funds, wang dicuri, blacklisted, criminal liability
+
 A mule account is a bank account used to receive and move stolen or laundered funds. Students who lend, rent or sell their accounts risk account closure, being blacklisted from opening future accounts, and criminal liability — see the FCA red-flags section below on Penal Code Sections 424A–424D and AMLA exposure.
 
 ## BNM's 5 Mandatory Bank Anti-Scam Countermeasures
+
+**Keywords / Kata Kunci:** BNM, Bank Negara, five measures, lima langkah, secure device, authentication, SMS OTP, fraud detection, transaction blocking, cooling off period, tempoh sejuk, 12 hour, 1 device, single device, 24/7 scam hotline, Kill Switch, sekatan akaun, countermeasures, penipuan
 
 Announced by BNM Governor Tan Sri Nor Shamsiah Mohd Yunus on 26 September 2022 and implemented by all major banks by mid-2023 (confirmed by Deputy Governor Marzunisham Omar, July 2023), all five measures are mandatory for financial institutions:
 
@@ -48,9 +56,13 @@ Beyond the five measures, the industry has adopted further safeguards, including
 
 ## Financial Consumer Alert (FCA) List & red flags for university students
 
+**Keywords / Kata Kunci:** FCA, Financial Consumer Alert, unlicensed, tidak berlesen, illegal investment, pelaburan tidak sah, Ponzi, clone entity, forex, crypto, Telegram task job, kerja mudah, task scam, mule recruitment, student, pelajar, akaun selamat, safe account, OTP, TAC, vishing, panggilan palsu, fake call, Penal Code 424A, 424B, 424C, 424D, AMLA, money laundering, pengubahan wang haram, blacklisted, red flag
+
 BNM's Financial Consumer Alert (FCA) List flags entities and schemes that **may falsely claim to be licensed, authorised, or regulated by BNM** — including unlicensed forex/trading schemes, illegal investment schemes ("pelaburan tidak sah", Ponzi-style) and **potential clone entities** that replicate the name, logo, branding or business registration of legitimate firms (e.g., fake "KAF Investment Bank", "MIDF Investment", "Manulife" or "T Rowe Price" variants). The list is updated from public reports plus BNM's assessment, is explicitly **non-exhaustive**, and absence from it does not mean an entity is licensed. Always verify licensing directly on bnm.gov.my before investing.
 
 ### University student scam red flags
+
+**Keywords / Kata Kunci:** red flag, student scam, penipuan pelajar, task job, kerja mudah, Telegram job, receive money, forward money, rental account, guaranteed return, pulangan jaminan, investment mentor, fake call, panggilan palsu, vishing, Macau scam, OTP request
 
 | Red flag | Scam type | What to do |
 |---|---|---|
@@ -65,6 +77,8 @@ BNM's Financial Consumer Alert (FCA) List flags entities and schemes that **may 
 
 ### Mule account penalties
 
+**Keywords / Kata Kunci:** penalty, hukuman, Penal Code, 424A, 424B, 424C, 424D, AMLA, money laundering, pengubahan wang haram, imprisonment, fine, penjara, denda, account freeze, blacklist
+
 | Law | Exposure |
 |---|---|
 | Penal Code Sections 424A–424D (in force from 30 October 2024) | Mule-account-specific offences — using, allowing use of, or holding out an account to receive, retain or transfer proceeds of criminal activity. The general dishonest removal/concealment offence (s.424) also applies. Criminal liability attaches even if you "only let them use" the account. |
@@ -73,6 +87,8 @@ BNM's Financial Consumer Alert (FCA) List flags entities and schemes that **may 
 Students are the most-targeted mule recruiters because scammers advertise "jobs" through campus Telegram groups, part-time job boards and social media. Sharing your account details is a crime even if you "only let them use it".
 
 ## Dispute resolution escalation matrix (Sistem eskalasi aduan)
+
+**Keywords / Kata Kunci:** complaint, aduan, dispute, Complaints Unit, BNMLINK, BNMTELELINK, 1-300-88-5465, 14 days, ombudsman, OFS, FMOS, SIDREC, Financial Markets Ombudsman Service, RM 250,000, compensation, escalation, refund, tuntutan, ganti rugi
 
 If your dispute with a bank, insurer, takaful operator or e-money issuer is unresolved, escalate in this exact order:
 
@@ -84,12 +100,16 @@ If your dispute with a bank, insurer, takaful operator or e-money issuer is unre
 
 ### What BNMLINK does not handle
 
+**Keywords / Kata Kunci:** not handled, tidak dilayan, other agencies, Securities Commission, KPDN, PDRM, tribunal, court, bankruptcy, unclaimed monies, anonymous, time barred, commercial decision, loan pricing
+
 - Complaints never referred to the FSP's Complaints Unit first.
 - Entities regulated by other agencies (Securities Commission, KPDN, PDRM).
 - Cases already before FMOS, the Consumer Claims Tribunal, or the courts; bankruptcy; unclaimed monies; anonymous complaints; time-barred cases; and commercial decisions (e.g., loan pricing).
 - BNM gives no legal opinions on contract wordings.
 
 ### Quick contact directory
+
+**Keywords / Kata Kunci:** contact, telefon, hotline, number, 997, NSRC, BNMLINK, 1-300-88-5465, FMOS, semakmule, abm.org.my, directory, senarai
 
 | Channel | Contact |
 |---|---|
@@ -102,7 +122,11 @@ If your dispute with a bank, insurer, takaful operator or e-money issuer is unre
 
 ## Worked UM Student Case Study & Numerical Walkthrough
 
+**Keywords / Kata Kunci:** case study, kes, contoh, example, example numbers, RM 1,800, task scam, 24 hour SOP, timeline, scam victim, mangsa, Kill Switch, SemakMule, police report, walkthrough
+
 ### "RM 1,800 fake-job task scam — the first 24 hours" (Aishah, Year 2 UM student)
+
+**Keywords / Kata Kunci:** RM 1,800, task scam, activation deposit, 24 hour timeline, Kill Switch, 12 hour limit increase, 997, police report, evidence pack, screenshot, SemakMule, escalation, Complaints Unit, BNMLINK, FMOS, mule warning
 
 **Scenario.** Aishah sees a Telegram campus-group post: *"Kerja mudah RM 300 sehari — Telegram task job."* To "unlock tasks" she transfers a **RM 1,800** activation deposit at **2:15pm** via DuitNow to a bank account the "recruiter" provides. At 2:40pm the "task dashboard" goes dark and the recruiter's account stops replying.
 
@@ -124,6 +148,8 @@ If your dispute with a bank, insurer, takaful operator or e-money issuer is unre
 **Golden rule (the exam answer):** BNM, NSRC and PDRM never ask for OTP/TAC/passwords and never ask you to move money to a "safe account" (akaun selamat) — anyone who does is a scammer.
 
 ## Frequently Asked Questions (FAQ)
+
+**Keywords / Kata Kunci:** FAQ, soalan lazim, TAC, OTP request, late report, lewat, borrow account, pinjam akaun, mule, crime, jenayah
 
 **Q1: The "bank officer" on the phone asked for my TAC to stop a scam — real or fake?**
 Fake. BNM, NSRC, PDRM and banks never request OTP/TAC, passwords, or transfers to a safe account. Hang up, activate the Kill Switch, and call the bank's official 24/7 hotline yourself. (Secure-device authorisation replaced SMS OTP for transfers under BNM's 5 countermeasures.)

@@ -5,6 +5,8 @@ This guide adapts AKPK's (Agensi Kaunseling dan Pengurusan Kredit / Credit Couns
 
 ## 1. The 50/30/20 Malaysian Student Budgeting Rule
 
+**Keywords / Kata Kunci:** 50/30/20, rule, peraturan, budget, belanjawan, budgeting, essential needs, keperluan, flexible wants, kehendak, savings, simpanan, 50%, 30%, 20%, monthly income, pendapatan bulanan, allowance, wang saku, PTPTN, JPA, MARA, income template, RM 800, RM 1,200, RM 1,500, worked example, save first, simpan dulu, Belanjawanku, RM 2,010, allocation, agihan, pillar, tunjang
+
 The 50/30/20 rule (Peraturan 50/30/20) splits monthly take-home income — for students, PTPTN disbursements, JPA/MARA scholarship stipends, or parental allowance (wang saku) — into three pillars:
 
 | Pillar | Share | What it covers for a UM student |
@@ -17,6 +19,8 @@ Key student adaptation: because tuition and PTPTN loans are already "funded" thr
 
 ### 1.1 Monthly Income Templates (RM 800 / RM 1,200 / RM 1,500)
 
+**Keywords / Kata Kunci:** income template, templat, RM 800, RM 1,200, RM 1,500, allowance, wang saku, PTPTN residual, JPA, MARA, stipend, sample split, allocation per level
+
 | Income level | Typical source | 50% Needs | 30% Wants | 20% Savings | Notes |
 |---|---|---|---|---|---|
 | **RM 800/month** | Minimal parental allowance or PTPTN residual after essentials | RM 400 | RM 240 | RM 160 | Fits only on-campus KK accommodation (rent ~RM 210–225) plus cafeteria dining; Menu Rahmah and RM 5–8 meals essential |
@@ -24,6 +28,8 @@ Key student adaptation: because tuition and PTPTN loans are already "funded" thr
 | **RM 1,500/month** | Full JPA/MARA scholarship stipend or higher parental allowance | RM 750 | RM 450 | RM 300 | Covers Section 17 PJ / mid-range Pantai Dalam shared room plus My50 and moderate discretionary spending |
 
 ### 1.2 Worked Example: RM 1,500/month allowance
+
+**Keywords / Kata Kunci:** worked example, contoh, RM 1,500, RM 750, RM 450, RM 300, sample allocation, shared room RM 400, food RM 250, My50, data, Belanjawanku comparison, RM 2,010
 
 | Pillar | Amount | Sample category allocation |
 |---|---|---|
@@ -35,7 +41,11 @@ Anchor for sanity-checking: KWSP/SWRC **Belanjawanku 2026** estimates a Klang Va
 
 ## 2. UM & Klang Valley Student Cost Benchmark Table
 
+**Keywords / Kata Kunci:** cost benchmark, kos hidup, living cost, Klang Valley, Lembah Klang, UM, Universiti Malaya, on campus, Kolej Kediaman, KK, rent, sewa, RM 210, off campus, Pantai Dalam, Petaling Jaya, Section 17, food, makanan, RM 5, RM 8, cafeteria, Menu Rahmah, transport, pengangkutan, My50, RM 50, RapidKL, LRT, MRT, telco, data, prepaid, U25, GX30, Hotlink, UV30, textbook, buku, supplies, utilities, total monthly, RM 610, RM 920, cost saver
+
 ### 2.1 Monthly Cost Benchmarks (On-campus KK vs Off-campus)
+
+**Keywords / Kata Kunci:** cost benchmark, kos bulanan, sewa, kos sewa, rumah, bilik, kolej kediaman, kolej, on campus, dalam kampus, off campus, luar kampus, rent, KK room, twin, triple, quad, RM 195, RM 210, RM 225, Pantai Dalam, Pantai Permai, Section 17, Petaling Jaya, utilities, food, makanan, cafeteria, transport, My50, telco, data, textbook, total, RM 610, RM 915, RM 920, RM 1,645, Belanjawanku
 
 | Category | On-campus (Kolej Kediaman) | Off-campus (Pantai Dalam / PJ) | Source anchors |
 |---|---|---|---|
@@ -49,6 +59,8 @@ Anchor for sanity-checking: KWSP/SWRC **Belanjawanku 2026** estimates a Klang Va
 
 ### 2.2 Key Cost-Saver Facts
 
+**Keywords / Kata Kunci:** cost saver, jimat, kos, My50 pass, pas RM 50, RapidKL, LRT, MRT, unlimited rides, Malaysian citizens, KTM not valid, ERL, Menu Rahmah, RM 5 meal, KPDN, Kolej Kediaman, KK, twin room, bilik berkongsi, cheapest housing, sewa murah, wang saku discipline
+
 - **RapidKL My50 pass — RM 50/30 days (pas pengangkutan RM 50):** unlimited rides on RapidKL LRT, MRT, Monorail, BRT, Rapid KL buses and MRT feeder buses, for Malaysian citizens only (MyKad/MyTentera; purchasable at Rapid KL counters or via TNG eWallet; SST-exempt, non-transferable). **Not valid on KTM Komuter or ERL.** Non-citizens pay RM 150 (Rapid Bulanan). UM students board at LRT Universiti / LRT Kerinchi; PJ students at Phileo Damansara MRT / Asia Jaya LRT.
 - **Menu Rahmah — RM 5.00 ceiling:** KPDN (Ministry of Domestic Trade and Cost of Living, Kementerian Perdagangan Dalam Negeri dan Kos Sara Hidup) programme offering complete balanced meals (rice + protein + vegetable) at not more than RM 5.00 at participating restaurants (locations at menurahmah.kpdn.gov.my), part of Program Payung Rahmah. A UMK student reported RM 4.90 per Menu Rahmah meal versus RM 16/day previously. Caveat: availability has waned since 2023 — campus cafeterias (RM 5–RM 8) remain the dependable RM 5-adjacent option.
 - **Kolej Kediaman (KK) residential colleges:** on-campus twin/triple/quad sharing is the cheapest legal housing in the area — roughly RM 195–RM 225/month amortized — with water, electricity and UM WiFi included. Minor extras: laptop electrical-appliance fee RM 20/semester, hair dryer RM 10, table fan RM 50.
@@ -56,9 +68,13 @@ Anchor for sanity-checking: KWSP/SWRC **Belanjawanku 2026** estimates a Klang Va
 
 ## 3. Category Budget Burn-Rate Thresholds & Anomaly Detection (FOP Tracker Rules)
 
+**Keywords / Kata Kunci:** burn rate, budget threshold, alert threshold, monthly limit, had bulanan, 80%, amber warning, 100%, hard cap, over budget, melebihi bajet, anomaly, anomali, unusual expense, flagged, bendera, 2x, two times, category average, purata kategori, detection, alert, BudgetLimitExceededException, allowOverBudget, force override, threshold rules
+
 This expense tracker (`fop`) enforces two deterministic rules on every category budget, mirrored from the backend's `data/budgets.txt` records (`BUDGET|ID|CATEGORY|MONTHLY_LIMIT_MYR|ALERT_THRESHOLD_PCT|MONTH_YYYY_MM`) and the `GET /api/analytics/summary` analytics engine:
 
 ### 3.1 Burn-Rate Alert Thresholds (80% amber warning vs 100% hard cap)
+
+**Keywords / Kata Kunci:** burn rate, threshold, alert, 80%, amber, amaran, 100%, hard cap, MONTHLY_LIMIT_MYR, ALERT_THRESHOLD_PCT, gauge, rejection, allowOverBudget, force override checkbox, BudgetLimitExceededException, over budget, melebihi had
 
 Each category budget stores a `MONTHLY_LIMIT_MYR` (hard cap) and an `ALERT_THRESHOLD_PCT` between 1 and 100 (typically **80%**). The Tab 2 dashboard's Budget Burn-Rate Gauges track monthly spend for `(CATEGORY, YYYY-MM)` against the limit and change colour in two steps:
 
@@ -71,6 +87,8 @@ Each category budget stores a `MONTHLY_LIMIT_MYR` (hard cap) and an `ALERT_THRES
 **Backend enforcement:** when a new `ExpenseTransaction` would push monthly spend for `(CATEGORY, YYYY-MM)` above `MONTHLY_LIMIT_MYR`, the backend throws `BudgetLimitExceededException` (HTTP 422) and **rejects the transaction** — unless the request explicitly sets `"allowOverBudget": true` (the GUI's *"Force Override Budget Limit"* checkbox). This lets a student deliberately exceed a category limit (with a red > 100% gauge) while the default behaviour remains a hard stop, so over-spending is always a conscious decision, never an accident.
 
 ### 3.2 The > 2x Category Average Anomaly Detection Rule
+
+**Keywords / Kata Kunci:** anomaly rule, 2x, two times, dua kali, category average, purata kategori, flagged, FLAGGED, unusual expense, perbelanjaan luar biasa, badge, detection, enjin anomali
 
 The tracker's anomaly engine (both the live AI mode and the deterministic Java fallback) computes the **average expense per category** over the loaded transaction history, then **flags any single `ExpenseTransaction` whose amount is more than 2x (two times) that category's average** as an unusual/anomalous expense:
 
@@ -85,6 +103,8 @@ The tracker's anomaly engine (both the live AI mode and the deterministic Java f
 
 ## 4. 3-Tier Student (Pelajar) Emergency Fund (Tabung Kecemasan) Ladder
 
+**Keywords / Kata Kunci:** emergency fund, tabung kecemasan, 3 tier, tiga peringkat, ladder, tangga, RM 500, starter buffer, buffer, 3 months, tiga bulan, PIDM insured, ASB, ASM, auto labur, i-Saraan, compounding, compounding over decades, liquidity, rebuild, refill, milestone, long term, jangka panjang, savings ladder
+
 Build the savings pillar (the 20%) progressively — bina tabung kecemasan pelajar secara berperingkat; each tier must be complete before funding the next:
 
 | Tier | Target | Where it lives | Purpose |
@@ -95,12 +115,16 @@ Build the savings pillar (the 20%) progressively — bina tabung kecemasan pelaj
 
 ### 4.1 Ladder Rules of Thumb
 
+**Keywords / Kata Kunci:** rule of thumb, peraturan, progression, liquidity, liquid, rebuild, refill, milestone, reward, Tier 1, Tier 2, Tier 3, peringkat, auto labur on 1st
+
 - **Progression:** every month's 20% savings goes 100% to the current incomplete tier; once Tier 2 is full, the entire 20% flows to Tier 3 (ASNB auto-labur on or before the 1st of the month maximizes the Monthly Minimum Balance dividend method; see the PIDM-ASNB knowledge file for timing details).
 - **Liquidity rule:** Tier 1 and Tier 2 must be withdrawable within a day (savings account / breakable FD). Never hold emergency money in e-wallets, money-market funds you don't understand, or crypto/stablecoins — none are PIDM-protected deposits.
 - **Rebuild rule:** after any emergency drawdown, refill the emptied tier before resuming Tier 3 contributions.
 - **Reward rule:** reaching Tier 2 (~3 months of essentials) is the milestone that justifies redirecting savings toward higher-yield Tier 3 vehicles — before that milestone, liquidity beats yield.
 
 ## 5. Weekly and Monthly Budget Habits (AKPK Framework)
+
+**Keywords / Kata Kunci:** AKPK, habits, habit, kebiasaan, weekly, mingguan, monthly, bulanan, track expenses, rekod perbelanjaan, review, semak, investigate flagged, save first, autopay, free help, kaunseling, credit counselling, PFM, discipline, disiplin
 
 1. **Track expenses weekly** in the ledger/dashboard — capture every transaction on the day it happens (cash included).
 2. **Review budget burn-rate monthly** against the 50/30/20 targets and each category's `ALERT_THRESHOLD_PCT`: fix categories stuck in amber before they reach the 100% hard cap.
@@ -111,7 +135,11 @@ Build the savings pillar (the 20%) progressively — bina tabung kecemasan pelaj
 
 ## Worked UM Student Case Study & Numerical Walkthrough
 
+**Keywords / Kata Kunci:** case study, kes, contoh, example, RM 1,100, RM 195, concert, Dining & Outings, RM 200 limit, RM 75 average, 2.6x, flagged, 136.5% burn rate, BudgetLimitExceededException, force override, 50/30/20 breakdown, RM 550, RM 330, RM 220, walkthrough, lesson
+
 ### "The RM 1,100 UM Budget and the RM 195 Concert Night" (Devi, Kolej Kediaman resident)
+
+**Keywords / Kata Kunci:** RM 1,100, 50/30/20 breakdown, RM 550, RM 330, RM 220, KK twin room RM 210, cafeteria RM 250, RM 195, concert, RM 75 average, 2.6x, flagged, RM 273, RM 200 limit, 136.5%, BudgetLimitExceededException, force override, RM 73 overshoot, RM 57 left, Tier 1 delay
 
 Devi, a UM student, receives **RM 1,100/month** (parental allowance + PTPTN residual) and applies the 50/30/20 rule:
 
@@ -132,6 +160,8 @@ Devi, a UM student, receives **RM 1,100/month** (parental allowance + PTPTN resi
 The pair of signals is the lesson: an amber gauge (≥ 80% of RM 200 = RM 160) appearing *before* the concert night was the moment to pause; a flagged >2× anomaly landing in a category already past its limit is the strongest possible signal to review before spending again.
 
 ## Frequently Asked Questions (FAQ)
+
+**Keywords / Kata Kunci:** FAQ, soalan lazim, flagged but rejected, amber gauge, 80% amber, slow spending, where savings go, savings allocation, Tabung placement, e-wallet not protected
 
 **Q1: The tracker flagged my RM 195 dinner — does that mean the transaction was rejected?**
 No — they are two different mechanisms. The **>2× category-average anomaly flag** is advisory: the transaction is recorded and marked `FLAGGED` (badge in Tab 2, listed in `/api/analytics/summary`) so you verify it wasn't a duplicate entry, wrong decimal, or unauthorized charge. The **hard cap** is the rejection: if the expense pushes the category past its `MONTHLY_LIMIT_MYR`, the backend throws `BudgetLimitExceededException` (HTTP 422) and only accepts it when you explicitly tick *Force Override Budget Limit*.

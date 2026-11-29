@@ -5,7 +5,11 @@ This guide consolidates the KWSP (Kumpulan Wang Simpanan Pekerja, Employees Prov
 
 ## KWSP (EPF) 3-Account Structure
 
+**Keywords / Kata Kunci:** KWSP, EPF, Akaun Persaraan, Account 1, Akaun Sejahtera, Account 2, Akaun Fleksibel, Account 3, 3 account, 75:15:10, contribution split, caruman, restructuring, 11 May 2024, dividend, withdraw, pengeluaran, RM 50 minimum, housing, rumah, education, pendidikan, health, takaful, hajj, age 55, umur, initial transfer, one-directional, Akaun 55, Akaun Emas
+
 ### Contribution Split (Effective 11 May 2024)
+
+**Keywords / Kata Kunci:** contribution split, pembahagian caruman, 75:15:10, 75, 15, 10, 11 May 2024, Akaun Persaraan, Akaun Sejahtera, Akaun Fleksibel, initial transfer, opt in, irreversible, RM 3,000, RM 1,000, one directional, Akaun 55, Akaun Emas, age 60
 
 All EPF members below age 55 were restructured from two accounts into three. Every new contribution after 11 May 2024 is credited in the ratio 75:15:10, and the same annual dividend rate applies to all three accounts (no dividend differentiation).
 
@@ -21,6 +25,8 @@ All EPF members below age 55 were restructured from two accounts into three. Eve
 
 ### Akaun Sejahtera Withdrawal Rules
 
+**Keywords / Kata Kunci:** Akaun Sejahtera withdrawal, pengeluaran, Account 2, housing, rumah, education, pendidikan, health, medical, takaful, insurance, hajj, haji, age 50, umur 50
+
 | Withdrawal Purpose | Key Conditions |
 |---|---|
 | Housing | Home purchase, construction, or housing-loan reduction, subject to EPF rules |
@@ -32,6 +38,8 @@ All EPF members below age 55 were restructured from two accounts into three. Eve
 
 ### Education Withdrawal for University Tuition and PTPTN Repayment (Pengeluaran Pendidikan)
 
+**Keywords / Kata Kunci:** education withdrawal, pengeluaran pendidikan, yuran pengajian, tuition fees, pay PTPTN, bayar PTPTN, PTPTN repayment via EPF, i-Akaun e-Withdrawal, myPTPTN, Student Reference Number, spouse, children, parents, family
+
 Pengeluaran pendidikan Akaun Sejahtera (KWSP Account 2 education withdrawal) boleh membayar yuran pengajian dan bayaran balik pinjaman PTPTN untuk diri sendiri atau ahli keluarga.
 
 Akaun Sejahtera (formerly Account 2) Education Withdrawal can pay university tuition fees **and repay PTPTN loans**, for the member or family (spouse, children, parents):
@@ -41,11 +49,15 @@ Akaun Sejahtera (formerly Account 2) Education Withdrawal can pay university tui
 
 ## KWSP i-Saraan for Students, Freelancers and Gig Workers
 
+**Keywords / Kata Kunci:** i-Saraan, caruman sukarela, voluntary contribution, gig worker, freelancer, student, pelajar, side income, part-time, kerja sambilan, government matching, insentif padanan kerajaan, 15%, 20%, RM 500, RM 5,000, RM 600, RM 6,000, annual cap, lifetime cap, i-Suri, i-Saraan Plus, Budget 2024, Budget 2025, Budget 2027, RM 3,334, RM 2,500, RM 208, saving strategy, strategi simpanan
+
 i-Saraan is the EPF voluntary contribution (caruman sukarela) scheme for self-employed persons, gig workers, freelancers and those without fixed income — including students with side income. It is also how any contributor without a fixed wage funds their EPF accounts.
 
 **Important for student part-time workers:** student status does **not** exempt part-time employment from EPF. KWSP's published rules list part-time, temporary, contract and probationary employees as liable for mandatory EPF contributions, and the First Schedule exemption categories (nomadic aborigines, most domestic servants, out-workers, detainees, Members of Administration, certain expatriates, persons above 75) do not include students. A student who is an employee has statutory deductions; i-Saraan is for income where no employer is deducting.
 
 ### Government Matching Incentive
+
+**Keywords / Kata Kunci:** government incentive, insentif, matching rate, 15%, 20%, RM 500 per year, RM 5,000 lifetime, RM 600, RM 6,000, Budget 2027, i-Saraan Plus, i-Suri, 50%, RM 300, RM 100,000 annual limit, RM 3,334, RM 208, maximize grant
 
 Malaysian citizens below 60 contribute voluntarily under i-Saraan and receive a government matching incentive (insentif padanan kerajaan):
 
@@ -64,11 +76,17 @@ Malaysian citizens below 60 contribute voluntarily under i-Saraan and receive a 
 
 ### Student Strategy
 
+**Keywords / Kata Kunci:** student strategy, strategi, gig income, freelance, delivery, savings vehicle, guaranteed return, government grant, build balance, PTPTN repayment, emergency
+
 A student with gig or freelance income (e.g. freelance work, e-commerce, delivery) should treat i-Saraan as an enforced savings vehicle: the government grant is a guaranteed return on top of the EPF dividend, and contributions build Akaun Persaraan/Sejahtera/Fleksibel balances usable later for PTPTN repayment (via Akaun Sejahtera education withdrawal) or emergencies (via Akaun Fleksibel).
 
 ## PTPTN Study Loans and Ujrah
 
+**Keywords / Kata Kunci:** PTPTN, Ujrah, 1%, flat rate, service charge, kos upah, study loan, pinjaman pelajar, Bayar balik, repayment, bayaran balik, grace period, 12 months, Ujrah waiver, First Class Honours, Kelas Pertama, exemption, pengecualian, IPTA, CGPA, B40, M40, discount, diskaun, potongan, salary deduction, potongan gaji, deferment, penangguhan, CCRIS, default, arrears, travel ban, larangan perjalanan, Act 566, Immigration, myPTPTN, JBB, Jadual Bayaran Balik, Ujrah accrual, 27th of month, early settlement, settlement
+
 ### 1% Ujrah Flat-Rate Mechanics
+
+**Keywords / Kata Kunci:** Ujrah 1%, flat rate, kadar rata, service charge, kos upah, shariah, National Fatwa Committee, Majlis Fatwa, reducing balance, total Ujrah, formula, RM 1,943.20
 
 PTPTN loans use the shariah-compliant **Ujrah** (service charge / kos upah) — a flat 1% per year on the principal, approved by the National Fatwa Committee (Majlis Fatwa Kebangsaan) on 28 July 2008 and effective 1 June 2008, replacing the earlier 3%/5%-per-year admin cost charged on reducing balance (which still applies to older unconverted conventional loans).
 
@@ -81,6 +99,8 @@ PTPTN loans use the shariah-compliant **Ujrah** (service charge / kos upah) — 
 
 ### 12-Month Graduation Grace Period
 
+**Keywords / Kata Kunci:** grace period, tempoh gema, 12 months, 12 bulan, start repaying, mula bayar balik, bila mula bayar, no Ujrah, 13th month, waiver, before 27th, JBB, Jadual Bayaran Balik, Repayment Order Notice, first 12 months, bayar dalam 12 bulan, telan Ujrah, elak Ujrah, bayaran balik pinjaman, loan repayment start
+
 Repayment must begin **within 12 months after the loan period ends** (end of disbursement/study), and borrowers do **not** need to wait for a Repayment Order Notice before starting:
 - No Ujrah is charged on repayments made within the first 12 months.
 - Monthly Ujrah is imposed from the **13th month** onwards.
@@ -89,6 +109,8 @@ Repayment must begin **within 12 months after the loan period ends** (end of dis
 - The Repayment Schedule (Jadual Bayaran Balik, JBB — viewable in myPTPTN under e-Services > Loan Repayment) lists principal, Ujrah, total loan, outstanding balance and repayment period.
 
 ### First-Class Honours (Kelas Pertama) Full Exemption
+
+**Keywords / Kata Kunci:** first class, kelas pertama, First Class Honours, exemption, pengecualian penuh, IPTA, public university, Senate, CGPA, convocation, konvokesyen, 12 months, B40, M40, household income, no sponsorship overlap
 
 Full loan repayment exemption (pengecualian bayaran balik) for First Class Honours graduates (Ijazah Sarjana Muda Kelas Pertama):
 
@@ -106,6 +128,8 @@ Note: before 1 January 2026 the exemption applied more broadly to first-class IP
 
 ### Repayment Channels
 
+**Keywords / Kata Kunci:** repayment channel, saluran bayaran, FPX, JomPAY, e-wallet, myPTPTN app, salary deduction, potongan gaji, Act 566, Section 29, employer penalty, EPF withdrawal, deferment, penangguhan, unemployed, CCRIS
+
 - FPX online banking, counters, JomPAY, e-wallets and the myPTPTN app.
 - **Salary deduction**: apply via myPTPTN; under Section 29 of the PTPTN Act 1997 (Act 566) employers must deduct monthly repayments once notified in writing by PTPTN or LHDN (employer penalty for non-compliance: fine up to RM 20,000 or 1 year imprisonment, or both); compulsory for civil servants, and mandatory if nothing is paid within 14 days of PTPTN's "Arahan Rundingan" letter.
 - **EPF (KWSP) withdrawal**: Akaun Sejahtera Education Withdrawal as described above — by the borrower or family members (spouse, children, parents).
@@ -113,11 +137,15 @@ Note: before 1 January 2026 the exemption applied more broadly to first-class IP
 
 ### Diskaun bayaran balik PTPTN (repayment discounts)
 
+**Keywords / Kata Kunci:** discount, diskaun, potongan, Budget 2024 campaign, 10%, 15%, full settlement, penyelesaian penuh, salary deduction, direct debit, debit terus, SPH, Surat Penyelesaian Hutang, Budget 2027, RM 50 instalment, deferment RM 2,500, no arrears
+
 - **Budget 2024 campaign (14 Oct 2023 – 31 Mar 2024):** 10% discount on the outstanding balance for full settlement (*penyelesaian penuh*); 10% for a one-off payment of at least 50% of the balance; 15% for repayment via scheduled salary deduction (*potongan gaji*) or direct debit (*debit terus*). All borrowers, including those facing enforcement, were eligible; the discount adjustment appears in the loan statement from the 7th of the following month, and the Surat Penyelesaian Hutang (SPH) is issued within 14 working days of adjustment. Payments from Akaun 2 KWSP qualify only if received by PTPTN in the same month (overpayment from Akaun 2 is refunded to Akaun 2 KWSP).
 - **Budget 2027 initiatives (from 2027):** a 10% discount for active borrowers with no arrears who repay consistently and on schedule; repayment deferment for borrowers earning up to RM 2,500/month; a minimum RM 50/month instalment for borrowers earning RM 2,501–RM 3,000; and a tax deduction for employers who repay on employees' behalf (Jan 2027–Dec 2028).
 - Discount campaigns change frequently — always check the current campaign at ptptn.gov.my/DiskaunPTPTN before paying. *(diskaun PTPTN, potongan bayaran balik, penyelesaian penuh, pengurangan hutang)*
 
 ### CCRIS Credit Report Consequences of Defaulting
+
+**Keywords / Kata Kunci:** CCRIS, credit report, default, gagal bayar, arrears, tunggakan, credit score, blacklist, travel ban, larangan perjalanan, Immigration, overseas, luar negara, Notice of Demand, NOD, lawsuit, tuntutan mahkamah, sspi.imi.gov.my, enforcement
 
 When the PTPTN Repayment Schedule (JBB) is generated, the borrower's loan details (loan amount, arrears, repayment status) are sent to Bank Negara Malaysia and recorded in **CCRIS** (Central Credit Reference Information System), updated usually monthly:
 - **All borrowers whose repayment is due are listed in CCRIS — not only those in arrears.** On-time repayment reflects positively on the credit record.
@@ -128,7 +156,11 @@ When the PTPTN Repayment Schedule (JBB) is generated, the borrower's loan detail
 
 ## Worked UM Student Case Study & Numerical Walkthrough
 
+**Keywords / Kata Kunci:** case study, kes, contoh, example, RM 200, RM 2,400, i-Saraan, 20% matching, RM 480, RM 28,000, PTPTN, 15 years, 180 months, RM 4,200, Ujrah, RM 178.89, monthly instalment, ansuran bulanan, gig tutor, walkthrough, FPX free channel
+
 ### "Gig tutor: RM 200/month into i-Saraan + a RM 28,000 PTPTN Ujrah repayment" (Farah)
+
+**Keywords / Kata Kunci:** RM 200, RM 2,400, 20%, RM 480, one ringgit insight, RM 208.33, RM 8.33, three account split, RM 150, RM 30, RM 20, RM 28,000, 15 years, 180 months, RM 4,200, RM 32,200, RM 178.89, RM 27th, FPX free, RM 378.89, 25% of income, Akaun Sejahtera, CCRIS
 
 **Part A — i-Saraan (government-matched savings).** Farah earns ~RM 1,500/month tutoring SPM students (self-employed, no employer deducting EPF), so she contributes **RM 200/month to i-Saraan**.
 
@@ -150,6 +182,8 @@ When the PTPTN Repayment Schedule (JBB) is generated, the borrower's loan detail
 **Part C — tying it together (the budget view).** Farah's monthly commitments: RM 200 i-Saraan + RM 178.89 PTPTN = **RM 378.89 ≈ 25% of RM 1,500 gig income**. Alternatives she should know: Akaun Sejahtera (Education Withdrawal) can repay her PTPTN — amount = lower of the outstanding loan or the Sejahtera balance (currently only ~RM 30/month is building there, but family members' — parents, spouse — Sejahtera accounts qualify too); on-time repayment builds a positive CCRIS record (all borrowers due for repayment are listed in CCRIS, not just defaulters), while arrears can escalate to a Notice of Demand and travel restrictions.
 
 ## Frequently Asked Questions (FAQ)
+
+**Keywords / Kata Kunci:** FAQ, soalan lazim, i-Saraan full grant, RM 500, RM 208.33, start repaying PTPTN, bila mula bayar, dodge Ujrah, elak ujrah, EPF pay off PTPTN, guna KWSP
 
 **Q1: How much must I put into i-Saraan each month to get the government's full RM 500 grant?**
 RM 2,500 per year ≈ RM 208.33/month at the current 20% rate (RM 3,334/year was needed at the old 15% rate). At RM 200/month you earn RM 480/year; the RM 500/year cap is subject to a RM 5,000 lifetime limit counted from 2024.

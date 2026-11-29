@@ -5,9 +5,13 @@ This guide covers two pillars of safe Malaysian savings for students and young p
 
 ## 1. PIDM Deposit Insurance System (DIS)
 
+**Keywords / Kata Kunci:** PIDM, deposit insurance, perlindungan deposit, DIS, RM 250,000, coverage limit, per depositor, per member bank, automatic, free, percuma, savings, simpanan, fixed deposit, FD, conventional, Islamic, separate limit, joint account, akaun bersama, trust, business, merger, digital bank, GXBank, Boost Bank, AEON Bank, KAF, Ryt Bank, e-wallet not protected, TNG, GrabPay, ShopeePay, BigPay, crypto, stablecoin, Bitcoin, gold, stock, covered, not covered, tidak dilindungi, TIPS, RM 500,000
+
 PIDM (Perbadanan Insurans Deposit Malaysia / Malaysia Deposit Insurance Corporation) administers the Deposit Insurance System. Coverage is **automatic, free, and requires no application or claim filing** — all commercial banks licensed under the Financial Services Act 2013 and Islamic banks under the Islamic Financial Services Act 2013 (including locally incorporated foreign bank subsidiaries) are compulsory PIDM members. If a member bank fails, PIDM reimburses insured deposits from the depositor records of the failed bank.
 
 ### 1.1 Core Protection Rules
+
+**Keywords / Kata Kunci:** coverage rule, peraturan, RM 250,000, limit, had, per depositor, per bank, perlindungan, akaun bersama, joint account, separate limit, Islamic, konvensional, conventional, trust account, business account, merger, free, percuma, automatic, interest, caruman tetap, simpanan
 
 | Rule | Detail |
 |---|---|
@@ -25,6 +29,8 @@ PIDM (Perbadanan Insurans Deposit Malaysia / Malaysia Deposit Insurance Corporat
 
 ### 1.2 Licensed Digital Banks vs Non-PIDM E-Wallets
 
+**Keywords / Kata Kunci:** digital bank, bank digital, GXBank, Boost Bank, AEON Bank, KAF, Ryt Bank, e-wallet, dompet elektronik, not protected, tidak dilindungi, TNG, GrabPay, ShopeePay, BigPay, e-money, stablecoin, crypto, Bitcoin, cryptocurrency
+
 Licensed digital banks in Malaysia are **PIDM member banks** and are treated the same as traditional banks for deposit protection: eligible deposits are protected up to RM 250,000 per depositor per member bank, including principal and interest/return.
 
 | Licensed digital banks (PIDM members) | Example products |
@@ -40,6 +46,8 @@ Licensed digital banks in Malaysia are **PIDM member banks** and are treated the
 **Stablecoins and crypto:** PIDM's current Deposit Insurance System page explicitly lists **Bitcoin and other cryptocurrencies** among products not protected by PIDM. Crypto assets and stablecoins are also not bank deposit products and are not issued by PIDM member banks, so they cannot be eligible "insurable deposits" under the DIS. They carry no PIDM protection and their principal can be lost entirely.
 
 ### 1.3 Covered vs Non-Covered Financial Products Matrix
+
+**Keywords / Kata Kunci:** covered, dilindungi, not covered, tidak dilindungi, savings account, current account, fixed deposit, deposit tetap, Islamic deposit, foreign currency, bank draft, cheque, unit trust, money market fund, GO+, Versa, gold, emas, stock, saham, crypto, NID, repurchase agreement, investment bank, Labuan, matrix
 
 | Product | PIDM-protected? | Notes |
 |---|---|---|
@@ -64,13 +72,19 @@ PIDM's explicit exclusion quote: "Deposits not payable in Malaysia, interbank mo
 
 ### 1.4 TIPS — Takaful & Insurance Benefits (Bonus Context)
 
+**Keywords / Kata Kunci:** TIPS, Takaful and Insurance Benefits Protection System, takaful, insurance policy, RM 500,000, policy owner, member insurer, separate limit
+
 PIDM also administers the Takaful and Insurance Benefits Protection System (TIPS), protecting takaful certificates and insurance policy benefits up to **RM 500,000 per policy owner per member insurer** — a separate limit from the RM 250,000 deposit protection.
 
 ## 2. ASNB Funds — Fixed-Price vs Variable-Price
 
+**Keywords / Kata Kunci:** ASNB, ASB, ASM, Amanah Saham Bumiputera, Amanah Saham Malaysia, unit trust, dana unit amanah, PNB, fixed price, RM 1.00, variable price, NAV, forward pricing, sales charge, caj jualan, repurchase charge, bonus, distribution, pengagihan, Bumiputera, eligibility, 300,000 units, Akaun Remaja, Akaun Bijak, ASM 2 Wawasan, ASM 3, ASB 2, ASB 3 Didik, EPF-MIS, zakat, cooling off, 6 business days, 7 business days, redemption, tebus
+
 ASNB (Amanah Saham Nasional Berhad, a wholly-owned subsidiary of PNB / Permodalan Nasional Berhad) operates two families of unit trust funds. **Neither family is PIDM-protected** because both are unit trusts (dana unit amanah), not bank deposits.
 
 ### 2.1 Fixed-Price Funds (RM 1.00 per unit)
+
+**Keywords / Kata Kunci:** fixed price, harga tetap, RM 1.00, no sales charge, tiada caj, redemption, tebus, on the spot, immediate, minimum, RM 10, RM 1, distribution, pengagihan, Akaun Remaja, guardian, penjaga
 
 | Feature | Rule |
 |---|---|
@@ -85,6 +99,8 @@ ASNB (Amanah Saham Nasional Berhad, a wholly-owned subsidiary of PNB / Permodala
 
 ### 2.2 ASB Family (Bumiputera-Only Funds)
 
+**Keywords / Kata Kunci:** ASB, ASB 2, ASB 3 Didik, Amanah Saham Bumiputera, Bumiputera, 300,000 units, bonus, 5.20 sen, 0.55 sen, 5.75 sen, FY2025, cap, had unit, reinvest, inheritance, warisan
+
 | Fund | Eligibility | Maximum investment | Financial year end | Notes |
 |---|---|---|---|---|
 | **ASB** (Amanah Saham Bumiputera) | Bumiputera 18+ (incl. Siamese/Thai, Portuguese/Eurasian descent, non-Bumiputera Muslim converts); Akaun Remaja for minors | **Akaun Dewasa: 300,000 units; Akaun Remaja: 300,000 units** | 31 Dec | Distribution + annual bonus; FY2025: 5.20 sen distribution + 0.55 sen bonus = 5.75 sen total |
@@ -95,6 +111,8 @@ ASNB (Amanah Saham Nasional Berhad, a wholly-owned subsidiary of PNB / Permodala
 
 ### 2.3 ASM Family (Open to All Malaysians)
 
+**Keywords / Kata Kunci:** ASM, Amanah Saham Malaysia, ASM 2 Wawasan, ASM 3, open to all, terbuka, all Malaysians, semua rakyat, unlimited, subject to availability, zakat, EPF-MIS
+
 | Fund | Eligibility | Maximum investment | Financial year end | Notes |
 |---|---|---|---|---|
 | **ASM** (Amanah Saham Malaysia) | **All Malaysians 18+** | Unlimited, subject to unit availability | 31 Mar | Cash only (no EPF-MIS) |
@@ -104,6 +122,8 @@ ASNB (Amanah Saham Nasional Berhad, a wholly-owned subsidiary of PNB / Permodala
 All ASM funds transact at **RM 1.00/unit with RM 0 sales charge and RM 0 repurchase charge**, redeemable on the spot — the "risk" is limited to the distribution rate, not the principal.
 
 ### 2.4 Variable-Price Funds (Contrast)
+
+**Keywords / Kata Kunci:** variable price, NAV, forward pricing, sales charge 1.5%, 5%, online cheaper, repurchase 7 business days, cooling off 6 days, capital risk, ASN, ASN Equity 2, ASN Imbang 2, ASN Sara 2, fluctuate
 
 | Feature | Rule |
 |---|---|
@@ -122,11 +142,15 @@ All ASM funds transact at **RM 1.00/unit with RM 0 sales charge and RM 0 repurch
 
 ## 3. ASNB Dividend (Dividen) Formula — Monthly Minimum Balance (MMB / Baki Terendah Bulanan)
 
+**Keywords / Kata Kunci:** dividend, dividen, MMB, Monthly Minimum Balance, Baki Terendah Bulanan, formula, formula dividen, average, purata, timing, deposit on 1st, withdraw after 1st, mid month, mid month deposit, mid month withdrawal, auto labur, reinvested, 5.75 sen, 5.20 sen, 0.55 sen, FY2025, financial year end, cut off, penalty, when to deposit, bila masuk, when to withdraw, bila keluar
+
 ASNB fixed-price fund income distributions (pengagihan dividen) are calculated from the **average monthly minimum balance** for the financial year:
 
 > **Dividend = (Sum of 12 Monthly Minimum Balances / 12) x Dividend Rate**
 
 ### 3.1 How MMB Works
+
+**Keywords / Kata Kunci:** MMB, monthly minimum balance, baki terendah bulanan, how it works, mid month deposit, deposit tengah bulan, tarik wang, withdrawal lowers, tarik tengah bulan, next month, 1 unit at FYE, reinvested units, bonus forfeiture, FYE, formula pengiraan, purata bulanan
 
 - **MMB (baki terendah bulanan) = the lowest account balance (baki terendah) recorded during a calendar month** (1st to last day).
 - A deposit made **mid-month does NOT raise that month's MMB** — it only counts from the *next* month.
@@ -137,6 +161,8 @@ ASNB fixed-price fund income distributions (pengagihan dividen) are calculated f
 
 ### 3.2 Worked Example (ASNB official guide)
 
+**Keywords / Kata Kunci:** worked example, contoh, auto labur, RM 100, 100 units, 50,000 units, 606,600, 50,550, 5.75 sen, RM 2,906.63, monthly step
+
 Auto Labur of RM 100/month (auto-converted to 100 units at RM 1.00) with no withdrawals, starting from 50,000 units, where each RM 100 deposit lands mid-month and therefore raises the MMB only from the next month (see Section 3.1):
 
 | Step | Calculation | Result |
@@ -146,6 +172,8 @@ Auto Labur of RM 100/month (auto-converted to 100 units at RM 1.00) with no with
 | Distribution at FY2025 rate | 50,550 units x 5.75 sen | **RM 2,906.63** |
 
 ### 3.3 Optimal Deposit and Withdrawal Timing
+
+**Keywords / Kata Kunci:** timing, masa, deposit on 1st, deposit awal bulan, withdraw after 1st, tarik selepas 1hb, never at month end, cut off, year end, timing math, RM 11.50, RM 20, optimal
 
 | Action | Best timing | Why |
 |---|---|---|
@@ -159,6 +187,8 @@ Auto Labur of RM 100/month (auto-converted to 100 units at RM 1.00) with no with
 
 ## 4. Practical Rules for a Student Saver (Penabung Pelajar)
 
+**Keywords / Kata Kunci:** student saver, penabung pelajar, practical rules, peraturan, emergency fund, tabung kecemasan, PIDM member bank, e-wallet unprotected, ASB investment not deposit, calendar discipline, deposit by 1st, diversify, diversifikasi, savings strategy, strategi simpanan
+
 1. **Keep the emergency fund (tabung kecemasan pelajar) in a PIDM member bank** (savings/fixed deposit, conventional or Islamic — each window has its own RM 250,000 limit).
 2. **Treat e-wallet and money market fund balances as unprotected convenience money**, not savings — do not park your emergency fund there.
 3. **ASB/ASM are investments, not deposits:** no PIDM protection, but the fixed RM 1.00 price and RM 0 sales charge make them a stable long-term compounder via reinvested distributions.
@@ -167,7 +197,11 @@ Auto Labur of RM 100/month (auto-converted to 100 units at RM 1.00) with no with
 
 ## Worked UM Student Case Study & Numerical Walkthrough
 
+**Keywords / Kata Kunci:** case study, kes, contoh, example, RM 5,000, ASB, 5,000 units, RM 2,000 withdrawal, mid month withdrawal penalty, MMB, 5.75 sen, RM 268.33, timing penalty, RM 9.58, 1 January 2026, walkthrough, dividend computation
+
 ### "The RM 5,000 ASB Account and the Mid-Month Withdrawal Penalty" (Farid, ASB FY2025)
+
+**Keywords / Kata Kunci:** RM 5,000, 5,000 units, ASB, August, RM 2,000, 20th, laptop, 15 September, MMB, 3,000, 56,000, 4,666.67, RM 268.33, 1 January 2026, timing penalty, RM 9.58, RM 277.92, never withdraw, RM 287.50, 1 unit, PIDM savings note
 
 Farid, a UM student, holds **5,000 units (RM 5,000)** in ASB (Amanah Saham Bumiputera) from 1 January. In **August** he withdraws **RM 2,000** on the **20th** to cover a laptop, then re-deposits the RM 2,000 on **15 September**. ASB FY2025 pays 5.20 sen distribution + 0.55 sen bonus = **5.75 sen** per unit.
 
@@ -193,6 +227,8 @@ Farid, a UM student, holds **5,000 units (RM 5,000)** in ASB (Amanah Saham Bumip
 **Separate protection note:** Farid's other RM 5,000 sits in a conventional savings account at a PIDM member bank — automatically insured up to **RM 250,000 per depositor per member bank** (free, no application). The ASB RM 5,000 enjoys **no PIDM protection** — ASNB funds are unit trusts, not deposits.
 
 ## Frequently Asked Questions (FAQ)
+
+**Keywords / Kata Kunci:** FAQ, soalan lazim, ASB PIDM protected, deposit 15th earn dividend, deposit on 15th, withdrew all units, empty account, minimum 1 unit, forfeit, hilang dividen
 
 **Q1: Is my RM 5,000 in ASB protected by PIDM like my bank savings?**
 No. ASB/ASM are ASNB fixed-price unit trusts — PIDM's rules explicitly exclude unit trusts, so there is no deposit insurance. Their safety comes from the fixed RM 1.00 unit price and zero sales/repurchase charge, not from PIDM. Bank deposits (including licensed digital banks like GXBank) are insured up to RM 250,000 per depositor per member bank; e-wallets and crypto are not.
