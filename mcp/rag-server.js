@@ -285,6 +285,12 @@ function buildSynonymIndex() {
 }
 buildSynonymIndex();
 
+// Statutory-figure anchors outside any synonym group: RM 2,500 (LHDN
+// Lifestyle relief cap) is a distinctive numeral anchor like PIDM's 250000,
+// so a query citing the figure earns the full distinctive statute boost
+// without injecting it as a synonym expansion token.
+markDistinctive("RM2,500");
+
 // Bidirectional expansion: any n-gram (1..MAX_SYNONYM_KEY_WORDS words) of the
 // stemmed query sequence that hits a group key injects that group's full
 // token set, so "KWSP" finds "EPF" text and "pelepasan cukai" finds
