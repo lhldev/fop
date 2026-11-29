@@ -16,108 +16,106 @@ import my.um.fop.util.Json;
  * PiHarnessService.
  */
 public class AiAdviceHandler implements HttpHandler {
+    private final PiHarnessService harnessService;
 
-  private final PiHarnessService harnessService;
-
-  public AiAdviceHandler(PiHarnessService harnessService) {
-    this.harnessService = harnessService;
-  }
-
-  @Override
-  public void handle(HttpExchange exchange) throws IOException {
-    exchange.getResponseHeaders().set("Access-Control-Allow-Origin", "*");
-    exchange.getResponseHeaders().set("Access-Control-Allow-Methods",
-                                      "GET, POST, OPTIONS");
-    exchange.getResponseHeaders().set("Access-Control-Allow-Headers",
-                                      "Content-Type");
-
-    String method = exchange.getRequestMethod();
-    if ("OPTIONS".equalsIgnoreCase(method)) {
-      exchange.sendResponseHeaders(204, -1);
-      exchange.getResponseBody().close();
-      return;
+    public AiAdviceHandler(PiHarnessService harnessService) {
+        this.harnessService = harnessService;
     }
 
-    if (!"POST".equalsIgnoreCase(method) && !"GET".equalsIgnoreCase(method)) {
-      sendJson(exchange, 405,
-               "{\"error\":\"MethodNotAllowed\",\"message\":\"Use POST or " +
-               "GET /api/ai/advice\"}");
-      return;
+    @Override
+    public void handle(HttpExchange exchange) throws IOException {
+        exchange.getResponseHeaders().set("Access-Control-Allow-Origin", "*");
+        exchange.getResponseHeaders().set("Access-Control-Allow-Methods",
+            "GET, POST, OPTIONS");
+        exchange.getResponseHeaders().set("Access-Control-Allow-Headers",
+            "Content-Type");
+
+        String method = exchange.getRequestMethod();
+        if ("OPTIONS".equalsIgnoreCase(method)) {
+            exchange.sendResponseHeaders(204, -1);
+            exchange.getResponseBody().close();
+            return;
+        }
+
+        if (!"POST".equalsIgnoreCase(method) && !"GET".equalsIgnoreCase(method)) {
+            sendJson(exchange, 405,
+                "{\"error\":\"MethodNotAllowed\",\"message\":\"Use POST or "
+                    + "GET /api/ai/advice\"}");
+            return;
+        }
+
+        String rawQuery = exchange.getRequestURI().getRawQuery();
+        String prompt = extractQueryParam(rawQuery, "prompt");
+        String mode = extractQueryParam(rawQuery, "mode");
+
+        if ("POST".equalsIgnoreCase(method)) {
+            String body = readRequestBody(exchange);
+            String bodyPrompt = Json.extractString(body, "prompt");
+            if (bodyPrompt == null || bodyPrompt.trim().isEmpty()) {
+                bodyPrompt = Json.extractString(body, "query");
+            }
+            String bodyMode = Json.extractString(body, "mode");
+            if (bodyPrompt != null && !bodyPrompt.trim().isEmpty()) {
+                prompt = bodyPrompt;
+            } else if ((prompt == null || prompt.trim().isEmpty()) && !body.trim().isEmpty() && !body.trim().startsWith("{")) {
+                prompt = body.trim();
+            }
+            if (bodyMode != null && !bodyMode.trim().isEmpty()) {
+                mode = bodyMode;
+            }
+        }
+
+        PiHarnessService.AiAdviceResult result = harnessService.ask(prompt, mode);
+        sendJson(exchange, 200, result.toJson());
     }
 
-    String rawQuery = exchange.getRequestURI().getRawQuery();
-    String prompt = extractQueryParam(rawQuery, "prompt");
-    String mode = extractQueryParam(rawQuery, "mode");
-
-    if ("POST".equalsIgnoreCase(method)) {
-      String body = readRequestBody(exchange);
-      String bodyPrompt = Json.extractString(body, "prompt");
-      if (bodyPrompt == null || bodyPrompt.trim().isEmpty()) {
-        bodyPrompt = Json.extractString(body, "query");
-      }
-      String bodyMode = Json.extractString(body, "mode");
-      if (bodyPrompt != null && !bodyPrompt.trim().isEmpty()) {
-        prompt = bodyPrompt;
-      } else if ((prompt == null || prompt.trim().isEmpty()) &&
-                 !body.trim().isEmpty() && !body.trim().startsWith("{")) {
-        prompt = body.trim();
-      }
-      if (bodyMode != null && !bodyMode.trim().isEmpty()) {
-        mode = bodyMode;
-      }
+    private static String readRequestBody(HttpExchange exchange)
+        throws IOException {
+        StringBuilder sb = new StringBuilder();
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(
+                 exchange.getRequestBody(), StandardCharsets.UTF_8))) {
+            char[] buf = new char[1024];
+            int n;
+            while ((n = reader.read(buf, 0, buf.length)) != -1) {
+                sb.append(buf, 0, n);
+            }
+        }
+        return sb.toString();
     }
 
-    PiHarnessService.AiAdviceResult result = harnessService.ask(prompt, mode);
-    sendJson(exchange, 200, result.toJson());
-  }
+    private static String extractQueryParam(String rawQuery, String key) {
+        if (rawQuery == null || rawQuery.isEmpty()) {
+            return null;
+        }
+        String[] pairs = rawQuery.split("&", -1);
+        for (int i = 0; i < pairs.length; i++) {
+            String pair = pairs[i];
+            int eq = pair.indexOf('=');
+            String k = eq >= 0 ? pair.substring(0, eq) : pair;
+            String v = eq >= 0 ? pair.substring(eq + 1) : "";
+            if (key.equals(urlDecode(k))) {
+                return urlDecode(v);
+            }
+        }
+        return null;
+    }
 
-  private static String readRequestBody(HttpExchange exchange)
-      throws IOException {
-    StringBuilder sb = new StringBuilder();
-    try (BufferedReader reader = new BufferedReader(new InputStreamReader(
-             exchange.getRequestBody(), StandardCharsets.UTF_8))) {
-      char[] buf = new char[1024];
-      int n;
-      while ((n = reader.read(buf, 0, buf.length)) != -1) {
-        sb.append(buf, 0, n);
-      }
+    private static String urlDecode(String value) {
+        try {
+            return URLDecoder.decode(value, StandardCharsets.UTF_8);
+        } catch (IllegalArgumentException ex) {
+            return value;
+        }
     }
-    return sb.toString();
-  }
 
-  private static String extractQueryParam(String rawQuery, String key) {
-    if (rawQuery == null || rawQuery.isEmpty()) {
-      return null;
+    public static void sendJson(HttpExchange exchange, int statusCode,
+        String jsonBody) throws IOException {
+        byte[] bytes = jsonBody.getBytes(StandardCharsets.UTF_8);
+        exchange.getResponseHeaders().set("Content-Type",
+            "application/json; charset=utf-8");
+        exchange.sendResponseHeaders(statusCode, bytes.length);
+        try (OutputStream os = exchange.getResponseBody()) {
+            os.write(bytes);
+        }
     }
-    String[] pairs = rawQuery.split("&", -1);
-    for (int i = 0; i < pairs.length; i++) {
-      String pair = pairs[i];
-      int eq = pair.indexOf('=');
-      String k = eq >= 0 ? pair.substring(0, eq) : pair;
-      String v = eq >= 0 ? pair.substring(eq + 1) : "";
-      if (key.equals(urlDecode(k))) {
-        return urlDecode(v);
-      }
-    }
-    return null;
-  }
-
-  private static String urlDecode(String value) {
-    try {
-      return URLDecoder.decode(value, StandardCharsets.UTF_8);
-    } catch (IllegalArgumentException ex) {
-      return value;
-    }
-  }
-
-  public static void sendJson(HttpExchange exchange, int statusCode,
-                              String jsonBody) throws IOException {
-    byte[] bytes = jsonBody.getBytes(StandardCharsets.UTF_8);
-    exchange.getResponseHeaders().set("Content-Type",
-                                      "application/json; charset=utf-8");
-    exchange.sendResponseHeaders(statusCode, bytes.length);
-    try (OutputStream os = exchange.getResponseBody()) {
-      os.write(bytes);
-    }
-  }
 }
