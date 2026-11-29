@@ -1,4 +1,4 @@
-PAYNET-EWALLET|DuitNow QR, FPX Online Banking & Malaysian E-Wallet Tiers and Fee Guide|https://www.paynet.my/personal-duitnow.html|2025-01-15
+PAYNET-EWALLET|DuitNow QR, FPX Online Banking & Malaysian E-Wallet Tiers and Fee Guide|https://paynet.my/personal-solutions/duitnow-transfer.html|2026-11-29
 # DuitNow QR, FPX Online Banking & Malaysian E-Wallet Tiers and Fee Guide
 
 This guide, prepared for the Universiti Malaya FOP Track 8 student budget & expense tracker, consolidates PayNet's national payment rails and the fee/limit policies of the major Malaysian e-wallets (Touch 'n Go eWallet, MAE, GrabPay, Boost), including the transferable vs non-transferable balance rules, credit-card reload fees, and the TNG GO+ money market fund versus PIDM deposit protection distinction that every student should understand before choosing where to park daily spending money.
@@ -21,17 +21,33 @@ DuitNow transfers use the National Addressing Database (NAD) proxy IDs instead o
 
 One proxy identifier (e.g. one mobile number) can only be linked to one account at a time across the whole NAD, and the owner may switch the linked bank via their own bank's app. When a DuitNow transfer is first made to a new payee, the receiving account's masked name is displayed for the sender to verify before confirming — a key anti-mistake and anti-scam control.
 
-### DuitNow fees — RM 0 for retail consumers, MDR for merchants
+### DuitNow fees — RM 0 for QR and most retail transfers, MDR for merchants
+
+Per PayNet's current published fee schedule (paynet.my personal solutions and the PayNet FAQ at knowledgebase.paynet.my), DuitNow Transfer is **free for transactions up to RM 5,000**; for transfers **above RM 5,000 a 50 sen (RM 0.50) fee may apply, though many banks waive it** (for example, UOB currently publishes a waiver of the 50 sen fee "until further notice" on its DuitNow Transfer fee page). DuitNow QR payments remain free for the payer side.
 
 | Transaction type | Consumer fee | Merchant / receiving side |
 |---|---|---|
 | DuitNow Transfer between own accounts | RM 0 (free at participating banks) | n/a |
-| DuitNow Transfer P2P (person to person) | RM 0 at virtually all banks and e-wallets | n/a |
+| DuitNow Transfer P2P (person to person) | **Free up to RM 5,000; above RM 5,000 a RM 0.50 fee may apply, though many banks waive it** | n/a |
 | DuitNow Transfer to businesses | RM 0 for consumers | Merchant absorbs cost per acquiring agreement |
 | DuitNow QR payment to merchant (MEPS DuitNow QR / QRFP) | RM 0 for the payer | Merchant Discount Rate (MDR) applies |
 | DuitNow QR cross-border payment | RM 0 for the payer (FX rate applies) | MDR per acquirer in each country |
 
 The **Merchant Discount Rate (MDR)** policy is the commercial mirror of the retail zero-fee promise: PayNet does not charge consumers for QR payments; instead the merchant pays an MDR percentage to the acquirer/PSP for accepting DuitNow QR, similar in structure to card acquiring fees. In 2023, for 12 months from 1 October 2023, PayNet covered the banks' MDR costs so that micro and small merchants accepting DuitNow QR continued to pay zero MDR while cashless adoption accelerated — illustrating that the consumer-facing "free" QR payment is funded on the merchant side. Students paying via DuitNow QR therefore pay the sticker price with no surcharge, while a sole-proprietor campus stall may be charged MDR on its QR receipts.
+
+### DuitNow Transfer Transaction Limits & Cooling-Off Rules (Had transaksi harian & tempoh sejuk)
+
+DuitNow Transfer itself (had transaksi harian DuitNow — the daily transaction limit) sits on two layers of caps: the PayNet rail limit and your own bank's daily limit. For retail consumers the PayNet rail cap is **up to RM 50,000 per transaction (individuals) and up to RM 10 million for businesses** per transaction (PayNet FAQ). On top of the rail cap:
+
+| Limit layer | Rule (current official position) |
+|---|---|
+| Per-transaction rail cap | **Consumers up to RM 50,000 per transaction; businesses up to RM 10 million** (PayNet FAQ, knowledgebase.paynet.my) |
+| Daily combined transfer limit | Most major banks set a **daily combined limit of RM 50,000** for individuals, shared across DuitNow Transfer, DuitNow QR, IBG and FPX (e.g. HSBC, AmBank); many banks allow per-transaction increases up to about RM 30,000 with a daily maximum of RM 50,000 |
+| Bank default daily limits (had lalai) | Indicative only: banks' default daily limits are commonly in the **RM 5,000–RM 10,000** range until the customer activates a higher limit (bank-specific and configurable; no published national figure) |
+| Cross-border DuitNow QR | Typically capped lower than domestic transfers, e.g. Public Bank: max RM 3,000 per transaction, RM 10,000 per day |
+| Cooling-off on raising limits (tempoh sejuk) | A **12-hour cooling-off period** applies after you request an *increase* in your transfer limit before the new limit takes effect — during the window you can still transact up to your *existing* limit. Cooling-off does **not** apply when *reducing* a limit (Maybank since 31 Jul 2024; CIMB Clicks/OCTO; Public Bank). Customers are notified by app/SMS of the change |
+
+The 12-hour cooling-off exists precisely so victims can Kill Switch an account after a scammer raises its limits: a limit jump you did not make is a compromise signal. **Student takeaway:** if your transfer limit jumps without your action, treat it as compromise — activate the Kill Switch (sekatan akaun) and call the bank's 24/7 hotline during the 12-hour window, then NSRC 997. Raising a limit always requires secure-device authorisation, never an SMS OTP (cara naik had transaksi never involves reading out an OTP). *(had transaksi harian, daily transfer limit, cooling-off period, tempoh sejuk, had minimum transaksi, cara naik had transaksi)*
 
 ### DuitNow QR cross-border interoperability
 
@@ -42,9 +58,10 @@ DuitNow QR is interoperable with neighbouring national QR schemes under bilatera
 | Malaysia ↔ Thailand | **PromptPay** (Bank of Thailand / ITMX) | Malaysians pay Thai merchants via DuitNow QR; Thais pay Malaysian merchants via PromptPay app |
 | Malaysia ↔ Singapore | **NETS QR** (Network for Electronic Transfers Singapore) | SGQR acceptance of Malaysian wallets and DuitNow QR acceptance of NETS at Malaysian merchants |
 | Malaysia ↔ Indonesia | **QRIS** (QR Indonesian Standard, Bank Indonesia) | Cross-border QR payments both directions, settled in local currency |
-| Malaysia ↔ China (phased) | UnionPay QR / Tencent Weixin Pay | Selected merchant acceptance |
+| Malaysia ↔ China (Mainland), Hong Kong SAR, South Korea, Philippines, Laos | **Alipay+ (Ant International)** | Outbound (from 28 October 2026, launch banks Maybank, CIMB, Hong Leong; Bank Islam joining): Malaysians pay at participating Alipay+ merchants in these five destinations directly from supported local banking apps. Inbound: Alipay+ partner wallets have been accepted at DuitNow QR merchants in Malaysia since November 2023 |
+| Malaysia ↔ Cambodia | Local QR scheme interoperability | Cross-border QR payments alongside the SG/TH/ID linkages |
 
-Cross-border QR payments are converted at the card-scheme/FX rate of the linkage and may carry an overseas conversion fee inside the originating wallet (for example TNG eWallet charges an overseas conversion fee on foreign-currency QR payments even though the QR payment itself has no DuitNow fee).
+Cross-border QR payments are converted at the card-scheme/FX rate of the linkage and may carry an overseas conversion fee inside the originating wallet (for example TNG eWallet charges an overseas conversion fee on foreign-currency QR payments even though the QR payment itself has no DuitNow fee). Separately from the banking-app Alipay+ linkage, TNG eWallet users can pay directly at **Alipay merchants in mainland China** (over 10 million acceptance points, available since 2023) using their wallet balance, with the wallet's own overseas conversion fee applying.
 
 ## FPX — Financial Process Exchange online banking payments
 
@@ -97,9 +114,9 @@ Note on tier naming: the classic **Lite RM 1,000 / Pro RM 5,000 / Premium RM 20,
 
 ## Credit card reload fees and transferable vs non-transferable balances
 
-### The 1% TNG credit card reload fee
+### The 1% TNG credit card reload fee (caj tambah nilai kad kredit / fi reload kad kredit)
 
-TNG eWallet applies a **1% fee on reloads made with Malaysian-issued credit cards** (the fee is capped per transaction as published in the PDS; non-Malaysian-issued credit/debit cards are charged a higher fee of up to 2.6%). Reloads via bank account/FPX, DuitNow, debit card, or physical Reload PIN at retail counters are free of this fee. For a student with a RM 100 monthly budget, paying by credit-card reload costs RM 1 per month = RM 12 per year purely in fees; the budgeting takeaway is to reload from a debit/bank account or FPX and reserve credit-card reloads for emergencies.
+TNG eWallet applies a **1% fee on reloads made with Malaysian-issued credit cards** (the fee is capped per transaction as published in the PDS; non-Malaysian-issued credit/debit cards are charged a higher fee of up to 2.6%). Reload dari akaun bank/FPX, DuitNow, kad debit atau Reload PIN adalah percuma — hanya tambah nilai kad kredit dikenakan 1% (caj tambah nilai kad kredit). For a student with a RM 100 monthly budget, paying by credit-card reload costs RM 1 per month = RM 12 per year purely in fees; the budgeting takeaway is to reload from a debit/bank account or FPX and reserve credit-card reloads for emergencies. *(cukai reload TNG, fi reload)*
 
 ### Transferable vs non-transferable balance
 
@@ -134,8 +151,10 @@ The key exam-ready distinction: **PIDM protection covers deposits at member bank
 
 | Need | Cheapest correct channel |
 |---|---|
-| Split rent/meal with a friend | DuitNow transfer by mobile number proxy — RM 0 fee, instant, verify masked name before sending |
+| Split rent/meal with a friend | DuitNow transfer by mobile number proxy — free under RM 5,000, instant, verify masked name before sending |
 | Pay mamak / campus stall | DuitNow QR — RM 0 consumer fee |
+| Transfer above RM 5,000 | Expect the RM 0.50 fee unless your bank waives it — check the bank's fee schedule first |
+| Raise a daily transfer limit | Request in-app, wait out the 12-hour cooling-off (tempoh sejuk); never authorise via an SMS OTP someone reads to you |
 | Pay university fees / PTPTN instalment | FPX from bank account — RM 0 consumer fee, B2C limit applies |
 | Top up TNG eWallet for weekly spend | Bank account / FPX / debit reload — free; avoid 1% credit-card fee |
 | Keep money that must be returned to the bank | Only use bank/FPX/debit-funded reloads (Transferable Balance) |

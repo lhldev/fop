@@ -44,7 +44,7 @@ Announced by BNM Governor Tan Sri Nor Shamsiah Mohd Yunus on 26 September 2022 a
 
 The Kill Switch instantly deactivates your online banking access, blocks further login attempts, and can disable ATM, debit and credit cards from a single access point. If you suspect unauthorized access, activate the Kill Switch **before** calling 997.
 
-Beyond the five measures, the industry has adopted further safeguards, including no clickable hyperlinks in SMS sent to customers.
+Beyond the five measures, the industry has adopted further safeguards, including no clickable hyperlinks in SMS sent to customers, and — most relevant to students — a **12-hour cooling-off period on transfer-limit increases** adopted by major banks (Maybank effective 31 July 2024; CIMB and Public Bank similarly): a raised daily transfer limit only takes effect about 12 hours after the request, giving victims a window to Kill Switch the account after a scammer raises its limits (see the DuitNow guide in this corpus for the limit and cooling-off table).
 
 ## Financial Consumer Alert (FCA) List & red flags for university students
 
@@ -60,6 +60,8 @@ BNM's Financial Consumer Alert (FCA) List flags entities and schemes that **may 
 | Telegram/WhatsApp group with "investment mentors" showing daily profit screenshots | Ponzi/clone-entity investment scam | Verify the firm is BNM-licensed; clone entities copy logos and registration numbers of real firms. |
 | Caller claiming to be a bank officer / police / LHDN asking for OTP, TAC or a transfer to a "safe account" | Macau scam (vishing) | Hang up. Real officers never ask for OTP/TAC or transfers; call the bank's official hotline yourself. |
 | Urgent threats ("akaun anda akan dibekukan") pressuring immediate action | Phishing / malware APK | Do not install unknown APKs; activate your Kill Switch and call the bank. |
+
+**Panggilan palsu (fake call / scam call):** tipu telefon di mana penipu menyamar sebagai pegawai bank, polis, LHDN, Pos Malaysia, atau "Pejabat Pos/Cukai" dan mendesak anda memberikan OTP/TAC atau memindahkan wang ke akaun selamat. Hang up — real officers never ask for OTP, TAC, or transfers. *(Also search: panggilan scam, penipuan telefon, penipuan panggilan, Macau scam, vishing.)*
 
 ### Mule account penalties
 

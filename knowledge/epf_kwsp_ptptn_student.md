@@ -1,4 +1,4 @@
-KWSP-PTPTN|EPF (KWSP) 3-Account Restructuring, i-Saraan & PTPTN Student Loan Repayment Guide|https://www.kwsp.gov.my/|2025-10-15
+KWSP-PTPTN|EPF (KWSP) 3-Account Restructuring, i-Saraan & PTPTN Student Loan Repayment Guide|https://www.kwsp.gov.my/|2026-11-29
 # EPF (KWSP) 3-Account Restructuring, i-Saraan & PTPTN Student Loan Repayment Guide
 
 This guide consolidates the KWSP (Kumpulan Wang Simpanan Pekerja, Employees Provident Fund / EPF) 3-account restructuring effective 11 May 2024, the i-Saraan voluntary-contribution matching incentive for students, freelancers and gig workers, and PTPTN (Perbadanan Tabung Pendidikan Tinggi Nasional, National Higher Education Fund Corporation) Ujrah loan repayment rules for Malaysian university students and fresh graduates. Prepared for the Universiti Malaya FOP Track 8 student budget & expense tracker.
@@ -30,7 +30,9 @@ All EPF members below age 55 were restructured from two accounts into three. Eve
 | Hajj | Hajj expenses for self or spouse |
 | Age 50 | Partial withdrawal of part of the balance at age 50 |
 
-### Education Withdrawal for University Tuition and PTPTN Repayment
+### Education Withdrawal for University Tuition and PTPTN Repayment (Pengeluaran Pendidikan)
+
+Pengeluaran pendidikan Akaun Sejahtera (KWSP Account 2 education withdrawal) boleh membayar yuran pengajian dan bayaran balik pinjaman PTPTN untuk diri sendiri atau ahli keluarga.
 
 Akaun Sejahtera (formerly Account 2) Education Withdrawal can pay university tuition fees **and repay PTPTN loans**, for the member or family (spouse, children, parents):
 - Amount: the total tuition fees or outstanding education loan **or** the entire Akaun Sejahtera balance, **whichever is lower**.
@@ -50,7 +52,10 @@ Malaysian citizens below 60 contribute voluntarily under i-Saraan and receive a 
 | Period | Matching Rate | Annual Cap | Lifetime Cap |
 |---|---|---|---|
 | From 1 January 2024 (Budget 2024) | 15% | RM 500 per year | RM 5,000 |
-| Current (from Budget 2025) | 20% | RM 500 per year | RM 5,000 (or until age 60, whichever comes first) |
+| From Budget 2025 | 20% | RM 500 per year | RM 5,000 (or until age 60, whichever comes first) |
+| From 2027 (Budget 2027) | EPF matching contributions (i-Saraan / new **i-Saraan Plus** for the B40 MADI community, together with i-Suri) | **Up to RM 600 per year** | **Up to RM 6,000** (or until age 60, whichever comes first) |
+
+- Budget 2027 (tabled 9 October 2026) raised the combined matching-incentive caps for i-Saraan/i-Saraan Plus/i-Suri to RM 600 per year and RM 6,000 lifetime from 2027; the Budget 2024/2025 rows above are retained as the historical rates that applied when those Budgets were in force.
 
 - The 15% rate (effective 1 January 2024) was raised to 20% under Budget 2025; both keep the same RM 500/year and RM 5,000 lifetime caps. The lifetime cap counts incentives from 2024 onwards.
 - **To maximize the RM 500 annual grant at the 15% rate**, a member must contribute at least **RM 3,334 per year, i.e. about RM 278 per month** (RM 500 ÷ 0.15 ≈ RM 3,333.33; monthly ≈ RM 3,334 ÷ 12 ≈ RM 278). At the current 20% rate, only RM 2,500 per year (≈ RM 208 per month) is needed.
@@ -105,6 +110,12 @@ Note: before 1 January 2026 the exemption applied more broadly to first-class IP
 - **Salary deduction**: apply via myPTPTN; under Section 29 of the PTPTN Act 1997 (Act 566) employers must deduct monthly repayments once notified in writing by PTPTN or LHDN (employer penalty for non-compliance: fine up to RM 20,000 or 1 year imprisonment, or both); compulsory for civil servants, and mandatory if nothing is paid within 14 days of PTPTN's "Arahan Rundingan" letter.
 - **EPF (KWSP) withdrawal**: Akaun Sejahtera Education Withdrawal as described above — by the borrower or family members (spouse, children, parents).
 - **Deferment (penangguhan)**: available via myPTPTN for unemployed or full-time-studying Ujrah borrowers (typically 6 months per approval, up to 24 months for unemployment); no Ujrah is charged during approved deferment, but the borrower remains listed in CCRIS.
+
+### Diskaun bayaran balik PTPTN (repayment discounts)
+
+- **Budget 2024 campaign (14 Oct 2023 – 31 Mar 2024):** 10% discount on the outstanding balance for full settlement (*penyelesaian penuh*); 10% for a one-off payment of at least 50% of the balance; 15% for repayment via scheduled salary deduction (*potongan gaji*) or direct debit (*debit terus*). All borrowers, including those facing enforcement, were eligible; the discount adjustment appears in the loan statement from the 7th of the following month, and the Surat Penyelesaian Hutang (SPH) is issued within 14 working days of adjustment. Payments from Akaun 2 KWSP qualify only if received by PTPTN in the same month (overpayment from Akaun 2 is refunded to Akaun 2 KWSP).
+- **Budget 2027 initiatives (from 2027):** a 10% discount for active borrowers with no arrears who repay consistently and on schedule; repayment deferment for borrowers earning up to RM 2,500/month; a minimum RM 50/month instalment for borrowers earning RM 2,501–RM 3,000; and a tax deduction for employers who repay on employees' behalf (Jan 2027–Dec 2028).
+- Discount campaigns change frequently — always check the current campaign at ptptn.gov.my/DiskaunPTPTN before paying. *(diskaun PTPTN, potongan bayaran balik, penyelesaian penuh, pengurangan hutang)*
 
 ### CCRIS Credit Report Consequences of Defaulting
 
