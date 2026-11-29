@@ -24,16 +24,12 @@ public class TestRunner {
 
     private static void testJsonUtilities() {
         String payload = "{\"prompt\":\"Check PIDM\\nlimit\",\"mode\":\"offline\"}";
-        assert "Check PIDM\nlimit".equals(Json.extractString(payload, "prompt"))
-            : "Failed to extract prompt";
-        assert "offline".equals(Json.extractString(payload, "mode"))
-            : "Failed to extract mode";
+        assert "Check PIDM\nlimit".equals(Json.extractString(payload, "prompt")) : "Failed to extract prompt";
+        assert "offline".equals(Json.extractString(payload, "mode")) : "Failed to extract mode";
 
         String[] items = new String[] {"BNM", "PIDM", "Unused"};
         String arrJson = Json.toJsonStringArray(items, 2);
-        assert "[\"BNM\",\"PIDM\"]".equals(arrJson)
-            : "Unexpected array JSON: "
-            + arrJson;
+        assert "[\"BNM\",\"PIDM\"]".equals(arrJson) : "Unexpected array JSON: " + arrJson;
     }
 
     private static void testPiHarnessConfigurationAndFallback() {
@@ -41,17 +37,13 @@ public class TestRunner {
         assert PiHarnessService.isWebAccessConfigured("pi-config")
             : "Expected pi-config/settings.json to configure pi-web-access";
 
-        PiHarnessService.AiAdviceResult result = service.ask(
-            "What is the PIDM protection limit and how does PTPTN repayment work?",
-            "offline");
-        assert PiHarnessService.MODE_OFFLINE.equals(result.getMode())
-            : "Expected offline mode";
+        PiHarnessService.AiAdviceResult result =
+            service.ask("What is the PIDM protection limit and how does PTPTN repayment work?", "offline");
+        assert PiHarnessService.MODE_OFFLINE.equals(result.getMode()) : "Expected offline mode";
         assert result.isWebAccessEnabled() : "Expected webAccessEnabled=true";
-        assert result.getCitationCount() > 0
-            : "Expected knowledge citations from knowledge/*.md";
-        assert result.getAnswer().contains("250,000") || result.getAnswer().contains("PIDM")
-            : "Expected PIDM details in answer: "
-                + result.getAnswer();
+        assert result.getCitationCount() > 0 : "Expected knowledge citations from knowledge/*.md";
+        assert result.getAnswer().contains("250,000")
+            || result.getAnswer().contains("PIDM") : "Expected PIDM details in answer: " + result.getAnswer();
     }
 
     private static void testHttpAdviceEndpoint() throws Exception {
@@ -63,13 +55,10 @@ public class TestRunner {
             HttpURLConnection conn = (HttpURLConnection) uri.toURL().openConnection();
             conn.setRequestMethod("POST");
             conn.setDoOutput(true);
-            conn.setRequestProperty("Content-Type",
-                "application/json; charset=utf-8");
+            conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
 
-            byte[] reqBytes = ("{\"prompt\":\"Explain DuitNow QR and PIDM "
-                + "protection\",\"mode\":\"offline\"}")
-                                  .getBytes(
-                                      StandardCharsets.UTF_8);
+            byte[] reqBytes = "{\"prompt\":\"Explain DuitNow QR and PIDM protection\",\"mode\":\"offline\"}".getBytes(
+                StandardCharsets.UTF_8);
             try (OutputStream os = conn.getOutputStream()) {
                 os.write(reqBytes);
             }
@@ -78,20 +67,18 @@ public class TestRunner {
             assert status == 200 : "Expected HTTP 200, got " + status;
 
             StringBuilder resp = new StringBuilder();
-            try (BufferedReader reader = new BufferedReader(new InputStreamReader(
-                     conn.getInputStream(), StandardCharsets.UTF_8))) {
+            try (BufferedReader reader =
+                     new BufferedReader(new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
                 String line;
                 while ((line = reader.readLine()) != null) {
                     resp.append(line);
                 }
             }
             String body = resp.toString();
-            assert PiHarnessService.MODE_OFFLINE.equals(
-                Json.extractString(body, "mode"))
+            assert PiHarnessService.MODE_OFFLINE.equals(Json.extractString(body, "mode"))
                 : "Unexpected mode in HTTP response: "
                 + body;
-            assert body.contains("\"webAccessEnabled\":true")
-                : "Expected webAccessEnabled:true in HTTP response";
+            assert body.contains("\"webAccessEnabled\":true") : "Expected webAccessEnabled:true in HTTP response";
         } finally {
             server.stop(0);
         }

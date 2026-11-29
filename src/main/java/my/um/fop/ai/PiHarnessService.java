@@ -12,15 +12,13 @@ import java.util.concurrent.TimeUnit;
 import my.um.fop.util.Json;
 
 /**
- * Wraps the Pi CLI agent (@earendil-works/pi-coding-agent) configured via
- * pi-config/ (ilmu/ilmu-glm-5.3 + MCP servers + pi-web-access extension) and
- * provides a zero-dependency deterministic Java RAG fallback over
- * knowledge/*.md.
+ * Wraps the Pi CLI agent (@earendil-works/pi-coding-agent) configured via pi-config/
+ * (ilmu/ilmu-glm-5.3 + MCP servers + pi-web-access extension) and provides a
+ * zero-dependency deterministic Java RAG fallback over knowledge/*.md.
  */
 public class PiHarnessService {
     public static final String MODE_LIVE = "Pi Harness + ILMU-GLM-5.3 RAG (Live)";
-    public static final String MODE_OFFLINE =
-        "Deterministic RAG Fallback (Offline)";
+    public static final String MODE_OFFLINE = "Deterministic RAG Fallback (Offline)";
 
     private static final int MAX_OUTPUT_CHARS = 65536;
     private static final long DEFAULT_TIMEOUT_SECONDS = 90L;
@@ -32,8 +30,7 @@ public class PiHarnessService {
     }
 
     public PiHarnessService(long timeoutSeconds) {
-        this.timeoutSeconds =
-            timeoutSeconds > 0 ? timeoutSeconds : DEFAULT_TIMEOUT_SECONDS;
+        this.timeoutSeconds = timeoutSeconds > 0 ? timeoutSeconds : DEFAULT_TIMEOUT_SECONDS;
     }
 
     public static final class AiAdviceResult {
@@ -46,10 +43,8 @@ public class PiHarnessService {
         private final int citationCount;
         private final String fallbackReason;
 
-        public AiAdviceResult(String mode, String model, String agentDir,
-            boolean webAccessEnabled, String answer,
-            String[] citations, int citationCount,
-            String fallbackReason) {
+        public AiAdviceResult(String mode, String model, String agentDir, boolean webAccessEnabled, String answer,
+            String[] citations, int citationCount, String fallbackReason) {
             this.mode = mode;
             this.model = model;
             this.agentDir = agentDir;
@@ -100,9 +95,7 @@ public class PiHarnessService {
             sb.append("\"agentDir\":").append(Json.quote(agentDir)).append(",");
             sb.append("\"webAccessEnabled\":").append(webAccessEnabled).append(",");
             sb.append("\"answer\":").append(Json.quote(answer)).append(",");
-            sb.append("\"citations\":")
-                .append(Json.toJsonStringArray(citations, citationCount))
-                .append(",");
+            sb.append("\"citations\":").append(Json.toJsonStringArray(citations, citationCount)).append(",");
             sb.append("\"fallbackReason\":").append(Json.quote(fallbackReason));
             sb.append("}");
             return sb.toString();
@@ -118,8 +111,8 @@ public class PiHarnessService {
         final String body;
         final int score;
 
-        KnowledgeChunk(String source, String title, String url, String updatedDate,
-            String heading, String body, int score) {
+        KnowledgeChunk(
+            String source, String title, String url, String updatedDate, String heading, String body, int score) {
             this.source = source;
             this.title = title;
             this.url = url;
@@ -133,37 +126,31 @@ public class PiHarnessService {
     public AiAdviceResult ask(String rawPrompt, String requestedModeOverride) {
         String prompt = rawPrompt == null ? "" : rawPrompt.trim();
         if (prompt.isEmpty()) {
-            prompt = "Give a short overview of Malaysian student budgeting rules "
-                + "and PIDM protection.";
+            prompt = "Give a short overview of Malaysian student budgeting rules and PIDM protection.";
         }
 
         String agentDir = resolveSetting("PI_CODING_AGENT_DIR", "pi-config");
         String model = resolveSetting("ILMU_MODEL", "ilmu/ilmu-glm-5.3");
-        String configuredMode =
-            requestedModeOverride != null && !requestedModeOverride.trim().isEmpty()
+        String configuredMode = requestedModeOverride != null && !requestedModeOverride.trim().isEmpty()
             ? requestedModeOverride.trim().toLowerCase(Locale.ROOT)
             : resolveSetting("ILMU_MODE", "auto").toLowerCase(Locale.ROOT);
         String apiKey = resolveSetting("ILMU_API_KEY", "");
         boolean webAccess = isWebAccessConfigured(agentDir);
 
         if ("offline".equals(configuredMode)) {
-            return runDeterministicFallback(prompt, model, agentDir, webAccess,
-                "ILMU_MODE=offline");
+            return runDeterministicFallback(prompt, model, agentDir, webAccess, "ILMU_MODE=offline");
         }
 
         if (apiKey.isEmpty() && !"live".equals(configuredMode)) {
-            return runDeterministicFallback(prompt, model, agentDir, webAccess,
-                "ILMU_API_KEY is not set");
+            return runDeterministicFallback(prompt, model, agentDir, webAccess, "ILMU_API_KEY is not set");
         }
 
         return runPiProcessOrFallback(prompt, agentDir, model, apiKey, webAccess);
     }
 
-    public ProcessBuilder createPiProcessBuilder(String prompt, String agentDir,
-        String model, String apiKey) {
-        ProcessBuilder pb =
-            new ProcessBuilder("pi", "--print", "--no-session", "--agent-dir",
-                agentDir, "--model", model, "--", " " + prompt);
+    public ProcessBuilder createPiProcessBuilder(String prompt, String agentDir, String model, String apiKey) {
+        ProcessBuilder pb = new ProcessBuilder(
+            "pi", "--print", "--no-session", "--agent-dir", agentDir, "--model", model, "--", " " + prompt);
         pb.redirectErrorStream(true);
 
         if (apiKey != null && !apiKey.isEmpty()) {
@@ -173,8 +160,7 @@ public class PiHarnessService {
         pb.environment().put("ILMU_MODEL", model);
         pb.environment().put("PI_WEB_ACCESS_RETRIEVAL_ONLY", "1");
 
-        // Ensure ~/.pi/agent/bin and ./node_modules/.bin are on PATH for bare-host
-        // execution
+        // Ensure ~/.pi/agent/bin and ./node_modules/.bin are on PATH for bare-host execution
         String currentPath = pb.environment().get("PATH");
         if (currentPath == null) {
             currentPath = System.getenv("PATH");
@@ -182,25 +168,21 @@ public class PiHarnessService {
         String userHome = System.getProperty("user.home", "");
         String extraPaths = "./node_modules/.bin";
         if (!userHome.isEmpty()) {
-            extraPaths =
-                extraPaths + File.pathSeparator + userHome + "/.pi/agent/bin";
+            extraPaths = extraPaths + File.pathSeparator + userHome + "/.pi/agent/bin";
         }
         if (currentPath == null || currentPath.isEmpty()) {
             pb.environment().put("PATH", extraPaths);
         } else {
-            pb.environment().put("PATH",
-                extraPaths + File.pathSeparator + currentPath);
+            pb.environment().put("PATH", extraPaths + File.pathSeparator + currentPath);
         }
         return pb;
     }
 
-    private AiAdviceResult runPiProcessOrFallback(String prompt, String agentDir,
-        String model, String apiKey,
-        boolean webAccess) {
+    private AiAdviceResult runPiProcessOrFallback(
+        String prompt, String agentDir, String model, String apiKey, boolean webAccess) {
         Process process = null;
         try {
-            ProcessBuilder pb =
-                createPiProcessBuilder(prompt, agentDir, model, apiKey);
+            ProcessBuilder pb = createPiProcessBuilder(prompt, agentDir, model, apiKey);
             process = pb.start();
             process.getOutputStream().close();
 
@@ -219,8 +201,8 @@ public class PiHarnessService {
             if (!finished) {
                 process.destroyForcibly();
                 readerThread.join(1000L);
-                return runDeterministicFallback(prompt, model, agentDir, webAccess,
-                    "Pi process timed out after " + timeoutSeconds + "s");
+                return runDeterministicFallback(
+                    prompt, model, agentDir, webAccess, "Pi process timed out after " + timeoutSeconds + "s");
             }
 
             readerThread.join(2000L);
@@ -234,8 +216,7 @@ public class PiHarnessService {
                 } else if (output.isEmpty()) {
                     reason = "Pi returned empty output";
                 }
-                return runDeterministicFallback(prompt, model, agentDir, webAccess,
-                    reason);
+                return runDeterministicFallback(prompt, model, agentDir, webAccess, reason);
             }
 
             KnowledgeChunk[] topChunks = searchKnowledge(prompt, 3);
@@ -243,30 +224,26 @@ public class PiHarnessService {
             int citationCount = 0;
             for (int i = 0; i < topChunks.length; i++) {
                 if (topChunks[i] != null) {
-                    citations[citationCount] =
-                        topChunks[i].source + " | " + topChunks[i].title;
+                    citations[citationCount] = topChunks[i].source + " | " + topChunks[i].title;
                     citationCount++;
                 }
             }
 
-            return new AiAdviceResult(MODE_LIVE, model, agentDir, webAccess, output,
-                citations, citationCount, null);
+            return new AiAdviceResult(MODE_LIVE, model, agentDir, webAccess, output, citations, citationCount, null);
         } catch (IOException ex) {
-            return runDeterministicFallback(prompt, model, agentDir, webAccess,
-                "Pi CLI unavailable on host: " + ex.getMessage());
+            return runDeterministicFallback(
+                prompt, model, agentDir, webAccess, "Pi CLI unavailable on host: " + ex.getMessage());
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
             if (process != null) {
                 process.destroyForcibly();
             }
-            return runDeterministicFallback(prompt, model, agentDir, webAccess,
-                "Pi invocation interrupted");
+            return runDeterministicFallback(prompt, model, agentDir, webAccess, "Pi invocation interrupted");
         }
     }
 
     private static void drainStream(InputStream stream, StringBuilder buffer) {
-        try (BufferedReader reader = new BufferedReader(
-                 new InputStreamReader(stream, StandardCharsets.UTF_8))) {
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
             char[] chunk = new char[1024];
             int readCount;
             while ((readCount = reader.read(chunk, 0, chunk.length)) != -1) {
@@ -285,7 +262,10 @@ public class PiHarnessService {
 
     private static boolean isApiErrorOutput(String output) {
         String lower = output.toLowerCase(Locale.ROOT);
-        return lower.contains("billing.token_quota_exhausted") || lower.contains("status code 429") || lower.contains("status code 402") || lower.contains("http 429") || lower.contains("http 402") || lower.contains("no api key") || lower.contains("incorrect api key") || lower.contains("authentication_error");
+        return lower.contains("billing.token_quota_exhausted") || lower.contains("status code 429")
+            || lower.contains("status code 402") || lower.contains("http 429") || lower.contains("http 402")
+            || lower.contains("no api key") || lower.contains("incorrect api key")
+            || lower.contains("authentication_error");
     }
 
     private static String summarizeFirstLine(String text) {
@@ -297,10 +277,8 @@ public class PiHarnessService {
         return first.length() > 120 ? first.substring(0, 120) + "..." : first;
     }
 
-    public AiAdviceResult runDeterministicFallback(String prompt, String model,
-        String agentDir,
-        boolean webAccess,
-        String reason) {
+    public AiAdviceResult runDeterministicFallback(
+        String prompt, String model, String agentDir, boolean webAccess, String reason) {
         KnowledgeChunk[] matches = searchKnowledge(prompt, 3);
         String[] citations = new String[matches.length];
         int citationCount = 0;
@@ -309,17 +287,15 @@ public class PiHarnessService {
         answer.append("[Deterministic Malaysian Finance RAG Answer]\n");
         if (matches.length == 0) {
             answer.append("No matching passages found in knowledge corpus. ")
-                .append("Apply the 50/30/20 student rule (50% Needs, 30% Wants, "
-                    + "20% Savings) and keep emergency savings in PIDM-protected "
-                    + "accounts (up to RM 250,000 per depositor per member bank).");
+                .append("Apply the 50/30/20 student rule (50% Needs, 30% Wants, 20% Savings) and keep emergency ")
+                .append("savings in PIDM-protected accounts (up to RM 250,000 per depositor per member bank).");
         } else {
             for (int i = 0; i < matches.length; i++) {
                 KnowledgeChunk chunk = matches[i];
                 if (chunk == null) {
                     continue;
                 }
-                String citation =
-                    chunk.source + " | " + chunk.title + " (" + chunk.url + ")";
+                String citation = chunk.source + " | " + chunk.title + " (" + chunk.url + ")";
                 citations[citationCount] = citation;
                 citationCount++;
 
@@ -336,9 +312,8 @@ public class PiHarnessService {
             }
         }
 
-        return new AiAdviceResult(MODE_OFFLINE, model, agentDir, webAccess,
-            answer.toString(), citations, citationCount,
-            reason);
+        return new AiAdviceResult(
+            MODE_OFFLINE, model, agentDir, webAccess, answer.toString(), citations, citationCount, reason);
     }
 
     private KnowledgeChunk[] searchKnowledge(String query, int topK) {
@@ -375,8 +350,7 @@ public class PiHarnessService {
                     continue;
                 }
                 if (chunkCount == chunks.length) {
-                    KnowledgeChunk[] grown =
-                        new KnowledgeChunk[chunks.length == 0 ? 4 : chunks.length * 2];
+                    KnowledgeChunk[] grown = new KnowledgeChunk[chunks.length == 0 ? 4 : chunks.length * 2];
                     for (int k = 0; k < chunkCount; k++) {
                         grown[k] = chunks[k];
                     }
@@ -438,17 +412,15 @@ public class PiHarnessService {
         KnowledgeChunk[] chunks = new KnowledgeChunk[4];
         int count = 0;
 
-        try (BufferedReader reader = new BufferedReader(new InputStreamReader(
-                 new FileInputStream(file), StandardCharsets.UTF_8))) {
+        try (BufferedReader reader =
+                 new BufferedReader(new InputStreamReader(new FileInputStream(file), StandardCharsets.UTF_8))) {
             String headerLine = reader.readLine();
             if (headerLine == null) {
                 return new KnowledgeChunk[0];
             }
             String[] headerCols = headerLine.split("\\|", -1);
-            String source =
-                headerCols.length > 0 ? headerCols[0].trim() : file.getName();
-            String title =
-                headerCols.length > 1 ? headerCols[1].trim() : file.getName();
+            String source = headerCols.length > 0 ? headerCols[0].trim() : file.getName();
+            String title = headerCols.length > 1 ? headerCols[1].trim() : file.getName();
             String url = headerCols.length > 2 ? headerCols[2].trim() : "";
             String updatedDate = headerCols.length > 3 ? headerCols[3].trim() : "";
 
@@ -462,8 +434,8 @@ public class PiHarnessService {
                         if (count == chunks.length) {
                             chunks = growChunks(chunks, count);
                         }
-                        chunks[count] = buildScoredChunk(
-                            source, title, url, updatedDate, currentHeading, trimmed, queryTokens);
+                        chunks[count] =
+                            buildScoredChunk(source, title, url, updatedDate, currentHeading, trimmed, queryTokens);
                         count++;
                         sectionBody.setLength(0);
                     }
@@ -481,8 +453,7 @@ public class PiHarnessService {
                     chunks = growChunks(chunks, count);
                 }
                 chunks[count] =
-                    buildScoredChunk(source, title, url, updatedDate, currentHeading,
-                        remaining, queryTokens);
+                    buildScoredChunk(source, title, url, updatedDate, currentHeading, remaining, queryTokens);
                 count++;
             }
         } catch (IOException ignored) {
@@ -497,23 +468,18 @@ public class PiHarnessService {
     }
 
     private KnowledgeChunk[] growChunks(KnowledgeChunk[] current, int count) {
-        KnowledgeChunk[] grown =
-            new KnowledgeChunk[current.length == 0 ? 4 : current.length * 2];
+        KnowledgeChunk[] grown = new KnowledgeChunk[current.length == 0 ? 4 : current.length * 2];
         for (int i = 0; i < count; i++) {
             grown[i] = current[i];
         }
         return grown;
     }
 
-    private KnowledgeChunk buildScoredChunk(String source, String title,
-        String url, String updatedDate,
-        String heading, String body,
-        String[] queryTokens) {
+    private KnowledgeChunk buildScoredChunk(String source, String title, String url, String updatedDate, String heading,
+        String body, String[] queryTokens) {
         String sourceLower = source.toLowerCase(Locale.ROOT);
-        String haystack = (source + " " + title + " " + heading + " " + body)
-                              .toLowerCase(Locale.ROOT);
-        String headingLower =
-            (source + " " + title + " " + heading).toLowerCase(Locale.ROOT);
+        String haystack = (source + " " + title + " " + heading + " " + body).toLowerCase(Locale.ROOT);
+        String headingLower = (source + " " + title + " " + heading).toLowerCase(Locale.ROOT);
         int score = 1;
         for (int i = 0; i < queryTokens.length; i++) {
             String token = queryTokens[i];
@@ -530,18 +496,15 @@ public class PiHarnessService {
                 score += 3;
             }
         }
-        String excerpt =
-            body.length() > 420 ? body.substring(0, 420).trim() + "..." : body;
-        return new KnowledgeChunk(source, title, url, updatedDate, heading, excerpt,
-            score);
+        String excerpt = body.length() > 420 ? body.substring(0, 420).trim() + "..." : body;
+        return new KnowledgeChunk(source, title, url, updatedDate, heading, excerpt, score);
     }
 
     private static String[] tokenize(String text) {
         if (text == null || text.isEmpty()) {
             return new String[0];
         }
-        String cleaned =
-            text.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", " ").trim();
+        String cleaned = text.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", " ").trim();
         if (cleaned.isEmpty()) {
             return new String[0];
         }
@@ -563,7 +526,9 @@ public class PiHarnessService {
     }
 
     private static boolean isStopWord(String word) {
-        return "the".equals(word) || "and".equals(word) || "for".equals(word) || "with".equals(word) || "how".equals(word) || "what".equals(word) || "can".equals(word) || "are".equals(word) || "from".equals(word) || "that".equals(word) || "this".equals(word);
+        return "the".equals(word) || "and".equals(word) || "for".equals(word) || "with".equals(word)
+            || "how".equals(word) || "what".equals(word) || "can".equals(word) || "are".equals(word)
+            || "from".equals(word) || "that".equals(word) || "this".equals(word);
     }
 
     public static boolean isWebAccessConfigured(String agentDir) {
@@ -571,8 +536,8 @@ public class PiHarnessService {
         if (!settingsFile.isFile()) {
             return false;
         }
-        try (BufferedReader reader = new BufferedReader(new InputStreamReader(
-                 new FileInputStream(settingsFile), StandardCharsets.UTF_8))) {
+        try (BufferedReader reader = new BufferedReader(
+                 new InputStreamReader(new FileInputStream(settingsFile), StandardCharsets.UTF_8))) {
             StringBuilder sb = new StringBuilder();
             String line;
             while ((line = reader.readLine()) != null) {
@@ -605,8 +570,8 @@ public class PiHarnessService {
         if (!dotEnv.isFile()) {
             return null;
         }
-        try (BufferedReader reader = new BufferedReader(new InputStreamReader(
-                 new FileInputStream(dotEnv), StandardCharsets.UTF_8))) {
+        try (BufferedReader reader = new BufferedReader(
+                 new InputStreamReader(new FileInputStream(dotEnv), StandardCharsets.UTF_8))) {
             String line;
             while ((line = reader.readLine()) != null) {
                 String trimmed = line.trim();
@@ -620,7 +585,8 @@ public class PiHarnessService {
                 String k = trimmed.substring(0, eq).trim();
                 if (k.equals(targetKey)) {
                     String v = trimmed.substring(eq + 1).trim();
-                    if (v.length() >= 2 && ((v.startsWith("\"") && v.endsWith("\"")) || (v.startsWith("'") && v.endsWith("'")))) {
+                    if (v.length() >= 2
+                        && ((v.startsWith("\"") && v.endsWith("\"")) || (v.startsWith("'") && v.endsWith("'")))) {
                         v = v.substring(1, v.length() - 1);
                     }
                     return v;
