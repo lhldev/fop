@@ -35,6 +35,7 @@ const STOPWORDS = new Set([
   "other", "some", "own", "same", "too", "very", "just", "also", "there",
   "here", "me", "my", "we", "our", "you", "your", "they", "them", "their",
   "he", "she", "his", "her", "us", "it", "its", "as",
+  "out", "off", "go",
   // Bahasa Malaysia function words
   "yang", "dan", "atau", "di", "ke", "dari", "untuk", "pada", "dengan",
   "adalah", "ialah", "itu", "ini", "kami", "kita", "saya", "anda", "mereka",
@@ -56,9 +57,12 @@ function normalizeCurrencyAndNumbers(text) {
     /\brm\.?\s*(\d+(?:[,\s]\d{3})*(?:\.\d+)?)/gi,
     (_m, digits) => digits.replace(/[\s,]/g, "")
   );
-  // Bare comma-grouped thousands: "2,500", "250,000,000"
-  out = out.replace(/\b(\d{1,3})((?:,\d{3})+)\b/g, (_m, head, rest) =>
-    head + rest.replace(/,/g, "")
+  // Bare comma-grouped thousands: "2,500", "250,000,000". Space-grouped
+  // thousands ("250 000", common in BM writing and queries) collapse the
+  // same way; the 1-3-digit head keeps phone fragments like "2784 8888"
+  // (4+4 digits) and prices with a units word from fusing.
+  out = out.replace(/\b(\d{1,3})((?:[, ]\d{3})+)\b/g, (_m, head, rest) =>
+    head + rest.replace(/[, ]/g, "")
   );
   // "250k" / "2.5k" -> "250000" / "2500"
   out = out.replace(/\b(\d+(?:\.\d+)?)\s*k\b/g, (_m, num) => {
@@ -193,15 +197,20 @@ const SYNONYM_GROUPS = [
   ["BNM", "Bank Negara", "Bank Negara Malaysia", "central bank", "bank pusat"],
   ["NSRC", "997", "National Scam Response Centre", "Pusat Respons Scam Kebangsaan", "scam hotline"],
   ["kill switch", "killswitch", "ciri keselamatan", "butiran keselamatan"],
-  ["OFS", "Ombudsman", "Ombudsman for Financial Services", "financial ombudsman"],
+  ["OFS", "Ombudsman", "Ombudsman for Financial Services", "financial ombudsman", "FMOS", "Financial Markets Ombudsman Service"],
   ["BNMLINK", "BNMTELELINK", "Telelink", "aduan BNM"],
   // Cluster 2 — payments & e-wallets
+  ["mule account", "akaun keldai", "money mule"],
+  ["safe account", "akaun selamat"],
   ["DuitNow", "DuitNow QR", "duit now", "national unified qr"],
   ["PayNet", "Payments Network Malaysia"],
   ["FPX", "Financial Process Exchange", "online banking payment", "perbankan internet"],
   ["e-wallet", "ewallet", "dompet elektronik", "dompet digital", "digital wallet", "mobile wallet"],
   ["TNG", "Touch n Go", "touchngo", "TNG eWallet", "tng e-wallet", "TNG Digital"],
-  ["GO+", "GO Plus", "goplus"],
+  // "GO Plus" (not bare "GO+": the tokenizer splits the "+" away, which
+  // would register the generic verb "go" as a group key and spuriously
+  // expand money-flow queries into the e-wallet cluster)
+  ["GO Plus", "goplus"],
   ["GrabPay", "grab pay"],
   ["Boost", "Boost Bank"],
   ["MAE", "Maybank MAE", "Maybank Anytime Everyone"],
@@ -210,6 +219,7 @@ const SYNONYM_GROUPS = [
   ["Akaun Persaraan", "account 1", "retirement account"],
   ["Akaun Sejahtera", "account 2", "wellbeing account"],
   ["Akaun Fleksibel", "account 3", "flexible account"],
+  ["withdraw", "withdrawal", "withdrawals", "withdrawable", "pengeluaran", "tarik keluar", "withdraw money", "cash out"],
   ["i-Saraan", "isaraan", "i saraan", "caruman sukarela", "voluntary contribution", "simpanan sukarela"],
   // Cluster 4 — study financing: PTPTN & SSPN
   ["PTPTN", "Perbadanan Tabung Pendidikan Tinggi Nasional", "National Higher Education Fund Corporation", "myPTPTN"],
@@ -223,6 +233,7 @@ const SYNONYM_GROUPS = [
   ["gaya hidup", "lifestyle", "lifestyle relief", "lifestyle expenses"],
   // Cluster 6 — deposit protection: PIDM & ASNB funds
   ["PIDM", "Perbadanan Insurans Deposit Malaysia", "Malaysia Deposit Insurance Corporation", "deposit insurance", "insurans deposit", "perlindungan deposit"],
+  ["GXBank", "GX Bank", "GX Bank Berhad", "digital bank", "bank digital", "bank digital berlesen", "licensed digital bank"],
   ["RM250,000", "250000", "250k", "deposit protection limit", "had perlindungan"],
   ["ASNB", "Amanah Saham Nasional Berhad", "PNB", "Permodalan Nasional Berhad", "unit trust", "dana unit amanah"],
   ["MMB", "Monthly Minimum Balance", "baki terendah bulanan", "baki minimum bulanan", "minimum monthly balance"],
@@ -335,17 +346,21 @@ function scoreTokenSet(haystack, directTokens, expansionTokens) {
   return score;
 }
 
-// Hybrid field-weighted BM25 retrieval (v0.3.0). Classic BM25 (k1=1.5,
-// b=0.75) is computed per virtual field (TITLE 2.5x, SOURCE 1.8x, BODY 1.0x)
+// Hybrid field-weighted BM25 retrieval (v0.3.0). Classic BM25 (k1=1.2,
+// b=0.55 — tuned empirically on 30 bilingual EN/BM/acronym Malaysian student
+// queries so long heading-dense preamble chunks no longer out-compete the
+// specific sections a query names) is computed per virtual field (TITLE
+// 2.5x, SOURCE 1.8x, BODY 1.0x)
 // over cached section chunks, then combined with phrase, bigram, statutory
 // number and markdown-table boosts. Direct query tokens enter BM25 with
-// term weight 1.0; synonym-expanded tokens are down-weighted at 0.65.
-const BM25_K1 = 1.5;
-const BM25_B = 0.75;
+// term weight 1.0; synonym-expanded tokens are down-weighted at 0.5 so
+// acronym-longform expansion cannot outvote the query's own phrasing.
+const BM25_K1 = 1.2;
+const BM25_B = 0.55;
 const FIELD_WEIGHTS = { title: 2.5, source: 1.8, body: 1.0 };
 const IDF_FLOOR = 0.05;
 const IDF_CAP = 6.0;
-const EXPANSION_TERM_WEIGHT = 0.65; // synonym tokens vs 1.0 for direct tokens
+const EXPANSION_TERM_WEIGHT = 0.5; // synonym tokens vs 1.0 for direct tokens
 const PHRASE_BOOST = 3.0; // exact contiguous query phrase in field sequence
 const BIGRAM_BOOST = 1.0; // per contiguous adjacent query pair (body)
 const PHRASE_BIGRAM_CAP = 5.0; // total phrase + bigram contribution cap
@@ -467,7 +482,7 @@ function getCorpusIndex(knowledgeDir, files) {
 }
 
 // Per-field BM25 for one weighted term bucket. `terms` is a map of
-// term -> weight (direct tokens weight 1.0, synonym-expanded 0.65).
+// term -> weight (direct tokens weight 1.0, synonym-expanded 0.5).
 function bm25Field(field, fieldTf, fieldLen, avgLen, dfMap, N, terms) {
   let score = 0;
   const avg = avgLen > 0 ? avgLen : 1;
@@ -893,7 +908,7 @@ function handleSearchKnowledge(args) {
               knowledgeDir,
               resultCount: 0,
               matches: [],
-              note: "Hello World RAG stub: no markdown documents found yet in knowledge directory.",
+              note: "No markdown documents found in knowledge directory.",
             },
             null,
             2
@@ -908,11 +923,13 @@ function handleSearchKnowledge(args) {
   const expansionTokens = expandQueryTokens(directSeq);
   const hasQuery = directTokens.size > 0 || expansionTokens.size > 0;
 
-  // Weighted term buckets: direct tokens 1.0 (single digits 0.1), synonym
-  // expansions 0.65. Expansion tokens already covered as direct keep 1.0.
+  // Weighted term buckets: direct tokens 1.0 (bare 1-2 digit tokens 0.1:
+  // fragments of compounds like 50/30/20, or stray "RM 5" style amounts,
+  // must not match any "RM 50" occurrence at full weight), synonym
+  // expansions 0.5. Expansion tokens already covered as direct keep 1.0.
   const termWeights = {};
   for (const t of directTokens) {
-    termWeights[t] = /^\d$/.test(t) ? 0.1 : 1;
+    termWeights[t] = /^\d{1,2}$/.test(t) ? 0.1 : 1;
   }
   for (const t of expansionTokens) {
     if (termWeights[t] === undefined) {
@@ -1191,7 +1208,7 @@ function handleGetDocument(args) {
               filename,
               knowledgeDir,
               found: false,
-              note: `Starter RAG stub: document '${filename}' does not exist yet in '${knowledgeDir}'.`,
+              note: `Document '${filename}' does not exist in '${knowledgeDir}'.`,
             },
             null,
             2
@@ -1217,7 +1234,7 @@ function handleGetDocument(args) {
               filename,
               knowledgeDir,
               found: false,
-              note: `Starter RAG stub: document '${filename}' could not be read from '${knowledgeDir}'.`,
+              note: `Document '${filename}' could not be read from '${knowledgeDir}'.`,
             },
             null,
             2
