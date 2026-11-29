@@ -1,18 +1,99 @@
-BNM|Bank Negara Malaysia — Consumer Protection & NSRC 997 Scam Alerts|https://www.bnm.gov.my|2025-06-01
-# Bank Negara Malaysia — Consumer Protection
+BNM|Bank Negara Malaysia Financial Consumer Protection & NSRC 997 Scam Response Guide|https://www.bnm.gov.my/consumer-protection|2026-11-29
+# Bank Negara Malaysia Financial Consumer Protection & NSRC 997 Scam Response Guide
 
-## Scam reporting: NSRC and the 997 hotline
-If you fall victim to a scam, call the National Scam Response Centre (NSRC, Pusat Respons Scam Kebangsaan) hotline at 997 immediately. NSRC operates daily from 8am to 8pm, including public holidays, and coordinates banks, telcos and enforcement agencies to freeze mule accounts fast. Individual bank hotlines remain available 24/7.
-- Steps: call 997, report to your bank via its 24/7 hotline, then lodge a police report at the nearest police station.
-- Bank Negara Malaysia (BNM), the central bank (bank pusat), also handles consumer complaints about financial institutions through BNMLINK (formerly BNMTELELINK) at 1-300-88-5465 and bnmlink.bnm.gov.my.
+Bank Negara Malaysia (BNM, "Bank Pusat") is Malaysia's central bank and the licensing and conduct regulator for banks, insurers, takaful operators, development financial institutions and payment system operators under the Financial Services Act 2013 (FSA 2013) and the Islamic Financial Services Act 2013 (IFSA 2013). This guide consolidates the emergency scam-response procedure (NSRC hotline 997), BNM's five mandatory bank anti-scam countermeasures, the Financial Consumer Alert (FCA) watchlist with red flags for university students, and the official complaint-escalation matrix.
 
-## Kill Switch and online banking safety
-Banks offer a Kill Switch (ciri keselamatan) that instantly deactivates your online banking access, blocks further login attempts, and can disable your ATM, debit and credit cards from a single access point. If you suspect unauthorized access, activate the Kill Switch before reporting to 997.
-- Never share online banking credentials, one-time passwords (OTP) or transaction authorisation numbers (TAC) with anyone, including callers claiming to be bank or BNM officers.
-- BNM and the police will never ask you to transfer money to a "safe account".
+Golden rule: BNM, the National Scam Response Centre, and the police (PDRM) will **never** ask you for your online banking username, password, PIN, TAC, or OTP, and will never ask you to transfer money to a "safe account" (akaun selamat). Anyone who does is a scammer.
 
-## Disputes: Ombudsman for Financial Services (OFS)
-Unresolved disputes with banks, insurers or takaful operators can be escalated to the Ombudsman for Financial Services (OFS), an independent redress body. OFS handles complaints free of charge before you consider court action. Note: "OFS" here means the ombudsman body — do not confuse it with the NFCC phrase "online financial scams", which refers to the scam typology itself, not the institution.
+## National Scam Response Centre (NSRC) and hotline 997
 
-## What BNM protects
-BNM regulates banks, insurers, takaful operators, development financial institutions and payment system operators under the Financial Services Act 2013 and Islamic Financial Services Act 2013. Consumers should only deal with institutions licensed by BNM; a list of licensed institutions is published on the BNM website.
+The National Scam Response Centre (NSRC, Pusat Respons Scam Kebangsaan) is the joint rapid-response centre for **online financial fraud** — unauthorized transfers or victims tricked into transferring money via phishing, malware/APK attacks, Macau scams, love scams, e-commerce and investment scams. It is run jointly by PDRM/CCID, BNM, MCMC, NFCC, financial institutions and telcos, and coordinates immediate freezing of mule accounts (akaun keldai).
+
+- **Hotline:** 997 (emergency line only — not a complaints or case follow-up channel).
+- **Operating hours:** Initially 8am–8pm daily including public holidays; now runs **24/7** (official 24/7 launch at Menara 2 MCMC, Cyberjaya on 3 March 2026, following the July 2025 announcement of round-the-clock operation). NSRC is led by the Royal Malaysia Police (PDRM).
+- **Follow-ups:** contact your assigned PDRM investigating officer or district JSJK; for blocked (suspected mule) accounts contact your bank; for complaints against a bank use the escalation matrix below.
+
+### Emergency SOP: first 24 hours (Langkah kecemasan dalam 24 jam)
+
+| Step | Action | Detail |
+|---|---|---|
+| 1 | Activate your bank's Kill Switch immediately | Use your bank's app or 24/7 hotline to suspend online banking, cards and further transfers before anything else. |
+| 2 | Call your bank's 24/7 fraud/scam hotline | Banks are required to run dedicated 24/7 scam hotlines (see measure 5 below); directory at abm.org.my/directory. |
+| 3 | Call NSRC 997 | Report within **24 hours** of discovery — funds can move through mule accounts in under one hour, so the faster you call, the higher the chance money is traced and held. Even if more than 24 hours have passed, still report to your bank. |
+| 4 | Lodge a police report | Per the NFCC FAQ, a police report at the nearest station within 24 hours is required ("If no police report is made, follow-up action cannot be carried out by the police"). Government statements indicate a 997 call may be recorded as a police report following PDRM's takeover of NSRC, but if you are unsure whether your call was registered as a report, lodge one at the nearest station to be safe. |
+| 5 | Pre-check payees on SemakMule (CCID) | Before any future payment, check the receiving account number, phone number, or (since the August 2025 upgrade) company name at semakmule.rmp.gov.my. A "No Records Found" result means *not yet reported*, **not** safe — scammers rotate fresh mule accounts. |
+| 6 | Keep evidence | Screenshots of chats, transaction slips, account numbers, phone numbers and app names for the investigating officer (IO) and the bank. |
+
+Call order tip: bank hotline/997 first, then confirm a police report exists — either ask 997 to register your call as a report, or lodge one at the nearest station.
+
+### Mule accounts (akaun keldai)
+
+A mule account is a bank account used to receive and move stolen or laundered funds. Students who lend, rent or sell their accounts risk account closure, being blacklisted from opening future accounts, and criminal liability — see the FCA red-flags section below on Penal Code Sections 424A–424D and AMLA exposure.
+
+## BNM's 5 Mandatory Bank Anti-Scam Countermeasures
+
+Announced by BNM Governor Tan Sri Nor Shamsiah Mohd Yunus on 26 September 2022 and implemented by all major banks by mid-2023 (confirmed by Deputy Governor Marzunisham Omar, July 2023), all five measures are mandatory for financial institutions:
+
+| # | Measure | What it means for you |
+|---|---|---|
+| 1 | **Secure device authentication (replacing SMS OTP)** | Banks migrated from SMS OTP to more secure authentication for account opening, fund transfers and payments, changes to personal information (mobile number, postal/email address) and account settings (withdrawal/transfer limits), using multi-factor authentication software or hardware tokens. Never approve a secure-device authorisation request you did not initiate. |
+| 2 | **Tightened fraud detection & transaction blocking** | Banks run tightened fraud-detection rules and triggers that block suspected scam transactions; flagged transactions are blocked, you are alerted immediately, and genuine transactions must be confirmed by you before being unblocked (the bank may call to authenticate). |
+| 3 | **Cooling-off period (tempoh sejuk)** | A verification and cooling-off period applies to the **first-time enrolment** of online banking services or a new secure device — **no online banking transactions** may be performed during this window. Scammers exploit exactly this gap: if you did not just enrol a new device, call your bank. |
+| 4 | **1-device binding (single secure device)** | Each account holder may register only **one mobile/secure device** for authenticating online banking transactions, with strengthened verification required to change the registered device. |
+| 5 | **24/7 dedicated scam hotline + Kill Switch** | Banks must operate dedicated 24/7 scam hotlines **and** provide a Kill Switch so customers can swiftly and temporarily suspend (sekatan) their own accounts on suspected compromise, reactivated after a reasonable validation timeframe. |
+
+The Kill Switch instantly deactivates your online banking access, blocks further login attempts, and can disable ATM, debit and credit cards from a single access point. If you suspect unauthorized access, activate the Kill Switch **before** calling 997.
+
+Beyond the five measures, the industry has adopted further safeguards, including no clickable hyperlinks in SMS sent to customers.
+
+## Financial Consumer Alert (FCA) List & red flags for university students
+
+BNM's Financial Consumer Alert (FCA) List flags entities and schemes that **may falsely claim to be licensed, authorised, or regulated by BNM** — including unlicensed forex/trading schemes, illegal investment schemes ("pelaburan tidak sah", Ponzi-style) and **potential clone entities** that replicate the name, logo, branding or business registration of legitimate firms (e.g., fake "KAF Investment Bank", "MIDF Investment", "Manulife" or "T Rowe Price" variants). The list is updated from public reports plus BNM's assessment, is explicitly **non-exhaustive**, and absence from it does not mean an entity is licensed. Always verify licensing directly on bnm.gov.my before investing.
+
+### University student scam red flags
+
+| Red flag | Scam type | What to do |
+|---|---|---|
+| Part-time "job" asking you to receive and forward money (kerja mudah, tugas Telegram) | Mule account recruitment / job-task scam | Refuse. Receiving/transferring other people's money makes your account a mule account. |
+| Renting/selling your bank account, ATM card, or e-wallet login for "easy money" | Mule account syndicate | Refuse. Account closure, blacklisting, and criminal liability (see table below). |
+| "Modal RM100, jamin pulangan 30% seminggu" (small capital, guaranteed high weekly returns) | Unlicensed forex/crypto/Telegram investment scheme ("pelaburan tidak sah") | Check the entity on the FCA list and SemakMule; guaranteed returns = scam. |
+| Telegram/WhatsApp group with "investment mentors" showing daily profit screenshots | Ponzi/clone-entity investment scam | Verify the firm is BNM-licensed; clone entities copy logos and registration numbers of real firms. |
+| Caller claiming to be a bank officer / police / LHDN asking for OTP, TAC or a transfer to a "safe account" | Macau scam (vishing) | Hang up. Real officers never ask for OTP/TAC or transfers; call the bank's official hotline yourself. |
+| Urgent threats ("akaun anda akan dibekukan") pressuring immediate action | Phishing / malware APK | Do not install unknown APKs; activate your Kill Switch and call the bank. |
+
+### Mule account penalties
+
+| Law | Exposure |
+|---|---|
+| Penal Code Sections 424A–424D (in force from 30 October 2024) | Mule-account-specific offences — using, allowing use of, or holding out an account to receive, retain or transfer proceeds of criminal activity. The general dishonest removal/concealment offence (s.424) also applies. Criminal liability attaches even if you "only let them use" the account. |
+| Anti-Money Laundering, Anti-Terrorism Financing and Proceeds of Unlawful Activities Act 2001 (AMLA) | Money laundering offences for dealing with proceeds of unlawful activities — heavy fines and imprisonment, plus account freeze and blacklisting by banks. |
+
+Students are the most-targeted mule recruiters because scammers advertise "jobs" through campus Telegram groups, part-time job boards and social media. Sharing your account details is a crime even if you "only let them use it".
+
+## Dispute resolution escalation matrix (Sistem eskalasi aduan)
+
+If your dispute with a bank, insurer, takaful operator or e-money issuer is unresolved, escalate in this exact order:
+
+| Stage | Body | Contact / condition |
+|---|---|---|
+| 1 | **Bank Complaints Unit** | Lodge with the Complaints Unit first (not the Business Unit or Claims Unit). BNM will not accept complaints that have not first been referred to the Complaints Unit. Obtain the written final decision. |
+| 2 | **BNMLINK** (formerly BNMTELELINK, renamed July 2023) | If there is no response within **14 days**, or you are dissatisfied with the decision: phone **1-300-88-5465** (Mon–Fri 9am–5pm), web form bnmlink.bnm.gov.my (eLINK), live chat, or BNM general line +603 2784 8888. BNM's role is regulatory supervision — it does not issue binding compensation awards. |
+| 3 | **Ombudsman for Financial Services (OFS)** — since 1 January 2025 succeeded by the Financial Markets Ombudsman Service (FMOS), merging OFS and SIDREC | Independent redress body, free of charge, covering banking, insurance/takaful and capital-market disputes with a monetary jurisdiction of **RM 250,000** (dispute coverage limit; both parties can agree in writing above the limit). File within 6 months of the member's final decision, or after 60 days of no response. Historical sub-limits under OFS pre-2025: RM 25,000 for unauthorized transactions via payment instruments/channels (internet/mobile banking, ATM, cheque, card) and RM 10,000 for motor third-party property damage. |
+
+### What BNMLINK does not handle
+
+- Complaints never referred to the FSP's Complaints Unit first.
+- Entities regulated by other agencies (Securities Commission, KPDN, PDRM).
+- Cases already before FMOS, the Consumer Claims Tribunal, or the courts; bankruptcy; unclaimed monies; anonymous complaints; time-barred cases; and commercial decisions (e.g., loan pricing).
+- BNM gives no legal opinions on contract wordings.
+
+### Quick contact directory
+
+| Channel | Contact |
+|---|---|
+| NSRC emergency hotline (online financial scams) | 997 |
+| Mule account / payee pre-check | semakmule.rmp.gov.my |
+| Bank 24/7 scam hotlines directory | abm.org.my/directory |
+| BNM complaints & enquiries (BNMLINK) | 1-300-88-5465 / bnmlink.bnm.gov.my |
+| BNM FCA (unlicensed entities) watchlist | bnm.gov.my/financial-consumer-alert-list |
+| FMOS (successor to OFS, from 1 Jan 2025) | fmos.org.my / +603-2272-2811 |
