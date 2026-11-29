@@ -1,0 +1,7 @@
+{
+  "defaultProvider": "ilmu",
+  "defaultModel": "ilmu-glm-5.3",
+  "packages": [
+    "npm:pi-web-access@0.48.0"
+  ]
+}
