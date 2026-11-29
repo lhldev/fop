@@ -240,6 +240,11 @@ const SYNONYM_GROUPS = [
   ["dividend", "dividen", "pengagihan", "income distribution", "distribution"],
   ["ASB", "Amanah Saham Bumiputera", "ASB 2"],
   ["ASM", "Amanah Saham Malaysia", "ASM 2 Wawasan", "ASM 3"],
+  ["IBKR", "Interactive Brokers", "foreign brokerage", "global brokerage"],
+  ["Wise", "TransferWise", "Wise Malaysia", "MYR to USD", "multi-currency account"],
+  ["Irish domiciled", "Ireland domiciled", "UCITS", "UCITS ETF", "VWRA", "CSPX", "VUAA", "ISAC", "LSE ETF"],
+  ["withholding tax", "WHT", "dividend withholding tax", "cukai pegangan dividen", "US estate tax"],
+  ["tiered pricing", "fixed pricing", "fixed vs tiered", "tiered vs fixed", "IBKR commission", "trading fees"],
   // Cluster 7 — student budgeting & living costs
   ["50/30/20", "50-30-20", "503020", "50 30 20", "peraturan 50/30/20", "peraturan belanjawan 50/30/20", "budget rule"],
   ["Belanjawanku", "belanjawan ku", "expenditure guide", "panduan perbelanjaan", "minimum cost of living"],
@@ -1193,10 +1198,8 @@ function handleSearchKnowledge(args) {
   topMatches.length = Math.min(topMatches.length, limit);
 
   const topChunks = [];
-  for (const file of files) {
-    if (topMatches.length > 0 && !topMatches.some((m) => m.filename === file)) {
-      continue;
-    }
+  for (const m of topMatches) {
+    const file = m.filename;
     const chunksForFile = allChunkMatches.filter((c) => c.filename === file);
     if (chunksForFile.length === 0) continue;
     topChunks.push({
