@@ -19,8 +19,45 @@ services:
       - FOP_BACKEND_URL=${FOP_BACKEND_URL:-http://127.0.0.1:8080}
       - FOP_DATA_DIR=${FOP_DATA_DIR:-data}
       - FOP_KNOWLEDGE_DIR=${FOP_KNOWLEDGE_DIR:-knowledge}
-    command: >
-      sh -c "mkdir -p out &&
-      javac -encoding UTF-8 -d out $$(find src/main/java -name '*.java') &&
-      java -Dfile.encoding=UTF-8 -cp out:src/main/resources my.um.fop.Main"
+    command:
+      - node
+      - -e
+      - |
+        const fs = require("fs");
+        const { spawnSync, spawn } = require("child_process");
+
+        let jvm = null;
+        let debounceTimer = null;
+
+        function buildAndRun() {
+          const build = spawnSync(
+            "sh",
+            ["-c", "rm -rf out && mkdir -p out && javac -encoding UTF-8 -d out $$(find src/main/java -name '*.java')"],
+            { stdio: "inherit" }
+          );
+
+          if (build.status === 0) {
+            jvm = spawn(
+              "java",
+              ["-Dfile.encoding=UTF-8", "-cp", "out:src/main/resources", "my.um.fop.Main"],
+              { stdio: "inherit" }
+            );
+          }
+        }
+
+        function restart() {
+          if (jvm && jvm.exitCode === null) {
+            jvm.once("exit", buildAndRun);
+            jvm.kill();
+          } else {
+            buildAndRun();
+          }
+        }
+
+        fs.watch("src", { recursive: true }, () => {
+          clearTimeout(debounceTimer);
+          debounceTimer = setTimeout(restart, 200);
+        });
+
+        restart();
     restart: unless-stopped
