@@ -5,13 +5,13 @@ This guide, prepared for the Universiti Malaya FOP Track 8 student budget & expe
 
 ## DuitNow — instant transfers and the national unified QR
 
-**Keywords / Kata Kunci:** DuitNow, PayNet, transfer, pemindahan, instant, QR, proxy, NAD, National Addressing Database, mobile number, NRIC, MyKad, business registration, SSM, fee, caj, free, percuma, RM 5,000, RM 0.50, 50 sen, MDR, Merchant Discount Rate, transaction limit, had transaksi harian, RM 50,000, daily limit, cooling off, tempoh sejuk, 12 hour, cross border, PromptPay, NETS, QRIS, Alipay+, SGQR, send money, hantar wang
+*Keywords:* DuitNow, PayNet, transfer, pemindahan, instant, QR, proxy, NAD, National Addressing Database, mobile number, NRIC, MyKad, business registration, SSM, fee, caj, free, percuma, RM 5,000, RM 0.50, 50 sen, MDR, Merchant Discount Rate, transaction limit, had transaksi harian, RM 50,000, daily limit, cooling off, tempoh sejuk, 12 hour, cross border, PromptPay, NETS, QRIS, Alipay+, SGQR, send money, hantar wang
 
 DuitNow (operated by Payments Network Malaysia Sdn Bhd, PayNet, Malaysia's national payments infrastructure company jointly owned by BNM and the financial industry) is the real-time retail payment rail that connects every participating bank and non-bank e-wallet in Malaysia. Its two consumer faces are DuitNow Transfer (push transfer to a proxy ID or account) and DuitNow QR (the interoperable national QR payment standard).
 
 ### DuitNow Transfer and NAD proxy IDs
 
-**Keywords / Kata Kunci:** proxy, NAD, National Addressing Database, mobile number, phone, NRIC, MyKad, business registration, SSM, passport, account number, link bank, tukar bank, masked name, verify recipient, sender verification
+*Keywords:* proxy, NAD, National Addressing Database, mobile number, phone, NRIC, MyKad, business registration, SSM, passport, account number, link bank, tukar bank, masked name, verify recipient, sender verification
 
 DuitNow transfers use the National Addressing Database (NAD) proxy IDs instead of long account numbers:
 
@@ -27,7 +27,7 @@ One proxy identifier (e.g. one mobile number) can only be linked to one account 
 
 ### DuitNow fees — RM 0 for QR and most retail transfers, MDR for merchants
 
-**Keywords / Kata Kunci:** fee, caj, DuitNow fee, free, percuma, RM 0, RM 5,000, RM 0.50, 50 sen, above RM 5000, merchant, MDR, Merchant Discount Rate, QR free, transfer fee, caj pemindahan
+*Keywords:* fee, caj, DuitNow fee, free, percuma, RM 0, RM 5,000, RM 0.50, 50 sen, above RM 5000, merchant, MDR, Merchant Discount Rate, QR free, transfer fee, caj pemindahan
 
 Per PayNet's current published fee schedule (paynet.my personal solutions and the PayNet FAQ at knowledgebase.paynet.my), DuitNow Transfer is **free for transactions up to RM 5,000**; for transfers **above RM 5,000 a 50 sen (RM 0.50) fee may apply, though many banks waive it** (for example, UOB currently publishes a waiver of the 50 sen fee "until further notice" on its DuitNow Transfer fee page). DuitNow QR payments remain free for the payer side.
 
@@ -43,7 +43,7 @@ The **Merchant Discount Rate (MDR)** policy is the commercial mirror of the reta
 
 ### DuitNow Transfer Transaction Limits & Cooling-Off Rules (Had transaksi harian & tempoh sejuk)
 
-**Keywords / Kata Kunci:** limit, had transaksi harian, daily limit, had harian, RM 50,000, RM 10 million, transfer limit increase, naik had, 12 hour cooling off, tempoh sejuk, cooling-off period, reduce limit, victim window, Kill Switch
+*Keywords:* limit, had transaksi harian, daily limit, had harian, RM 50,000, RM 10 million, transfer limit increase, naik had, 12 hour cooling off, tempoh sejuk, cooling-off period, reduce limit, victim window, Kill Switch
 
 DuitNow Transfer itself (had transaksi harian DuitNow — the daily transaction limit) sits on two layers of caps: the PayNet rail limit and your own bank's daily limit. For retail consumers the PayNet rail cap is **up to RM 50,000 per transaction (individuals) and up to RM 10 million for businesses** per transaction (PayNet FAQ). On top of the rail cap:
 
@@ -59,7 +59,7 @@ The 12-hour cooling-off exists precisely so victims can Kill Switch an account a
 
 ### DuitNow QR cross-border interoperability
 
-**Keywords / Kata Kunci:** cross border, antarabangsa, Thailand, PromptPay, Singapore, NETS, SGQR, Indonesia, QRIS, China, Alipay+, Hong Kong, Korea, Philippines, Laos, Cambodia, FX rate, conversion fee, overseas fee, TNG overseas
+*Keywords:* cross border, antarabangsa, Thailand, PromptPay, Singapore, NETS, SGQR, Indonesia, QRIS, China, Alipay+, Hong Kong, Korea, Philippines, Laos, Cambodia, FX rate, conversion fee, overseas fee, TNG overseas
 
 DuitNow QR is interoperable with neighbouring national QR schemes under bilateral linkage agreements, meaning a Malaysian app can scan a foreign merchant QR and vice versa:
 
@@ -75,13 +75,13 @@ Cross-border QR payments are converted at the card-scheme/FX rate of the linkage
 
 ## FPX — Financial Process Exchange online banking payments
 
-**Keywords / Kata Kunci:** FPX, online banking payment, e-commerce checkout, bill payment, university fees, yuran, PTPTN repayment, government payment, B2C, B2B, limit, had, RM 30,000, RM 1,000,000, TAC, Secure2U, push approval, fake page, phishing, fraud, TAC request, fee, caj
+*Keywords:* FPX, online banking payment, e-commerce checkout, bill payment, university fees, yuran, PTPTN repayment, government payment, B2C, B2B, limit, had, RM 30,000, RM 1,000,000, TAC, Secure2U, push approval, fake page, phishing, fraud, TAC request, fee, caj
 
 FPX (Financial Process Exchange) is PayNet's real-time online banking debit rail used for e-commerce checkout, bill payments, university fees, PTPTN loan repayments and government payments. The payer authenticates directly in their own internet banking session; no card or e-wallet is involved.
 
 ### FPX B2C vs B2B limits
 
-**Keywords / Kata Kunci:** FPX B2C, FPX B2B, consumer limit, RM 30,000, corporate, RM 1,000,000, university fees, yuran universiti, tuition, bill payment
+*Keywords:* FPX B2C, FPX B2B, consumer limit, RM 30,000, corporate, RM 1,000,000, university fees, yuran universiti, tuition, bill payment
 
 FPX has two product channels with different maximum transaction limits per transaction (bank limits may be lower and vary per institution):
 
@@ -94,7 +94,7 @@ Typical university tuition payment portals in Malaysia run FPX B2C, whose channe
 
 ### FPX security practices — never share TAC or approvals on fake pages
 
-**Keywords / Kata Kunci:** FPX security, TAC, Secure2U, push approval, fake page, phishing, confirm merchant, confirm amount, never share TAC, jangan beri TAC, fake refund, refund scam, kill switch
+*Keywords:* FPX security, TAC, Secure2U, push approval, fake page, phishing, confirm merchant, confirm amount, never share TAC, jangan beri TAC, fake refund, refund scam, kill switch
 
 FPX redirects the payer to a genuine bank login page and requests a transaction authorisation code (TAC), secure sign authorisation (e.g. Secure2U at Maybank), or push approval. The core anti-phishing rules:
 
@@ -105,7 +105,7 @@ FPX redirects the payer to a genuine bank login page and requests a transaction 
 
 ## Malaysian e-wallet tier comparison
 
-**Keywords / Kata Kunci:** e-wallet, dompet elektronik, TNG eWallet, Touch 'n Go, MAE, Maybank, GrabPay, Boost, ShopeePay, KYC, eKYC, tier, balance limit, baki, RM 1,000, RM 5,000, RM 10,000, RM 20,000, monthly limit, annual limit, dormant fee, reload, top up, tambah nilai, comparison, perbandingan, BNM, e-money, FSA 2013
+*Keywords:* e-wallet, dompet elektronik, TNG eWallet, Touch 'n Go, MAE, Maybank, GrabPay, Boost, ShopeePay, KYC, eKYC, tier, balance limit, baki, RM 1,000, RM 5,000, RM 10,000, RM 20,000, monthly limit, annual limit, dormant fee, reload, top up, tambah nilai, comparison, perbandingan, BNM, e-money, FSA 2013
 
 E-wallets (dompet elektronik) in Malaysia are e-money issuers regulated by BNM under the Financial Services Act 2013. They apply know-your-customer (KYC) tiers: a simplified tier for basic registration and higher tiers after full electronic KYC (identity verification), each with maximum wallet balance and monthly/annual transaction limits. Comparison of the major wallets:
 
@@ -120,7 +120,7 @@ Note on tier naming: the classic **Lite RM 1,000 / Pro RM 5,000 / Premium RM 20,
 
 ### TNG eWallet in detail
 
-**Keywords / Kata Kunci:** TNG eWallet, Touch n Go, tier detail, RM 20,000, RM 120,000, RM 600,000, annual cap, monthly cap, dormant fee, RM 2.50, overseas conversion, GO+, QR, P2P
+*Keywords:* TNG eWallet, Touch n Go, tier detail, RM 20,000, RM 120,000, RM 600,000, annual cap, monthly cap, dormant fee, RM 2.50, overseas conversion, GO+, QR, P2P
 
 | Feature | Policy |
 |---|---|
@@ -134,17 +134,17 @@ Note on tier naming: the classic **Lite RM 1,000 / Pro RM 5,000 / Premium RM 20,
 
 ## Credit card reload fees and transferable vs non-transferable balances
 
-**Keywords / Kata Kunci:** credit card reload fee, caj tambah nilai kad kredit, fi reload, 1%, 2.6%, cash advance loophole, transferable balance, non-transferable, baki boleh dipindah, Reload PIN, conversion, convenience fee, debit, cash, FD, savings, percuma, RM 0, fee comparison
+*Keywords:* credit card reload fee, caj tambah nilai kad kredit, fi reload, 1%, 2.6%, cash advance loophole, transferable balance, non-transferable, baki boleh dipindah, Reload PIN, conversion, convenience fee, debit, cash, FD, savings, percuma, RM 0, fee comparison
 
 ### The 1% TNG credit card reload fee (caj tambah nilai kad kredit / fi reload kad kredit)
 
-**Keywords / Kata Kunci:** 1% fee, credit card reload, caj tambah nilai kad kredit, fi reload kad kredit, TNG fee, reload fee, free reload, reload percuma, debit reload, bank reload, FPX reload, 2.6%, foreign card
+*Keywords:* 1% fee, credit card reload, caj tambah nilai kad kredit, fi reload kad kredit, TNG fee, reload fee, free reload, reload percuma, debit reload, bank reload, FPX reload, 2.6%, foreign card
 
 TNG eWallet applies a **1% fee on reloads made with Malaysian-issued credit cards** (the fee is capped per transaction as published in the PDS; non-Malaysian-issued credit/debit cards are charged a higher fee of up to 2.6%). Reload dari akaun bank/FPX, DuitNow, kad debit atau Reload PIN adalah percuma — hanya tambah nilai kad kredit dikenakan 1% (caj tambah nilai kad kredit). For a student with a RM 100 monthly budget, paying by credit-card reload costs RM 1 per month = RM 12 per year purely in fees; the budgeting takeaway is to reload from a debit/bank account or FPX and reserve credit-card reloads for emergencies. *(cukai reload TNG, fi reload)*
 
 ### Transferable vs non-transferable balance
 
-**Keywords / Kata Kunci:** transferable balance, non transferable, boleh dipindah, tidak boleh dipindah, credit card funded, promotional credit, rebate, DuitNow out, P2P transfer, Reload PIN, conversion fee, cash advance loophole
+*Keywords:* transferable balance, non transferable, boleh dipindah, tidak boleh dipindah, credit card funded, promotional credit, rebate, DuitNow out, P2P transfer, Reload PIN, conversion fee, cash advance loophole
 
 TNG eWallet balances are split into two pots with different outgoing rights:
 
@@ -159,7 +159,7 @@ Other wallets have analogous policies: GrabPay's credit-card top-up "convenience
 
 ## TNG GO+ — SC-regulated money market fund vs PIDM deposit protection
 
-**Keywords / Kata Kunci:** GO+, Principal e-Cash, money market fund, Securities Commission, SC, unit trust, fixed deposit, FD, savings account, PIDM, deposit protection, perlindungan deposit, RM 250,000, insured, return, yield, RM 10 minimum, cash out, liquidity, risk, protected vs not protected, e-wallet not insured
+*Keywords:* GO+, Principal e-Cash, money market fund, Securities Commission, SC, unit trust, fixed deposit, FD, savings account, PIDM, deposit protection, perlindungan deposit, RM 250,000, insured, return, yield, RM 10 minimum, cash out, liquidity, risk, protected vs not protected, e-wallet not insured
 
 GO+ is TNG eWallet's built-in investing feature that sweeps wallet money into **Principal e-Cash**, a Shariah-compliant money market fund managed by Principal Asset Management Berhad. The critical regulatory distinction for a student deciding between GO+ and a fixed deposit:
 
@@ -177,7 +177,7 @@ The key exam-ready distinction: **PIDM protection covers deposits at member bank
 
 ## Practical decision rules for a Malaysian student
 
-**Keywords / Kata Kunci:** decision, pilihan, cheapest channel, free transfer, rent split, kongsi sewa, mamak, campus stall, university fees, PTPTN, raise limit, naik had, top up, emergency savings, tabung kecemasan, fraud response, student, pelajar
+*Keywords:* decision, pilihan, cheapest channel, free transfer, rent split, kongsi sewa, mamak, campus stall, university fees, PTPTN, raise limit, naik had, top up, emergency savings, tabung kecemasan, fraud response, student, pelajar
 
 | Need | Cheapest correct channel |
 |---|---|
@@ -194,11 +194,11 @@ The key exam-ready distinction: **PIDM protection covers deposits at member bank
 
 ## Worked UM Student Case Study & Numerical Walkthrough
 
-**Keywords / Kata Kunci:** case study, kes, contoh, example, RM 1,200, monthly allowance, elaun, credit card reload, avoid fees, RM 144, transferable balance, savings math, walkthrough, wrong way, correct way
+*Keywords:* case study, kes, contoh, example, RM 1,200, monthly allowance, elaun, credit card reload, avoid fees, RM 144, transferable balance, savings math, walkthrough, wrong way, correct way
 
 ### "Splitting a RM 1,200 monthly allowance across MAE + TNG eWallet with zero reload fees" (Daniel, UM student)
 
-**Keywords / Kata Kunci:** RM 1,200, monthly allowance, elaun bulanan, credit card reload wrong way, RM 12, RM 144, non-transferable, free way, RM 800, MAE, weekly reload RM 100, DuitNow to wallet, transferable balance, savings math, RM 48, MAE debit card RM 8
+*Keywords:* RM 1,200, monthly allowance, elaun bulanan, credit card reload wrong way, RM 12, RM 144, non-transferable, free way, RM 800, MAE, weekly reload RM 100, DuitNow to wallet, transferable balance, savings math, RM 48, MAE debit card RM 8
 
 **Scenario.** Daniel receives a RM 1,200 monthly allowance into his Maybank savings account. In month 1 he reloads the entire RM 1,200 into TNG eWallet **using his credit card** — the default tap.
 
@@ -217,7 +217,7 @@ The key exam-ready distinction: **PIDM protection covers deposits at member bank
 
 ## Frequently Asked Questions (FAQ)
 
-**Keywords / Kata Kunci:** FAQ, soalan lazim, RM 1 fee, top up charge, caj reload, DuitNow free, big transfer, protected like deposit, dilindungi, PIDM, allocation, pembahagian
+*Keywords:* FAQ, soalan lazim, RM 1 fee, top up charge, caj reload, DuitNow free, big transfer, protected like deposit, dilindungi, PIDM, allocation, pembahagian
 
 **Q1: Why was I charged RM 1 (or more) when I topped up my TNG eWallet?**
 A 1% fee applies to reloads from Malaysian-issued **credit cards** (up to 2.6% for foreign cards). Reloads from a bank account, DuitNow, FPX, debit card or Reload PIN are free — always fund the wallet from your bank/debit to pay RM 0.

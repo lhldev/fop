@@ -6,7 +6,7 @@ const path = require("path");
 
 const SERVER_INFO = {
   name: "malaysian-finance-rag",
-  version: "0.3.0",
+  version: "1.0.0",
 };
 
 const DEFAULT_PROTOCOL_VERSION = "2024-11-05";
@@ -346,7 +346,7 @@ function scoreTokenSet(haystack, directTokens, expansionTokens) {
   return score;
 }
 
-// Hybrid field-weighted BM25 retrieval (v0.3.0). Classic BM25 (k1=1.2,
+// Hybrid field-weighted BM25 retrieval. Classic BM25 (k1=1.2,
 // b=0.55 — tuned empirically on 30 bilingual EN/BM/acronym Malaysian student
 // queries so long heading-dense preamble chunks no longer out-compete the
 // specific sections a query names) is computed per virtual field (TITLE
@@ -565,7 +565,7 @@ const TOOLS = [
   {
     name: "hello_world",
     description:
-      "Starter hello-world tool confirming malaysian-finance-rag MCP server connectivity and active knowledge directory.",
+      "Starter hello-world tool confirming malaysian-finance-rag MCP server (v1.0.0) connectivity and active knowledge directory; also reports document, chunk, and indexed-term statistics for the RAG corpus.",
     inputSchema: {
       type: "object",
       properties: {
@@ -833,6 +833,23 @@ function countCorpusChunks(knowledgeDir, files) {
   return { total, byFile };
 }
 
+// Distinct indexed-term statistics for hello_world diagnostics, derived
+// from the same BM25 corpus index used at query time (warmed eagerly so
+// the first search reuses it).
+function countCorpusTerms(knowledgeDir, files) {
+  const index = getCorpusIndex(knowledgeDir, files);
+  const distinct = new Set();
+  for (const term of index.df.title.keys()) distinct.add(term);
+  for (const term of index.df.source.keys()) distinct.add(term);
+  for (const term of index.df.body.keys()) distinct.add(term);
+  return {
+    title: index.df.title.size,
+    source: index.df.source.size,
+    body: index.df.body.size,
+    distinct: distinct.size,
+  };
+}
+
 function handleHelloWorld(args) {
   const target =
     args && typeof args.name === "string" && args.name.trim()
@@ -854,6 +871,7 @@ function handleHelloWorld(args) {
             documentsAvailable: files.length,
             files,
             corpusChunks,
+            termsIndexed: countCorpusTerms(knowledgeDir, files),
           },
           null,
           2
@@ -937,8 +955,8 @@ function handleSearchKnowledge(args) {
 
   if (!hasQuery) {
     // Empty or stopword-only query: a missing query must not degenerate
-    // into "return every chunk of the corpus" (the !hasQuery scoring
-    // fallback) — return an empty, explicit result instead.
+    // into "return every chunk of the corpus" — return an empty, explicit
+    // result instead.
     return {
       isError: true,
       content: [
@@ -1010,7 +1028,7 @@ function handleSearchKnowledge(args) {
       directTokens,
       expansionTokens
     );
-    if (docScore > 0 || !hasQuery) {
+    if (docScore > 0) {
       docMatches.push({
         filename: file,
         source: header.source,
@@ -1095,7 +1113,7 @@ function handleSearchKnowledge(args) {
         doc.chunkTokenSets[i]
       );
 
-      if (score > 0 || !hasQuery) {
+      if (score > 0) {
         allChunkMatches.push({
           filename: file,
           source: header.source,
@@ -1163,6 +1181,9 @@ function handleSearchKnowledge(args) {
         chunkCount: dm.chunkCount,
       });
     } else if (!hasQuery) {
+      // Unreachable in practice: hasQuery === true beyond the empty-query
+      // early return, and every doc with docScore > 0 also has at least one
+      // scored chunk. Retained purely as a defensive guard.
       topMatches.push(dm);
     }
   }
@@ -1426,9 +1447,8 @@ function handleGetDocument(args) {
 }
 function handleRequest(msg) {
   if (!msg || typeof msg !== "object") {
-    // A scalar ("hello", 5) is not a JSON-RPC message. id-less null is
-    // correct per spec: the id cannot be known.
-    if (typeof msg === "object" && msg !== null) return null;
+    // A scalar or null ("hello", 5, null) is not a JSON-RPC message.
+    // id-less null is correct per spec: the id cannot be known.
     return {
       jsonrpc: "2.0",
       id: null,
@@ -1723,7 +1743,7 @@ process.stdin.on("data", (chunk) => {
   processBuffer();
 });
 
-    process.stdin.on("end", () => {
+process.stdin.on("end", () => {
   if (buffer.length > 0) {
     if (looksLikeContentLength(buffer)) {
       // Truncated Content-Length body at EOF: discard rather than feed a

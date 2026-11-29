@@ -5,17 +5,17 @@ This guide explains when a Malaysian student with part-time income or a fresh gr
 
 ## When Must a Student or Fresh Graduate File Form BE?
 
-**Keywords / Kata Kunci:** Form BE, e-Filing, MyTax, file, hantar, cukai, declare income, threshold, RM 37,333, RM 3,111, zero tax, RM 9,000 relief, RM 400 rebate, rebat, chargeable income, pendapatan bercukai, PCB, MTD, monthly tax deduction, student, pelajar, fresh graduate, graduan baharu, freelance, gig, rental, dividends, Section 107D, RM 20,000, 30 April
+*Keywords:* Form BE, e-Filing, MyTax, file, hantar, cukai, declare income, threshold, RM 37,333, RM 3,111, zero tax, RM 9,000 relief, RM 400 rebate, rebat, chargeable income, pendapatan bercukai, PCB, MTD, monthly tax deduction, student, pelajar, fresh graduate, graduan baharu, freelance, gig, rental, dividends, Section 107D, RM 20,000, 30 April
 
 ### Who Files Form BE
 
-**Keywords / Kata Kunci:** who files, siapa hantar, borang BE, Form BE, e-Filing, MyTax, online, salaried employee, pekerja, no business income, tiada pendapatan perniagaan, window opens March, 30 April, 15 June
+*Keywords:* who files, siapa hantar, borang BE, Form BE, e-Filing, MyTax, online, salaried employee, pekerja, no business income, tiada pendapatan perniagaan, window opens March, 30 April, 15 June
 
 Form BE is the annual income-tax return for resident individuals **without business income** — the normal form for salaried employees and students with part-time employment. It is submitted online via **e-Filing** on the MyTax portal (https://mytax.hasil.gov.my) after LHDN opens the window each March (typically until 30 April for Form BE; 15 June if you e-file in person at a LHDN counter/branch).
 
 ### Filing vs Zero-Tax Threshold
 
-**Keywords / Kata Kunci:** threshold, ambang, must file, wajib hantar, taxable income, PCB, MTD, refund, refund PCB, freelance income, gig, sewa, rental, dividend, non employment
+*Keywords:* threshold, ambang, must file, wajib hantar, taxable income, PCB, MTD, refund, refund PCB, freelance income, gig, sewa, rental, dividend, non employment
 
 | Situation | Must file Form BE? | Net tax position |
 |---|---|---|
@@ -27,7 +27,7 @@ Form BE is the annual income-tax return for resident individuals **without busin
 
 ### Why RM 37,333 Is the Zero-Tax Point: The RM 9,000 Relief + RM 400 Rebate
 
-**Keywords / Kata Kunci:** zero tax point, cukai sifar, RM 37,333, RM 3,111, RM 9,000, RM 400 rebate, rebat, RM 35,000, RM 28,333, not refundable, carry forward, worked example
+*Keywords:* zero tax point, cukai sifar, RM 37,333, RM 3,111, RM 9,000, RM 400 rebate, rebat, RM 35,000, RM 28,333, not refundable, carry forward, worked example
 
 The **RM 400 rebate (rebat cukai)** (Section 6A(2)(a) ITA 1967) applies to a resident individual who claimed the RM 9,000 individual-and-dependent-relatives relief and whose **chargeable income does not exceed RM 35,000**. However, the rebate only reduces tax to **zero** when the tax charged is RM 400 or less — which happens at **chargeable income ≤ RM 28,333**. Because chargeable income = gross income − RM 9,000 relief, gross employment income of **RM 37,333/year (RM 3,111/month)** produces exactly RM 400 of tax, which the rebate wipes out to RM 0. Above that, net tax grows at roughly 3% of chargeable income.
 
@@ -46,7 +46,7 @@ At chargeable income of exactly **RM 35,000** (gross RM 44,000), the rebate stil
 
 ## YA 2024/2025 Resident Individual Tax Scale Rates
 
-**Keywords / Kata Kunci:** tax rate, kadar cukai, scale rates, YA 2024, YA 2025, resident, pemastautin, chargeable income band, 0%, 1%, 3%, 6%, 11%, 19%, 25%, 26%, 28%, 30%, bracket, non-resident
+*Keywords:* tax rate, kadar cukai, scale rates, YA 2024, YA 2025, resident, pemastautin, chargeable income band, 0%, 1%, 3%, 6%, 11%, 19%, 25%, 26%, 28%, 30%, bracket, non-resident
 
 The scale rates are identical for YA 2024 and YA 2025 (Budget 2024's 2-point cut for the RM 35,001–100,000 band took effect YA 2024; Budget 2025 changed no scale rates):
 
@@ -65,7 +65,7 @@ The scale rates are identical for YA 2024 and YA 2025 (Budget 2024's 2-point cut
 
 ## YA 2024/2025 Tax Relief Summary Table (Students & Fresh Graduates)
 
-**Keywords / Kata Kunci:** relief, pelepasan cukai, summary, table, jadual, individual, RM 9,000, education fees, yuran pendidikan, RM 7,000, RM 2,000 upskilling, lifestyle, gaya hidup, RM 2,500, sports, gym, RM 1,000, EPF, life insurance, takaful, RM 4,000, RM 3,000, medical, mental health, RM 10,000, SSPN, RM 8,000, SOCSO, PERKESO, EIS, RM 350, education insurance, RM 400 rebate
+*Keywords:* relief, pelepasan cukai, summary, table, jadual, individual, RM 9,000, education fees, yuran pendidikan, RM 7,000, RM 2,000 upskilling, lifestyle, gaya hidup, RM 2,500, sports, gym, RM 1,000, EPF, life insurance, takaful, RM 4,000, RM 3,000, medical, mental health, RM 10,000, SSPN, RM 8,000, SOCSO, PERKESO, EIS, RM 350, education insurance, RM 400 rebate
 
 | Relief (YA 2024 / YA 2025) | Amount | Notes |
 |---|---|---|
@@ -82,13 +82,13 @@ The scale rates are identical for YA 2024 and YA 2025 (Budget 2024's 2-point cut
 
 ## Lifestyle Relief (Pelepasan Cukai Gaya Hidup, RM 2,500) — What Qualifies and What Does Not
 
-**Keywords / Kata Kunci:** lifestyle relief, pelepasan gaya hidup, RM 2,500, laptop, computer, smartphone, tablet, books, buku, reading, newspaper, internet subscription, langganan internet, course fees, yuran kursus, qualifies, tidak layak, not qualify, second device, business use, warranty, repair, accessories, parent name, gym, sports equipment, alat sukan, gym membership, RM 1,000, combined cap
+*Keywords:* lifestyle relief, pelepasan gaya hidup, RM 2,500, laptop, computer, smartphone, tablet, books, buku, reading, newspaper, internet subscription, langganan internet, course fees, yuran kursus, qualifies, tidak layak, not qualify, second device, business use, warranty, repair, accessories, parent name, gym, sports equipment, alat sukan, gym membership, RM 1,000, combined cap
 
 The Lifestyle relief (pelepasan gaya hidup, para 46(1)(k) ITA 1967) allows a restricted RM 2,500 per YA across four categories, for the use/benefit of **self, spouse or child**. All four categories share the single RM 2,500 combined cap (there is no separate cap per category).
 
 ### Qualifying Expenditure (RM 2,500 Combined)
 
-**Keywords / Kata Kunci:** qualifies, layak, reading material, buku, personal device, laptop, komputer, smartphone, tablet, internet subscription, langganan internet, course fee, yuran kursus, combined cap
+*Keywords:* qualifies, layak, reading material, buku, personal device, laptop, komputer, smartphone, tablet, internet subscription, langganan internet, course fee, yuran kursus, combined cap
 
 | Category | Qualifies | Cap Behaviour |
 |---|---|---|
@@ -99,7 +99,7 @@ The Lifestyle relief (pelepasan gaya hidup, para 46(1)(k) ITA 1967) allows a res
 
 ### What Does NOT Qualify Under Lifestyle RM 2,500
 
-**Keywords / Kata Kunci:** not qualify, tidak layak, second laptop, second device, business use, extended warranty, repair, maintenance, accessories, parent internet account, cosmetic, travel, furniture, fashion, food
+*Keywords:* not qualify, tidak layak, second laptop, second device, business use, extended warranty, repair, maintenance, accessories, parent internet account, cosmetic, travel, furniture, fashion, food
 
 | Item | Why It Fails |
 |---|---|
@@ -113,14 +113,14 @@ The Lifestyle relief (pelepasan gaya hidup, para 46(1)(k) ITA 1967) allows a res
 
 ### Sports Equipment & Gym — Additional RM 1,000 (Separate from Lifestyle)
 
-**Keywords / Kata Kunci:** sports, sukan, gym, equipment, alat sukan, gym membership, RM 1,000, additional relief, pelepasan tambahan, facility rental, competition fee, Sports Development Act, parents YA 2025
+*Keywords:* sports, sukan, gym, equipment, alat sukan, gym membership, RM 1,000, additional relief, pelepasan tambahan, facility rental, competition fee, Sports Development Act, parents YA 2025
 
 - **Qualifies (YA 2024/2025, additional RM 1,000 cap, separate from the RM 2,500 Lifestyle):** (a) purchase of sports equipment for sports activities under the Sports Development Act 1997; (b) rental/entrance fees for sports facilities; (c) registration fees for sports competitions where the organizer is approved/licensed by the Commissioner of Sports; (d) gym membership fees or sports training fees. YA 2025 extends coverage to expenses for **parents** as well as self/spouse/child.
 - **Does not qualify:** casual activewear worn as fashion, sports club subscriptions that are not sports facilities, and competitions organized without Commissioner of Sports approval/licensing.
 
 ## Education Fees (Self) Relief — RM 7,000 Details
 
-**Keywords / Kata Kunci:** education fees relief, yuran pendidikan sendiri, RM 7,000, degree, Master, PhD, Doctorate, law, accounting, Islamic financing, technical, vocational, upskilling, self enhancement, RM 2,000 sub limit, Act 652, PR 4/2024, completed course, withdrawn
+*Keywords:* education fees relief, yuran pendidikan sendiri, RM 7,000, degree, Master, PhD, Doctorate, law, accounting, Islamic financing, technical, vocational, upskilling, self enhancement, RM 2,000 sub limit, Act 652, PR 4/2024, completed course, withdrawn
 
 | Qualifying Course Type | Limit |
 |---|---|
@@ -132,7 +132,7 @@ Rules: fees must actually be **paid** in the YA, and the course must be **comple
 
 ## 7-Year Receipt and Document Retention Requirement
 
-**Keywords / Kata Kunci:** receipt, resit, document retention, simpan resit, 7 years, 7 tahun, Section 82, 82A, ITA 1967, ACP 1967, audit, digital copy, PDF, photo, keep records, evidence, bukti, offence, penalty
+*Keywords:* receipt, resit, document retention, simpan resit, 7 years, 7 tahun, Section 82, 82A, ITA 1967, ACP 1967, audit, digital copy, PDF, photo, keep records, evidence, bukti, offence, penalty
 
 Under **Sections 82 and 82A of the Income Tax Act 1967 (ACP 1967)**, every taxpayer must keep tax documents — receipts, invoices, statements and any supporting records for relief claims such as Lifestyle and education fees — safely for **at least 7 years** from the end of the Year of Assessment to which they relate.
 
@@ -143,7 +143,7 @@ Under **Sections 82 and 82A of the Income Tax Act 1967 (ACP 1967)**, every taxpa
 
 ## Filing Checklist for Students & Fresh Graduates
 
-**Keywords / Kata Kunci:** checklist, senarai semak, filing steps, register MyTax, daftar, submit, 30 April, 15 June, gather receipts, EA form, EPF statement, SOCSO record, verify rebate, student, pelajar, fresh graduate
+*Keywords:* checklist, senarai semak, filing steps, register MyTax, daftar, submit, 30 April, 15 June, gather receipts, EA form, EPF statement, SOCSO record, verify rebate, student, pelajar, fresh graduate
 
 1. **Register in MyTax** (https://mytax.hasil.gov.my) once you start earning — even below the RM 37,333 threshold, it simplifies future filing.
 2. **File Form BE via e-Filing** if employment income exceeds RM 37,333/year (≈ RM 3,111/month) OR you have any non-employment taxable income (freelance/gig/rental).
@@ -155,11 +155,11 @@ Under **Sections 82 and 82A of the Income Tax Act 1967 (ACP 1967)**, every taxpa
 
 ## Worked UM Student Case Study & Numerical Walkthrough
 
-**Keywords / Kata Kunci:** case study, kes, contoh, example, RM 42,000, fresh graduate, RM 0 tax, sifar, computation, EPF RM 4,000, laptop RM 2,500, gym RM 600, total reliefs, RM 16,100, chargeable income, RM 25,900, RM 400 rebate, PCB refund, 7 year retention, walkthrough
+*Keywords:* case study, kes, contoh, example, RM 42,000, fresh graduate, RM 0 tax, sifar, computation, EPF RM 4,000, laptop RM 2,500, gym RM 600, total reliefs, RM 16,100, chargeable income, RM 25,900, RM 400 rebate, PCB refund, 7 year retention, walkthrough
 
 ### "The RM 42,000 Fresh Graduate Who Paid RM 0 Tax" (Aina, YA 2025, resident, KL)
 
-**Keywords / Kata Kunci:** RM 42,000, RM 0 tax, cukai sifar, fresh graduate, September start, reliefs RM 16,100, EPF RM 4,000, laptop RM 2,500, gym RM 600, chargeable income RM 25,900, tax RM 327, rebate RM 400, not refundable, RM 73, PCB refund, counterfactual RM 20, 7 years, 31 December 2032
+*Keywords:* RM 42,000, RM 0 tax, cukai sifar, fresh graduate, September start, reliefs RM 16,100, EPF RM 4,000, laptop RM 2,500, gym RM 600, chargeable income RM 25,900, tax RM 327, rebate RM 400, not refundable, RM 73, PCB refund, counterfactual RM 20, 7 years, 31 December 2032
 
 Aina starts work in September after graduating from UM. Her first YA covers gross employment income of **RM 42,000**. Her employer's PCB never accounted for her personal relief claims, so she e-files Form BE on MyTax by 30 April. She claims:
 
@@ -188,7 +188,7 @@ Because tax charged (RM 327) is below the RM 400 rebate, the rebate wipes it out
 
 ## Frequently Asked Questions (FAQ)
 
-**Keywords / Kata Kunci:** FAQ, soalan lazim, must file, wajib hantar, RM 35,000, RM 28,333, rebate eligibility, second laptop, internet bill parent name, gym separate relief
+*Keywords:* FAQ, soalan lazim, must file, wajib hantar, RM 35,000, RM 28,333, rebate eligibility, second laptop, internet bill parent name, gym separate relief
 
 **Q1: I earn RM 42,000 a year — do I actually have to file Form BE if my net tax is RM 0?**
 Yes. Employment income above **RM 37,333/year (≈ RM 3,111/month)** puts you above the no-filing threshold, and PCB withheld by your employer never accounts for lifestyle, gym, or education reliefs — e-Filing is the only way to claim them and trigger the RM 400 rebate (and any refund of over-withheld PCB). Submit by 30 April via MyTax.
