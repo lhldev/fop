@@ -6,13 +6,322 @@ const path = require("path");
 
 const SERVER_INFO = {
   name: "malaysian-finance-rag",
-  version: "0.1.0",
+  version: "0.2.0",
 };
 
 const DEFAULT_PROTOCOL_VERSION = "2024-11-05";
 
 function getKnowledgeDir() {
   return process.env.FOP_KNOWLEDGE_DIR || "knowledge";
+}
+
+// ---------------------------------------------------------------------------
+// Malaysian bilingual financial tokenizer (EN/BM) with synonym expansion
+// ---------------------------------------------------------------------------
+// The SAME pipeline below is applied to both the query and every corpus
+// chunk, so BM and EN phrasings, acronyms, and statutory RM figures match
+// reliably in both directions.
+
+// English + Bahasa Malaysia stopwords dropped from scoring tokens.
+const STOPWORDS = new Set([
+  // English function words
+  "a", "an", "the", "and", "or", "nor", "but", "of", "for", "to", "in", "on",
+  "at", "by", "with", "from", "into", "over", "under", "between", "than",
+  "then", "so", "such", "not", "no", "if", "when", "where", "why", "how",
+  "what", "which", "who", "whom", "whose", "that", "this", "these", "those",
+  "is", "are", "was", "were", "be", "been", "being", "am", "do", "does",
+  "did", "can", "could", "will", "would", "shall", "should", "may", "might",
+  "must", "about", "all", "any", "both", "each", "few", "more", "most",
+  "other", "some", "own", "same", "too", "very", "just", "also", "there",
+  "here", "me", "my", "we", "our", "you", "your", "they", "them", "their",
+  "he", "she", "his", "her", "us", "it", "its", "as",
+  // Bahasa Malaysia function words
+  "yang", "dan", "atau", "di", "ke", "dari", "untuk", "pada", "dengan",
+  "adalah", "ialah", "itu", "ini", "kami", "kita", "saya", "anda", "mereka",
+  "dia", "beliau", "apa", "apakah", "siapa", "bila", "kenapa", "bagaimana",
+  "macam", "boleh", "tak", "tidak", "bukan", "juga", "sahaja", "saja",
+  "lagi", "sudah", "telah", "akan", "sedang", "pun", "nya", "satu",
+  "sebuah", "ada",
+]);
+
+// Currency & number normalization: "RM 2,500", "RM2,500", "rm 250 000",
+// "2,500", "250k" and "2.5k" all reduce to the plain digit token "2500",
+// so statutory figures (RM250,000, RM8,000, RM5.00) match reliably.
+function normalizeCurrencyAndNumbers(text) {
+  let out = text;
+  // RM-prefixed amounts (comma or space grouped thousands, decimals). The
+  // capture is bounded so it cannot eat the whitespace or sentence period
+  // after the amount ("RM 250,000 per" must not fuse into "250000per").
+  out = out.replace(
+    /\brm\.?\s*(\d+(?:[,\s]\d{3})*(?:\.\d+)?)/gi,
+    (_m, digits) => digits.replace(/[\s,]/g, "")
+  );
+  // Bare comma-grouped thousands: "2,500", "250,000,000"
+  out = out.replace(/\b(\d{1,3})((?:,\d{3})+)\b/g, (_m, head, rest) =>
+    head + rest.replace(/,/g, "")
+  );
+  // "250k" / "2.5k" -> "250000" / "2500"
+  out = out.replace(/\b(\d+(?:\.\d+)?)\s*k\b/g, (_m, num) => {
+    const n = Number(num);
+    return Number.isFinite(n) ? String(Math.round(n * 1000)) : num;
+  });
+  // Trim trailing fractional zeros: "250000.00" -> "250000", "2.50" -> "2.5"
+  out = out.replace(/(\d)\.(\d*?)0+(?=[^\d]|$)/g, (_m, whole, frac) =>
+    frac.length > 0 ? whole + "." + frac : whole
+  );
+  out = out.replace(/(\d)\.(?=[^\d]|$)/g, "$1");
+  return out;
+}
+
+// Lowercase, strip apostrophes (Touch 'n Go -> touch n go), normalize currency
+// figures, then split into an ORDERED token sequence. Hyphen/slash compounds
+// ("i-saraan", "50/30/20", "duitnow-qr") and decimals inside numbers stay
+// intact as single tokens; "997" is already a plain token.
+function tokenizeSequence(text) {
+  const normalized = normalizeCurrencyAndNumbers(
+    text.toLowerCase().replace(/[\u2018\u2019\u02bc`]/g, "")
+  );
+  const parts = normalized
+    .split(/[^a-z0-9.\-\/]+/)
+    .filter((t) => t.length > 0);
+  const tokens = [];
+  for (const part of parts) {
+    if (/\d/.test(part)) {
+      // Numeric token: trim stray leading/trailing dots ("5." -> "5")
+      const num = part.replace(/^[.]+|[.]+$/g, "");
+      if (num.length > 0) tokens.push(num);
+    } else {
+      // Word token: dots inside words are separators ("e.g" -> "e", "g")
+      for (const sub of part.split(".")) {
+        if (sub.length > 0) tokens.push(sub);
+      }
+    }
+  }
+  return tokens;
+}
+
+// Light single-pass suffix stemmer (never applied to numeric tokens or
+// hyphen/slash compounds). The longest matching suffix is stripped once;
+// stemming is symmetric across query and corpus, so BM "pelepasan" and
+// "simpanan" collapse the same way on both sides.
+const STEMMABLE_SUFFIXES = [
+  // longest first: 4-char, 3-char, 2-char, 1-char
+  "ment", // payment -> pay
+  "ing", // spending -> spend
+  "nya", // simpanannya -> simpanan
+  "kan", // perbankan -> perbank
+  "ed", // flagged -> flag
+  "ly", // monthly -> month
+  "es", // classes -> class
+  "an", // pelepasan -> pelepas, simpanan -> simpan
+  "s", // reliefs -> relief
+];
+
+function stemToken(token) {
+  if (/\d/.test(token)) return token;
+  let t = token;
+  if (t.length >= 5 && t.endsWith("ies")) {
+    t = t.slice(0, -3) + "y"; // priorities -> priority
+  }
+  for (const suf of STEMMABLE_SUFFIXES) {
+    if (t.length >= suf.length + 3 && t.endsWith(suf)) {
+      if (suf === "s" && t.endsWith("ss")) continue; // class, less stay intact
+      t = t.slice(0, t.length - suf.length);
+      break; // single pass: strip the longest suffix once, no cascading
+    }
+  }
+  return t;
+}
+
+// Sequence tokens keep hyphen/slash compounds untouched; simple words get
+// the light stemmer. Used for multi-word synonym-phrase key matching.
+function stemSequence(seq) {
+  return seq.map((t) =>
+    t.includes("-") || t.includes("/") ? t : stemToken(t)
+  );
+}
+
+function addProcessedToken(out, part) {
+  if (part.length === 0) return;
+  if (/\d/.test(part)) {
+    out.add(part);
+    return;
+  }
+  const stemmed = stemToken(part);
+  if (
+    stemmed.length >= 2 &&
+    !STOPWORDS.has(part) &&
+    !STOPWORDS.has(stemmed)
+  ) {
+    out.add(stemmed);
+  }
+}
+
+// Matching token set for a text: hyphen/slash compounds are preserved whole
+// ("i-saraan"), plus a compact form ("isaraan") and stemmed parts ("sara"),
+// so "i-Saraan", "i saraan" and "isaraan" all overlap.
+function processedTokenSet(text) {
+  const seq = tokenizeSequence(text);
+  const out = new Set();
+  for (const raw of seq) {
+    if (raw.includes("-") || raw.includes("/")) {
+      out.add(raw);
+      const compact = raw.replace(/[-\/]/g, "");
+      if (compact.length > 0) out.add(compact);
+      for (const part of raw.split(/[-\/]/)) {
+        addProcessedToken(out, part);
+      }
+    } else {
+      addProcessedToken(out, raw);
+    }
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Bidirectional Malaysian financial acronym & BM/EN synonym map (SYNONYM_MAP)
+// ---------------------------------------------------------------------------
+// Every phrase inside a group is a lookup key of that group, so expansion is
+// bidirectional: a query in BM ("Kumpulan Wang Simpanan Pekerja") expands to
+// the EN tokens ("EPF") and vice versa. Canonical casing is preserved so the
+// acronym/brand words (KWSP, DuitNow, i-Saraan) can be marked as distinctive
+// scoring anchors. Acronym senses stay distinct: OFS here is the ombudsman
+// (never merged with the "online financial scams" sense), and relief and
+// rebate remain separate groups.
+const SYNONYM_GROUPS = [
+  // Cluster 1 — central bank & scam response
+  ["BNM", "Bank Negara", "Bank Negara Malaysia", "central bank", "bank pusat"],
+  ["NSRC", "997", "National Scam Response Centre", "Pusat Respons Scam Kebangsaan", "scam hotline"],
+  ["kill switch", "killswitch", "ciri keselamatan", "butiran keselamatan"],
+  ["OFS", "Ombudsman", "Ombudsman for Financial Services", "financial ombudsman"],
+  ["BNMLINK", "BNMTELELINK", "Telelink", "aduan BNM"],
+  // Cluster 2 — payments & e-wallets
+  ["DuitNow", "DuitNow QR", "duit now", "national unified qr"],
+  ["PayNet", "Payments Network Malaysia"],
+  ["FPX", "Financial Process Exchange", "online banking payment", "perbankan internet"],
+  ["e-wallet", "ewallet", "dompet elektronik", "dompet digital", "digital wallet", "mobile wallet"],
+  ["TNG", "Touch n Go", "touchngo", "TNG eWallet", "tng e-wallet", "TNG Digital"],
+  ["GO+", "GO Plus", "goplus"],
+  ["GrabPay", "grab pay"],
+  ["Boost", "Boost Bank"],
+  ["MAE", "Maybank MAE", "Maybank Anytime Everyone"],
+  // Cluster 3 — retirement savings: KWSP/EPF
+  ["EPF", "KWSP", "Employees Provident Fund", "Kumpulan Wang Simpanan Pekerja"],
+  ["Akaun Persaraan", "account 1", "retirement account"],
+  ["Akaun Sejahtera", "account 2", "wellbeing account"],
+  ["Akaun Fleksibel", "account 3", "flexible account"],
+  ["i-Saraan", "isaraan", "i saraan", "caruman sukarela", "voluntary contribution", "simpanan sukarela"],
+  // Cluster 4 — study financing: PTPTN & SSPN
+  ["PTPTN", "Perbadanan Tabung Pendidikan Tinggi Nasional", "National Higher Education Fund Corporation", "myPTPTN"],
+  ["Ujrah", "kos upah", "service charge", "caj perkhidmatan", "monthly service charge"],
+  ["Kelas Pertama", "first class", "first class honours", "pengecualian bayaran balik", "loan repayment exemption"],
+  ["SSPN", "Simpan SSPN", "Skim Simpanan Pendidikan Nasional", "National Education Savings Scheme", "SSPN Prime", "SSPN Plus"],
+  // Cluster 5 — tax: LHDN/HASiL (relief and rebate stay separate)
+  ["LHDN", "LHDNM", "HASiL", "Hasil Dalam Negeri", "Inland Revenue Board", "IRB"],
+  ["pelepasan cukai", "tax relief", "tax deduction", "potongan cukai"],
+  ["tax rebate", "rebat cukai", "rebate"],
+  ["gaya hidup", "lifestyle", "lifestyle relief", "lifestyle expenses"],
+  // Cluster 6 — deposit protection: PIDM & ASNB funds
+  ["PIDM", "Perbadanan Insurans Deposit Malaysia", "Malaysia Deposit Insurance Corporation", "deposit insurance", "insurans deposit", "perlindungan deposit"],
+  ["RM250,000", "250000", "250k", "deposit protection limit", "had perlindungan"],
+  ["ASNB", "Amanah Saham Nasional Berhad", "PNB", "Permodalan Nasional Berhad", "unit trust", "dana unit amanah"],
+  ["ASB", "Amanah Saham Bumiputera", "ASB 2"],
+  ["ASM", "Amanah Saham Malaysia", "ASM 2 Wawasan", "ASM 3"],
+  // Cluster 7 — student budgeting & living costs
+  ["50/30/20", "50-30-20", "503020", "50 30 20", "peraturan 50/30/20", "peraturan belanjawan 50/30/20", "budget rule"],
+  ["Belanjawanku", "belanjawan ku", "expenditure guide", "panduan perbelanjaan", "minimum cost of living"],
+  ["Menu Rahmah", "Menu Rahmah RM5", "makan murah", "Payung Rahmah", "KPDN"],
+  ["My50", "My 50", "My50 pass", "pas My50", "travel pass", "pas pengangkutan"],
+  ["Kolej Kediaman", "residential college", "student hostel", "asrama", "dormitory", "student accommodation"],
+  ["belanjawan", "bajet", "budget", "perbelanjaan", "expenses", "wang saku", "allowance", "simpanan", "savings"],
+];
+
+// Distinctive scoring anchors: acronym, brand, numeral and hyphen/slash
+// compound tokens (KWSP, PTPTN, DuitNow, 250000, i-saraan, 50/30/20) carry
+// more expansion weight than generic long-form words, so a chunk containing
+// "PTPTN" outranks one merely sharing a stray "national".
+const DISTINCTIVE_TOKENS = new Set();
+
+function markDistinctive(phrase) {
+  for (const word of phrase.split(/\s+/)) {
+    const acronym = /[A-Z]/.test(word) && word === word.toUpperCase();
+    const numeric = /\d/.test(word);
+    const compound = /[-\/]/.test(word);
+    const brand =
+      word.slice(1).length > 0 && word.slice(1) !== word.slice(1).toLowerCase();
+    if (!(acronym || numeric || compound || brand)) {
+      continue;
+    }
+    for (const t of processedTokenSet(word)) {
+      if (/^\d{1,2}$/.test(t)) continue; // bare "1", "2", "50" are too generic
+      DISTINCTIVE_TOKENS.add(t);
+    }
+  }
+}
+
+// Built once at startup: stemmed phrase key -> group index, plus the
+// processed token set of each group and the longest key length (in words).
+const SYNONYM_INDEX = new Map();
+const GROUP_TOKEN_SETS = [];
+let MAX_SYNONYM_KEY_WORDS = 1;
+
+function buildSynonymIndex() {
+  SYNONYM_GROUPS.forEach((group, gi) => {
+    const tokens = new Set();
+    for (const phrase of group) {
+      markDistinctive(phrase);
+      const key = stemSequence(tokenizeSequence(phrase)).join(" ");
+      if (key.length > 0 && !SYNONYM_INDEX.has(key)) {
+        SYNONYM_INDEX.set(key, gi);
+      }
+      for (const t of processedTokenSet(phrase)) tokens.add(t);
+    }
+    GROUP_TOKEN_SETS.push(tokens);
+  });
+  for (const key of SYNONYM_INDEX.keys()) {
+    const words = key.split(" ").length;
+    if (words > MAX_SYNONYM_KEY_WORDS) MAX_SYNONYM_KEY_WORDS = words;
+  }
+}
+buildSynonymIndex();
+
+// Bidirectional expansion: any n-gram (1..MAX_SYNONYM_KEY_WORDS words) of the
+// stemmed query sequence that hits a group key injects that group's full
+// token set, so "KWSP" finds "EPF" text and "pelepasan cukai" finds
+// "tax relief" text (and vice versa).
+function expandQueryTokens(stemmedSeq) {
+  const expansion = new Set();
+  for (let n = 1; n <= MAX_SYNONYM_KEY_WORDS; n++) {
+    for (let i = 0; i + n <= stemmedSeq.length; i++) {
+      const key = stemmedSeq.slice(i, i + n).join(" ");
+      const gi = SYNONYM_INDEX.get(key);
+      if (gi !== undefined) {
+        for (const t of GROUP_TOKEN_SETS[gi]) expansion.add(t);
+      }
+    }
+  }
+  return expansion;
+}
+
+// Direct query tokens score 1.0 per hit (bare single digits only 0.1: a
+// lone "5" from "RM5" must not outrank real keywords when another chunk
+// merely contains "5" in a date or heading). Synonym-expansion tokens score
+// 0.5 when distinctive (acronym, brand, numeral, compound) and 0.2 for
+// generic long-form words, so genuine phrasing still outranks acronym-only
+// overlap.
+function scoreTokenSet(haystack, directTokens, expansionTokens) {
+  let score = 0;
+  for (const t of directTokens) {
+    if (haystack.has(t)) {
+      score += /^\d$/.test(t) ? 0.1 : 1;
+    }
+  }
+  for (const t of expansionTokens) {
+    if (haystack.has(t)) {
+      score += DISTINCTIVE_TOKENS.has(t) ? 0.5 : 0.2;
+    }
+  }
+  return score;
 }
 
 const TOOLS = [
@@ -34,14 +343,14 @@ const TOOLS = [
   {
     name: "search_knowledge",
     description:
-      "Search the Malaysian finance RAG corpus (knowledge/*.md) by keyword query.",
+      "Search the Malaysian finance RAG corpus (knowledge/*.md) by bilingual BM/EN keyword query with acronym, synonym and currency-figure normalization (e.g. KWSP<->EPF, gaya hidup<->lifestyle, RM250,000<->250k).",
     inputSchema: {
       type: "object",
       properties: {
         query: {
           type: "string",
           description:
-            "Search keywords (e.g., BNM, DuitNow, EPF, LHDN, PIDM, ASNB, PTPTN, budget)",
+            "Search keywords in English or Bahasa Malaysia (e.g., BNM, DuitNow, EPF, i-Saraan, LHDN pelepasan cukai, PIDM, ASNB, PTPTN ujrah, 50/30/20)",
         },
         limit: {
           type: "integer",
@@ -200,7 +509,17 @@ function loadDoc(fullPath) {
   const header = parseHeader(firstLine, path.basename(fullPath));
   const body = lines.slice(1).join("\n").trim();
   const chunks = chunkMarkdown(body, header.title);
-  const data = { header, body, text, chunks };
+  // Pre-compute processed token sets (per chunk and whole body) so repeated
+  // searches reuse the bilingual tokenizer/synonym work across queries.
+  const bodyTokens = processedTokenSet(
+    `${header.source} ${header.title} ${body}`
+  );
+  const chunkTokenSets = chunks.map((c) =>
+    processedTokenSet(
+      `${c.sectionHeading || ""} ${c.breadcrumb} ${c.text}`
+    )
+  );
+  const data = { header, body, text, chunks, bodyTokens, chunkTokenSets };
   docCache.set(fullPath, { mtimeMs: stat.mtimeMs, data });
   return data;
 }
@@ -280,10 +599,10 @@ function handleSearchKnowledge(args) {
     };
   }
 
-  const tokens = rawQuery
-    .toLowerCase()
-    .split(/[^a-z0-9]+/)
-    .filter((t) => t.length >= 2);
+  const directTokens = processedTokenSet(rawQuery);
+  const directSeq = stemSequence(tokenizeSequence(rawQuery));
+  const expansionTokens = expandQueryTokens(directSeq);
+  const hasQuery = directTokens.size > 0 || expansionTokens.size > 0;
 
   const scored = [];
   for (const file of files) {
@@ -295,16 +614,9 @@ function handleSearchKnowledge(args) {
       continue;
     }
     const header = doc.header;
-    const body = doc.body;
-    const haystack = `${header.source} ${header.title} ${body}`.toLowerCase();
 
-    let score = 0;
-    for (const token of tokens) {
-      if (haystack.includes(token)) {
-        score += 1;
-      }
-    }
-    if (score > 0 || tokens.length === 0) {
+    const score = scoreTokenSet(doc.bodyTokens, directTokens, expansionTokens);
+    if (score > 0 || !hasQuery) {
       scored.push({
         filename: file,
         source: header.source,
@@ -313,7 +625,7 @@ function handleSearchKnowledge(args) {
         updatedDate: header.updatedDate,
         citation: header.citation,
         score,
-        excerpt: body.slice(0, 500),
+        excerpt: doc.body.slice(0, 500),
         chunkCount: doc.chunks.length,
       });
     }
@@ -331,19 +643,15 @@ function handleSearchKnowledge(args) {
       // File vanished or became unreadable after the scoring pass; skip it.
       continue;
     }
-    const haystacks = doc.chunks.map((c) =>
-      `${c.sectionHeading || ""} ${c.breadcrumb} ${c.text}`.toLowerCase()
-    );
     const scoredChunks = [];
-    for (let i = 0; i < haystacks.length; i++) {
+    for (let i = 0; i < doc.chunks.length; i++) {
       const chunk = doc.chunks[i];
-      let chunkScore = 0;
-      for (const token of tokens) {
-        if (haystacks[i].includes(token)) {
-          chunkScore += 1;
-        }
-      }
-      if (chunkScore > 0 || tokens.length === 0) {
+      const chunkScore = scoreTokenSet(
+        doc.chunkTokenSets[i],
+        directTokens,
+        expansionTokens
+      );
+      if (chunkScore > 0 || !hasQuery) {
         scoredChunks.push({
           index: i,
           breadcrumb: chunk.breadcrumb,
