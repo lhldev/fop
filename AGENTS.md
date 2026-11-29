@@ -23,8 +23,7 @@ fop/
 ├── AGENTS.md                        # Authoritative engineering & FOP rubric specification
 ├── CLAUDE.md                        # Agent entry pointer to AGENTS.md
 ├── README.md                        # Run instructions (Docker Compose + 2-line bare-JDK fallback) & .txt format table
-├── Dockerfile                       # Multi-stage: Stage 1 (audit + javac + TestRunner), Stage 2 (JRE 21 + Node 22 + Pi)
-├── docker-compose.yml               # Builds, audits, tests, and runs the unified stack on port 8080
+├── docker-compose.yml               # Builds (inline JDK 21 + Node 22 + Pi) and runs the unified stack on port 8080
 ├── .env.example                     # Template for ILMU_API_KEY, ILMU_MODEL, ILMU_MODE (committed)
 ├── .env                             # Local secrets (gitignored — NEVER commit)
 ├── pi-config/                       # Pi agent directory (PI_CODING_AGENT_DIR, default: pi-config)
@@ -62,13 +61,13 @@ fop/
     └── screenshots/                 # Captioned screenshots for Report Section 4
 ```
 
-- **Relative Default Paths (Docker & Bare-JDK Parity):** Set `WORKDIR /app` in `Dockerfile` and resolve paths via environment variables with relative defaults (`FOP_DATA_DIR` $\rightarrow$ `"data"`, `FOP_KNOWLEDGE_DIR` $\rightarrow$ `"knowledge"`, `PI_CODING_AGENT_DIR` $\rightarrow$ `"pi-config"`, static web assets $\rightarrow$ `"src/main/resources/web"` on disk with `ClassLoader.getResourceAsStream("web/...")` fallback). Never hardcode `/app/...` inside Java or `mcp/*.js`.
+- **Relative Default Paths (Docker & Bare-JDK Parity):** Set `working_dir: /app` in `docker-compose.yml` and resolve paths via environment variables with relative defaults (`FOP_DATA_DIR` $\rightarrow$ `"data"`, `FOP_KNOWLEDGE_DIR` $\rightarrow$ `"knowledge"`, `PI_CODING_AGENT_DIR` $\rightarrow$ `"pi-config"`, static web assets $\rightarrow$ `"src/main/resources/web"` on disk with `ClassLoader.getResourceAsStream("web/...")` fallback). Never hardcode `/app/...` inside Java or `mcp/*.js`.
 
 ---
 
 ## 3. Non-Negotiable FOP Academic Constraints (Java Backend)
 
-Every `.java` file is graded against **Part A** of `FOP_Project_Report_Template.pdf` and audited during `docker compose build`.
+Every `.java` file is graded against **Part A** of `FOP_Project_Report_Template.pdf` and verified by the §8 Pre-Completion Gates (run locally or in CI/CD).
 
 ### 3.1 Java Backend Owns All Core Logic (Part A §2)
 - All domain classes, business rules, balance/budget calculations, filtering, sorting, in-memory storage, exception handling, and `.txt` file I/O **must be written in Java**.
@@ -253,18 +252,18 @@ Instead of custom LLM HTTP clients or MCP protocol loops, `PiHarnessService` inv
 | **5. Requirements Checklist** | 8-row checklist (`Done?` + `Evidence`): Java backend, GUI connected, Plain arrays w/ counters, Inheritance & polymorphism, Custom exceptions, File I/O save/reload, AI feature, All planned features working | Verified by §8 Pre-Completion Gates |
 | **6–9. Closing** | **6.** Challenges Faced; **7.** Conclusion; **8.** Individual Contribution; **9.** References (APA style) | Project docs & commit history |
 
-- **Three Mandatory Deliverables (Part A §§5–6):** (1) `GroupNo_TrackNo_ProjectName.zip` (e.g., `G05_T8_BudgetTracker.zip`) containing all sources, `Dockerfile`, `docker-compose.yml`, `pi-config/`, `mcp/`, `data/*.txt`, `knowledge/*.md`, and `README.md`; (2) completed report (`.docx`/`.pdf`); (3) 5–7 minute video presentation covering all 7 bullets in Part A §6.
+- **Three Mandatory Deliverables (Part A §§5–6):** (1) `GroupNo_TrackNo_ProjectName.zip` (e.g., `G05_T8_BudgetTracker.zip`) containing all sources, `docker-compose.yml`, `pi-config/`, `mcp/`, `data/*.txt`, `knowledge/*.md`, and `README.md`; (2) completed report (`.docx`/`.pdf`); (3) 5–7 minute video presentation covering all 7 bullets in Part A §6.
 
 ---
 
 ## 7. Build, Run & Verification Commands
 
-### Primary Workflow: Docker Compose (Single Source of Engineering Truth)
-`Dockerfile` Stage 1 (`FROM eclipse-temurin:21-jdk`) runs Checks §8.1 and §8.2, compiles all sources with `javac -encoding UTF-8 -Xlint:all`, and runs `java -Dfile.encoding=UTF-8 -ea -cp /out:/out-test:src/main/resources my.um.fop.TestRunner` so any rubric violation or test failure aborts the image build:
+### Primary Workflow: Docker Compose (Single Source of Runtime Truth)
+`docker-compose.yml` uses `dockerfile_inline` to bundle JDK 21, Node 22, and `@earendil-works/pi-coding-agent` without a separate `Dockerfile`, mounts `.:/app`, compiles `src/main/java` with `javac`, and starts the backend on port 8080 (while `TestRunner` and §8 static audits run locally or in CI/CD):
 
 ```bash
 cp -n .env.example .env              # Set ILMU_API_KEY=sk-... (or leave blank for deterministic fallback)
-docker compose up --build -d         # Runs Stage 1 audits/tests, starts stack on http://localhost:8080
+docker compose up --build -d         # Builds and starts the unified stack on http://localhost:8080
 docker compose logs -f               # Inspect runtime logs
 docker compose restart               # Verify data/*.txt persistence round-trip across JVM restart
 ```
@@ -282,7 +281,7 @@ java -Dfile.encoding=UTF-8 -cp out:src/main/resources my.um.fop.Main
 
 ## 8. Pre-Completion Verification Checklist for Agents
 
-Run all 5 gates before completing any backend or full-stack task (`Dockerfile` Stage 1 must execute Gates 1 and 2 automatically before `javac` and `TestRunner`):
+Run all 5 gates locally (or in CI/CD) before completing any backend or full-stack task:
 
 1. **Non-Vacuous Zero-Collections & Trap Audit (String/Comment-Stripped — Must Return 0 Violations):**
    Strips text blocks, string/char literals, and comments in a single lexer pass (preventing both `"http://..."` comment-stripping bypasses and false positives on English words in UI strings), and rejects non-allowlisted `java.util.*` imports, collections/streams/iterators, `var`, `System.arraycopy`, `java.util.Arrays`, `Headers` collection methods, `new BigDecimal(double)`, and default-charset `FileReader`/`FileWriter`/`PrintWriter`:
@@ -333,7 +332,7 @@ Run all 5 gates before completing any backend or full-stack task (`Dockerfile` S
    ```
 2. **Secret Leak Audit (Must Return 0 Matches):**
    ```bash
-   ! rg -n 'sk-[A-Za-z0-9]{16,}' src/ mcp/ pi-config/ knowledge/ README.md AGENTS.md Dockerfile docker-compose.yml .env.example 2>/dev/null
+   ! rg -n 'sk-[A-Za-z0-9]{16,}' src/ mcp/ pi-config/ knowledge/ README.md AGENTS.md docker-compose.yml .env.example 2>/dev/null
    ```
 3. **Manual Array + Counter Audit:** Confirm every multi-element holder in `src/main/java` uses `Type[]` + `int count` with manual `* 2` resize loops, manual left-shift deletion, and 2-arg `line.split("\\|", -1)`.
 4. **Persistence & Restart Round-Trip Gate:** Verify `docker compose up --build -d` succeeds, mutations persist to `./data/*.txt`, and state survives `docker compose restart` without double-applying transaction balances.

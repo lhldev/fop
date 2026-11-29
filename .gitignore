@@ -37,3 +37,13 @@ build/
 .vscode/
 node_modules/
 
+# Pi runtime state & package cache inside pi-config/
+pi-config/npm/
+pi-config/git/
+pi-config/sessions/
+pi-config/tmp/
+pi-config/pi-web-access/
+pi-config/web-search-cache/
+pi-config/models-store.json
+pi-config/bin/
+pi-config/auth.json
