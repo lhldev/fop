@@ -369,6 +369,11 @@ const STATUTE_DISTINCTIVE_BOOST = 2.5; // when token is a distinctive numeral an
 const STATUTE_MAX_DISTINCT_NUMBERS = 2; // cap total statute boost contribution
 const TABLE_BOOST = 1.5; // flat boost for chunks containing a markdown table
 const DEFAULT_SEARCH_LIMIT = 5;
+// Hard bounds applied to `limit`/`topK` on `search_knowledge` so a
+// degenerate request (limit: 999999) cannot dump the whole corpus with
+// full chunk text in a single response.
+const SEARCH_LIMIT_MIN = 1;
+const SEARCH_LIMIT_MAX = 20;
 
 // Field term-frequency map: term -> count. Compounds and their compact
 // variants are preserved from the shared tokenizer pipeline.
@@ -886,10 +891,17 @@ function matchedTermsFor(directTokens, expansionTokens, chunkTokenSet) {
 function handleSearchKnowledge(args) {
   const rawQuery =
     args && typeof args.query === "string" ? args.query.trim() : "";
-  // topK is an alias of limit and wins when both are set.
-  const limit =
+  // topK is an alias of limit and wins when both are set. Requests that
+  // are positive integers are clamped to SEARCH_LIMIT_MIN..MAX so a
+  // degenerate request (limit: 999999) cannot dump the whole corpus with
+  // full chunk text in a single response; non-integer/non-positive values
+  // fall back to DEFAULT_SEARCH_LIMIT. The applied limit is echoed in the
+  // response.
+  const requestedLimit =
     firstPositiveInteger(args && args.topK, args && args.limit) ||
     DEFAULT_SEARCH_LIMIT;
+  const limit = Math.min(Math.max(requestedLimit, SEARCH_LIMIT_MIN), SEARCH_LIMIT_MAX);
+  const limitClamped = requestedLimit !== limit;
   const sourceFilter =
     args && typeof args.sourceFilter === "string"
       ? args.sourceFilter.trim().toLowerCase()
@@ -922,6 +934,32 @@ function handleSearchKnowledge(args) {
   const directSeq = stemSequence(tokenizeSequence(rawQuery));
   const expansionTokens = expandQueryTokens(directSeq);
   const hasQuery = directTokens.size > 0 || expansionTokens.size > 0;
+
+  if (!hasQuery) {
+    // Empty or stopword-only query: a missing query must not degenerate
+    // into "return every chunk of the corpus" (the !hasQuery scoring
+    // fallback) — return an empty, explicit result instead.
+    return {
+      isError: true,
+      content: [
+        {
+          type: "text",
+          text: JSON.stringify(
+            {
+              query: rawQuery,
+              knowledgeDir,
+              resultCount: 0,
+              matches: [],
+              topChunks: [],
+              note: "Query produced no searchable tokens (empty, whitespace, or stopword-only).",
+            },
+            null,
+            2
+          ),
+        },
+      ],
+    };
+  }
 
   // Weighted term buckets: direct tokens 1.0 (bare 1-2 digit tokens 0.1:
   // fragments of compounds like 50/30/20, or stray "RM 5" style amounts,
@@ -1163,6 +1201,8 @@ function handleSearchKnowledge(args) {
           {
             query: rawQuery,
             knowledgeDir,
+            limit,
+            ...(limitClamped ? { requestedLimit, note: `limit clamped from ${requestedLimit} to ${limit}` } : {}),
             resultCount: topMatches.length,
             matches: topMatches,
             topChunks,
@@ -1193,7 +1233,48 @@ function handleGetDocument(args) {
   if (!filename.toLowerCase().endsWith(".md")) {
     filename += ".md";
   }
-  filename = path.basename(filename); // traversal guard (unchanged)
+  // Reject path separators, backslashes, and control characters (null
+  // bytes crash fs calls synchronously; \ only encodes a separator on
+  // Windows hosts) on the raw request *before* basename normalization,
+  // so any traversal attempt (`../x`, `/etc/passwd`) is answered with a
+  // clean isError instead of silently reading basename-resolved targets.
+  if (/[\u0000-\u001f\\/]/.test(filename)) {
+    return {
+      isError: true,
+      content: [
+        {
+          type: "text",
+          text: "Invalid filename: path separators, backslashes, or control characters are not allowed.",
+        },
+      ],
+    };
+  }
+  filename = path.basename(filename); // defense in depth: basename-resolved
+  // name still cannot escape the knowledge directory
+  // The knowledge corpus only ever serves `*.md` files: a request that
+  // still points at a non-markdown target (e.g. traversal residue) is
+  // rejected here, after basename + `.md` normalization, rather than
+  // probing the filesystem.
+  if (!filename.toLowerCase().endsWith(".md") || filename === ".md") {
+    return {
+      isError: true,
+      content: [
+        {
+          type: "text",
+          text: JSON.stringify(
+            {
+              filename,
+              knowledgeDir: getKnowledgeDir(),
+              found: false,
+              note: "Only .md documents from the knowledge directory can be retrieved.",
+            },
+            null,
+            2
+          ),
+        },
+      ],
+    };
+  }
   const sectionArg = args ? args.section : undefined;
   const knowledgeDir = getKnowledgeDir();
 
@@ -1345,7 +1426,30 @@ function handleGetDocument(args) {
 }
 function handleRequest(msg) {
   if (!msg || typeof msg !== "object") {
-    return null;
+    // A scalar ("hello", 5) is not a JSON-RPC message. id-less null is
+    // correct per spec: the id cannot be known.
+    if (typeof msg === "object" && msg !== null) return null;
+    return {
+      jsonrpc: "2.0",
+      id: null,
+      error: {
+        code: -32600,
+        message: `Invalid Request: expected a JSON-RPC 2.0 object, got ${JSON.stringify(msg).slice(0, 80)}`,
+      },
+    };
+  }
+  if (Array.isArray(msg)) {
+    // Batches are not supported by this server; per JSON-RPC 2.0 a batch
+    // containing anything invalid must be answered -32600. id-less null:
+    // a batch has no single id.
+    return {
+      jsonrpc: "2.0",
+      id: null,
+      error: {
+        code: -32600,
+        message: `Invalid Request: batch arrays are not supported (received ${msg.length} entr${msg.length === 1 ? "y" : "ies"})`,
+      },
+    };
   }
 
   const { id, method, params } = msg;
@@ -1440,6 +1544,33 @@ function handleRequest(msg) {
 let framingMode = "line";
 let buffer = Buffer.alloc(0);
 
+// Inbound framing guards: a single JSON-RPC message must fit within
+// MAX_MESSAGE_BYTES and its header block within MAX_HEADER_BYTES. Clients
+// declaring larger values (or streaming an unterminated header forever)
+// get a protocol error and a resync instead of unbounded buffer growth.
+const MAX_MESSAGE_BYTES = 8 * 1024 * 1024;
+const MAX_HEADER_BYTES = 8192;
+
+// Content-Length headers may be terminated by either CRLF CRLF or LF LF
+// (some LSP-style peers use LF-only). Returns { end, sep } or null.
+function findHeaderEnd(buf) {
+  const crlf = buf.indexOf("\r\n\r\n");
+  const lf = buf.indexOf("\n\n");
+  if (crlf === -1 && lf === -1) return null;
+  if (crlf === -1) return { end: lf, sep: 2 };
+  if (lf === -1) return { end: crlf, sep: 4 };
+  if (crlf + 4 <= lf + 2) return { end: crlf, sep: 4 };
+  return { end: lf, sep: 2 };
+}
+
+// Leading whitespace before a Content-Length header is legal; latin1 is
+// split-safe for the fixed-width ASCII probe so multi-byte UTF-8 sequences
+// straddling the 64-byte window never break detection.
+function looksLikeContentLength(buf) {
+  const probe = buf.slice(0, Math.min(buf.length, 64)).toString("latin1");
+  return /^\s*Content-Length:/i.test(probe);
+}
+
 function sendResponse(responseObj) {
   if (!responseObj) {
     return;
@@ -1455,23 +1586,77 @@ function sendResponse(responseObj) {
 
 function processBuffer() {
   while (buffer.length > 0) {
-    const preview = buffer.slice(0, Math.min(buffer.length, 64)).toString("utf8");
-    if (/^Content-Length:/i.test(preview.trimStart())) {
+    if (looksLikeContentLength(buffer)) {
+      // Latch output framing at header detection so protocol-level error
+      // responses (e.g. -32600 for an invalid Content-Length) are emitted
+      // in the same framing the client is using, not in a stale mode.
       framingMode = "content-length";
-      const headerEnd = buffer.indexOf("\r\n\r\n");
-      if (headerEnd === -1) {
+      const header = findHeaderEnd(buffer);
+      if (!header) {
+        if (buffer.length > MAX_HEADER_BYTES) {
+          // Unterminated oversized header: drop it and resync on the next
+          // line so the buffer can never grow unboundedly.
+          const nl = buffer.indexOf(0x0a);
+          if (nl === -1) {
+            buffer = Buffer.alloc(0);
+            return;
+          }
+          buffer = buffer.slice(nl + 1);
+          continue;
+        }
+        if (buffer.length > MAX_MESSAGE_BYTES) {
+          buffer = Buffer.alloc(0);
+          return;
+        }
         return;
       }
+      const headerEnd = header.end;
+      const bodyStart = headerEnd + header.sep;
       const headerText = buffer.slice(0, headerEnd).toString("utf8");
       const match = /Content-Length:\s*(\d+)/i.exec(headerText);
       if (!match) {
-        buffer = buffer.slice(headerEnd + 4);
+        buffer = buffer.slice(bodyStart);
         continue;
       }
       const contentLength = parseInt(match[1], 10);
-      const bodyStart = headerEnd + 4;
+      if (
+        !Number.isSafeInteger(contentLength) ||
+        contentLength < 0 ||
+        contentLength > MAX_MESSAGE_BYTES ||
+        headerEnd > MAX_HEADER_BYTES
+      ) {
+        // Spec-inconformant or oversize: answer -32600 in the client's own
+        // framing, then skip the header block AND whatever part of the
+        // declared body is already buffered (capped so a bogus huge length
+        // cannot consume the real stream) before resyncing, so the body
+        // bytes are not re-fed line-by-line as parse garbage.
+        sendResponse({
+          jsonrpc: "2.0",
+          id: null,
+          error: {
+            code: -32600,
+            message: "Invalid or oversized Content-Length",
+          },
+        });
+        const skippable = Math.min(
+          contentLength > 0 && Number.isSafeInteger(contentLength)
+            ? contentLength
+            : 0,
+          MAX_MESSAGE_BYTES,
+          buffer.length - bodyStart
+        );
+        buffer = buffer.slice(bodyStart + skippable);
+        continue;
+      }
+      if (contentLength === 0) {
+        // Zero-length body carries no JSON message; skip it instead of
+        // feeding "" to JSON.parse (which would emit a spurious -32700).
+        buffer = buffer.slice(bodyStart);
+        continue;
+      }
       if (buffer.length < bodyStart + contentLength) {
-        return;
+        return; // wait for the full body before slicing (byte-exact, so
+        // multi-byte UTF-8 sequences split across chunks stay intact)
       }
       const bodyText = buffer
         .slice(bodyStart, bodyStart + contentLength)
@@ -1481,10 +1666,20 @@ function processBuffer() {
     } else {
       const newlineIdx = buffer.indexOf(0x0a); // '\n'
       if (newlineIdx === -1) {
-        return;
+        if (buffer.length > MAX_MESSAGE_BYTES) {
+          buffer = Buffer.alloc(0);
+          return;
+        }
+        return; // wait for the line terminator
       }
       const line = buffer.slice(0, newlineIdx).toString("utf8").trim();
       buffer = buffer.slice(newlineIdx + 1);
+      if (framingMode === "content-length") {
+        // Output framing follows the mode of the most recently framed
+        // inbound message so a newline client never receives
+        // Content-Length-framed responses after a stray framed message.
+        framingMode = "line";
+      }
       if (line.length > 0) {
         dispatchJson(line);
       }
@@ -1528,8 +1723,14 @@ process.stdin.on("data", (chunk) => {
   processBuffer();
 });
 
-process.stdin.on("end", () => {
+    process.stdin.on("end", () => {
   if (buffer.length > 0) {
+    if (looksLikeContentLength(buffer)) {
+      // Truncated Content-Length body at EOF: discard rather than feed a
+      // partial UTF-8/JSON payload to JSON.parse.
+      buffer = Buffer.alloc(0);
+      return;
+    }
     const trailing = buffer.toString("utf8").trim();
     buffer = Buffer.alloc(0);
     if (trailing.length > 0) {
