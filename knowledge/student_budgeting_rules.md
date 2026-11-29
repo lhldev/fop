@@ -31,7 +31,7 @@ Key student adaptation: because tuition and PTPTN loans are already "funded" thr
 | Wants (30%) | RM 450 | Dining out RM 200 + subscriptions RM 30 + rides/Grab RM 70 + social/hobbies RM 150 |
 | Savings (20%) | RM 300 | Tier 1 emergency buffer until RM 500, then ASNB or SSPN auto-labur |
 
-Anchor for sanity-checking: KWSP/SWRC **Belanjawanku 2026** estimates a Klang Valley single working adult using public transport needs about **RM 2,010/month** (Food RM 680, Housing RM 410, Transport RM 140, Utilities RM 90, Personal Savings RM 170, plus personal care, healthcare, social participation and discretionary items). Belanjawanku defines a *minimum reasonable standard of living for a working adult* — an upper comfort anchor, not a student floor. Lean student budgets (RM 610–RM 920 on-campus) legitimately sit below it because campus housing, cafeteria pricing and My50 compress the housing and transport baskets.
+Anchor for sanity-checking: KWSP/SWRC **Belanjawanku 2026** estimates a Klang Valley single working adult using public transport needs about **RM 2,010/month** (Food RM 670, Housing RM 410, Transport RM 140, Utilities RM 100, Personal Savings RM 170, plus personal care, healthcare, social participation and discretionary items). Belanjawanku defines a *minimum reasonable standard of living for a working adult* — an upper comfort anchor, not a student floor. Lean student budgets (RM 610–RM 920 on-campus) legitimately sit below it because campus housing, cafeteria pricing and My50 compress the housing and transport baskets.
 
 ## 2. UM & Klang Valley Student Cost Benchmark Table
 
@@ -40,11 +40,11 @@ Anchor for sanity-checking: KWSP/SWRC **Belanjawanku 2026** estimates a Klang Va
 | Category | On-campus (Kolej Kediaman) | Off-campus (Pantai Dalam / PJ) | Source anchors |
 |---|---|---|---|
 | **Accommodation** | RM 195–RM 225/month for shared KK rooms (twin RM 7.50/day, triple RM 7.00/day, quad RM 6.50/day — all inclusive of water, electricity and UM WiFi). Single KK room RM 20/day (~RM 600/month) and air-conditioned KK11 RM 23/day sit above the band. | RM 350–RM 650/month for shared rooms: Pantai Permai / Taman Bukit Angkasa flats near PPUM RM 234–RM 350; Section 17 Petaling Jaya from RM 350, typical furnished rooms RM 480–RM 700. Utilities often extra: +RM 60–RM 100/person/month. Deposits 1–2.5 months upfront. | UM HEP accommodation fee schedule; iBilik/Roomz/Mudah/PropertyGuru listings |
-| **Food** | RM 350–RM 500/month (campus cafeteria RM 5–RM 8/meal; Menu Rahmah ≤ RM 5/meal where available) | Same or +RM 50–RM 100 (more hawker/food-court RM 6–RM 10 and GrabFood exposure) | KPDN Menu Rahmah programme; UM cafeterias; Belanjawanku food basket RM 680 as adult ceiling |
+| **Food** | RM 350–RM 500/month (campus cafeteria RM 5–RM 8/meal; Menu Rahmah ≤ RM 5/meal where available) | Same or +RM 50–RM 100 (more hawker/food-court RM 6–RM 10 and GrabFood exposure) | KPDN Menu Rahmah programme; UM cafeterias; Belanjawanku food basket RM 670 as adult ceiling |
 | **Transport (RapidKL My50)** | RM 0–RM 50 (many students walk within campus / use UM shuttle; My50 for city travel) | RM 50 (unlimited 30-day pass) + Grab top-ups to ~RM 80–RM 150 total | MyRapid My50 official pricing |
 | **Telco / mobile data** | RM 20–RM 45 (UM WiFi reduces need; U Mobile U25 RM 25, GX30 RM 30, Hotlink RM 30–RM 40, CelcomDigi UV30 RM 30) | RM 30–RM 45 | U Mobile / Hotlink / CelcomDigi published prepaid pricing |
 | **Textbooks & supplies (amortized)** | RM 45–RM 100/month (RM 200–RM 450 per ~4.5-month semester, less with secondhand books, library and the RM 100 book e-voucher) | RM 45–RM 100 | Student-reported textbook spend; used-book prices RM 25–RM 70 |
-| **Core monthly total** | **~RM 610–RM 920** (sum of component ranges above) | **~RM 885–RM 1,645** (sum of component ranges above, including off-campus utilities) | Researcher synthesis (sum of table rows) |
+| **Core monthly total** | **~RM 610–RM 920** (sum of component ranges above) | **~RM 915–RM 1,645** (sum of component ranges above, including off-campus utilities) | Researcher synthesis (sum of table rows) |
 | **Belanjawanku 2026 comparison** | RM 2,010 (single public-transport adult, incl. savings/social/discretionary) | RM 2,010 | KWSP/SWRC Belanjawanku 2026 |
 
 ### 2.2 Key Cost-Saver Facts
@@ -108,3 +108,36 @@ Build the savings pillar (the 20%) progressively — bina tabung kecemasan pelaj
 4. **Save first (autopay on allowance day), then spend** — reverse the usual order to enforce the 20% pillar.
 5. **Keep 3–6 months of expenses in liquid savings** (the Tier 2 target) before committing long-term money to ASNB/ASM or i-Saraan.
 6. **Seek free help early:** AKPK (a BNM subsidiary) provides free credit counselling and financial education; 39 IPTs offer its Personal Financial Management (PFM) credit course.
+
+## Worked UM Student Case Study & Numerical Walkthrough
+
+### "The RM 1,100 UM Budget and the RM 195 Concert Night" (Devi, Kolej Kediaman resident)
+
+Devi, a UM student, receives **RM 1,100/month** (parental allowance + PTPTN residual) and applies the 50/30/20 rule:
+
+| Pillar | Amount | Allocation |
+|---|---|---|
+| Needs (50%) | RM 550 | KK twin room RM 210 + cafeteria food RM 250 + data RM 30 + supplies RM 45 (walks/UM shuttle, no My50 needed) ≈ RM 535 |
+| Wants (30%) | RM 330 | Dining & Outings budget **RM 200** (alert threshold 80%) + subscriptions RM 30 + rides RM 50 + social RM 50 |
+| Savings (20%) | RM 220 | Auto-transferred on allowance day, before spending |
+
+**The trigger:** Devi's Dining & Outings category averages **RM 75 per transaction** (typical RM 55–RM 95 outings). This month she has already spent RM 78 (one dinner), when a single **RM 195** transaction lands — a concert-night combined dinner + ticket expense categorized as Dining & Outings.
+
+**What the tracker does (deterministically):**
+
+1. **Anomaly flag:** RM 195 > 2 × RM 75 = RM 150 (it is 195 ÷ 75 = **2.6× the category average**), so the engine marks the transaction `FLAGGED` in `data/transactions.txt` and shows a **Flagged Unusual Expense badge** in Tab 2; `GET /api/analytics/summary` lists it in the flagged-anomalies list.
+2. **Hard budget cap:** RM 78 + RM 195 = **RM 273** against the RM 200 monthly limit = 273 ÷ 200 = **136.5% burn rate** — above 100%, so `POST /api/transactions` throws `BudgetLimitExceededException` (HTTP 422) and **rejects the transaction**. Devi must consciously tick the *"Force Override Budget Limit"* checkbox (`"allowOverBudget": true`) to accept it, turning the gauge red at 136.5%.
+3. **Consequence on 50/30/20:** the RM 273 − RM 200 = RM 73 overshoot eats her whole remaining Wants allowance (only RM 330 − RM 273 = RM 57 of RM 330 left for subscriptions, rides, and social) or forces a dip into the RM 220 savings pillar — delaying her **Tier 1 RM 500 emergency buffer** (PIDM-insured savings account, ~2.3 months of RM 220 savings) by about a month.
+
+The pair of signals is the lesson: an amber gauge (≥ 80% of RM 200 = RM 160) appearing *before* the concert night was the moment to pause; a flagged >2× anomaly landing in a category already past its limit is the strongest possible signal to review before spending again.
+
+## Frequently Asked Questions (FAQ)
+
+**Q1: The tracker flagged my RM 195 dinner — does that mean the transaction was rejected?**
+No — they are two different mechanisms. The **>2× category-average anomaly flag** is advisory: the transaction is recorded and marked `FLAGGED` (badge in Tab 2, listed in `/api/analytics/summary`) so you verify it wasn't a duplicate entry, wrong decimal, or unauthorized charge. The **hard cap** is the rejection: if the expense pushes the category past its `MONTHLY_LIMIT_MYR`, the backend throws `BudgetLimitExceededException` (HTTP 422) and only accepts it when you explicitly tick *Force Override Budget Limit*.
+
+**Q2: My Dining gauge turned amber at 80% mid-month — what should I actually do?**
+Slow that category's spending now. Amber means you've hit your `ALERT_THRESHOLD_PCT` (typically 80% of the monthly limit) and are approaching the 100% hard cap, where the backend starts rejecting transactions outright. Fix categories stuck in amber before month end — the rule of thumb is to review burn-rates monthly and investigate every flagged unusual expense within the week it appears.
+
+**Q3: Where should my RM 220 monthly 20% savings actually go?**
+Follow the 3-tier ladder in order: **Tier 1** — build a RM 500 starter buffer in a **PIDM-insured savings account** at any member bank (never an e-wallet: TNG eWallet/GrabPay balances are not PIDM-protected). **Tier 2** — grow it to ~RM 1,650–1,800 (3 × your RM 550 Needs pillar) in the same insured account. **Tier 3** — only then redirect to long-term compounding via ASNB auto-labur (deposit on or before the 1st to maximize the monthly-minimum-balance dividend) or SSPN, which also earns LHDN relief. Save first on allowance day, then spend.

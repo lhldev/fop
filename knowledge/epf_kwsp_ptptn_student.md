@@ -125,3 +125,37 @@ When the PTPTN Repayment Schedule (JBB) is generated, the borrower's loan detail
 - Check your record via eCCRIS (registered users) or CCRIS kiosks at AKPK offices nationwide.
 
 **Enforcement escalation for default (Act 566):** reminder letters → Notice of Demand (NOD) → civil lawsuit → overseas travel restrictions imposed through the Immigration Department. Targeted travel bans apply to borrowers with arrears exceeding 5 years who are able to repay, and/or with court judgments recorded, and/or working abroad while failing to repay; the full debt must be settled to be removed from the ban (status check at sspi.imi.gov.my). Paying less than the scheduled instalment creates arrears and may trigger enforcement.
+
+## Worked UM Student Case Study & Numerical Walkthrough
+
+### "Gig tutor: RM 200/month into i-Saraan + a RM 28,000 PTPTN Ujrah repayment" (Farah)
+
+**Part A — i-Saraan (government-matched savings).** Farah earns ~RM 1,500/month tutoring SPM students (self-employed, no employer deducting EPF), so she contributes **RM 200/month to i-Saraan**.
+
+- Annual contribution: RM 200 × 12 = **RM 2,400**.
+- Government special incentive at the current **20%** matching rate: RM 2,400 × 20% = **RM 480/year** (cap RM 500/year, RM 5,000 lifetime from 2024; from 2027 Budget 2027 raises this to RM 600/year, RM 6,000 lifetime).
+- **One-ringgit insight:** to capture the full RM 500 she needs RM 2,500/year ≈ **RM 208.33/month** — an extra ~RM 8.33/month buys an extra RM 20/year of free government money (the marginal ringgit still earns 20% instantly).
+- Where the money lands (3-account split, effective 11 May 2024): each RM 200 goes **RM 150 (75%) → Akaun Persaraan, RM 30 (15%) → Akaun Sejahtera, RM 20 (10%) → Akaun Fleksibel**; the government incentive itself is credited to Akaun Persaraan. Akaun Fleksibel is withdrawable any time in multiples of **RM 50** — her emergency valve. (Note: if she later takes a part-time *job* with an employer, statutory EPF deductions apply regardless of student status — i-Saraan is only for income with no employer deducting.)
+
+**Part B — RM 28,000 PTPTN Ujrah loan.** At graduation her Ujrah loan balance is RM 28,000.
+
+- Repayment period (principal RM 22,001–RM 50,000 bracket): **180 months = 15 years** *(per PTPTN's official repayment-period table).*
+- Total Ujrah (flat 1%/year on principal): RM 28,000 × 1% × 15 = **RM 4,200**.
+- Total repayment: RM 28,000 + RM 4,200 = **RM 32,200**.
+- Monthly instalment: RM 32,200 ÷ 180 = **RM 178.89/month** (≈ RM 155.56 principal + RM 23.33 Ujrah).
+- Instalments are due **before the 27th of each month** to be credited to the current month's statement.
+- **12-month grace period:** repayment must begin within 12 months after study ends; **no Ujrah is charged on payments made in the first 12 months**, monthly Ujrah starts from the 13th month, and fully repaying within the grace period avoids Ujrah altogether (Ujrah accrual stops at the settlement date).
+- Cheap channels: **FPX at the PTPTN portal is free** (RM 0 fee, 1-day update) vs RM 1.00 via Maybank2u/agent channels.
+
+**Part C — tying it together (the budget view).** Farah's monthly commitments: RM 200 i-Saraan + RM 178.89 PTPTN = **RM 378.89 ≈ 25% of RM 1,500 gig income**. Alternatives she should know: Akaun Sejahtera (Education Withdrawal) can repay her PTPTN — amount = lower of the outstanding loan or the Sejahtera balance (currently only ~RM 30/month is building there, but family members' — parents, spouse — Sejahtera accounts qualify too); on-time repayment builds a positive CCRIS record (all borrowers due for repayment are listed in CCRIS, not just defaulters), while arrears can escalate to a Notice of Demand and travel restrictions.
+
+## Frequently Asked Questions (FAQ)
+
+**Q1: How much must I put into i-Saraan each month to get the government's full RM 500 grant?**
+RM 2,500 per year ≈ RM 208.33/month at the current 20% rate (RM 3,334/year was needed at the old 15% rate). At RM 200/month you earn RM 480/year; the RM 500/year cap is subject to a RM 5,000 lifetime limit counted from 2024.
+
+**Q2: I just graduated — when must I start repaying PTPTN, and can I dodge the 1% Ujrah?**
+Repayment must begin within 12 months of the loan/study period ending; **no Ujrah is charged on repayments within the first 12 months** (monthly Ujrah starts month 13), and **fully repaying within the grace period waives Ujrah entirely** — on RM 28,000 that is up to RM 4,200 avoided. You do not need to wait for a Repayment Order Notice to start.
+
+**Q3: Can I use EPF savings to pay off my PTPTN?**
+Yes — **Akaun Sejahtera Education Withdrawal** covers PTPTN repayment for yourself or family (spouse, children, parents): the withdrawal is the lower of the outstanding education loan or the whole Sejahtera balance, applied via i-Akaun e-Withdrawal using the Student Reference Number from myPTPTN. Partial sponsorship (e.g., a PTPTN loan) does not disqualify you; full sponsorship does. (Akaun Fleksibel, RM 50 minimum per withdrawal, can also be tapped for any purpose in an emergency.)

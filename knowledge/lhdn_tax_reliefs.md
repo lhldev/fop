@@ -17,7 +17,7 @@ Form BE is the annual income-tax return for resident individuals **without busin
 | Employment income > RM 37,333/year, employment income only, PCB (MTD) already deducted correctly by employer | **Recommended but often no balance due** — must still e-file if you want a refund or to claim reliefs your employer did not account for in PCB | Net tax ≈ what PCB already withheld |
 | Any taxable non-employment income (freelancing, gig, rental, dividends), regardless of amount | **Yes — must file** | Net tax computed on chargeable income |
 | New employee with EPF number but income below threshold | Not required, but registering in MyTax makes future filing easy | RM 0 |
-| Income above RM 34,000/month equivalent (RM 34,001/month after EPF deduction, i.e. RM 412,857+/year gross) | **Yes — mandatory monthly filing** under Section 107D for individuals whose monthly tax deduction after EPF exceeds RM 20,000 | Tax paid monthly |
+| Monthly tax deduction (MTD/PCB) after EPF exceeding **RM 20,000** per month | **Yes — mandatory monthly filing** under Section 107D for individuals whose monthly tax deduction after EPF exceeds RM 20,000 | Tax paid monthly |
 
 ### Why RM 37,333 Is the Zero-Tax Point: The RM 9,000 Relief + RM 400 Rebate
 
@@ -126,3 +126,43 @@ Under **Sections 82 and 82A of the Income Tax Act 1967 (ACP 1967)**, every taxpa
 5. **Keep all supporting documents 7 years** (ss. 82 & 82A ITA 1967) — digital scans in a durable, readable format are sufficient.
 6. **Check your EA form** against reliefs claimed through PCB; e-Filing lets you claim additional reliefs (e.g., Lifestyle, SSPN, education fees) your employer's monthly deductions never accounted for.
 7. **Verify rebate eligibility**: with chargeable income ≤ RM 35,000, claim the RM 9,000 self relief to trigger the RM 400 rebate.
+
+## Worked UM Student Case Study & Numerical Walkthrough
+
+### "The RM 42,000 Fresh Graduate Who Paid RM 0 Tax" (Aina, YA 2025, resident, KL)
+
+Aina starts work in September after graduating from UM. Her first YA covers gross employment income of **RM 42,000**. Her employer's PCB never accounted for her personal relief claims, so she e-files Form BE on MyTax by 30 April. She claims:
+
+| Relief claimed | Amount | Rule applied |
+|---|---|---|
+| Individual & dependent relatives | RM 9,000 | Automatic (para 46(1)(a) ITA 1967) |
+| EPF (mandatory, 11% of RM 42,000 = RM 4,620) | **RM 4,000** | EPF leg capped at RM 4,000 of the RM 7,000 combined EPF + life insurance/Takaful relief |
+| Lifestyle — one laptop (personal use, first device this YA) | RM 2,500 | Single RM 2,500 combined lifestyle cap; one device only, no warranty/accessory costs |
+| Sports equipment & gym membership | **RM 600** | *Separate* additional relief, RM 1,000 cap — NOT part of the RM 2,500 lifestyle pool |
+| **Total reliefs** | **RM 16,100** | |
+
+**Computation (chargeable income = gross − reliefs):**
+
+| Step | Amount |
+|---|---|
+| Gross employment income | RM 42,000 |
+| Less: total reliefs | (RM 16,100) |
+| **Chargeable income** | **RM 25,900** |
+| Tax: 0% on first RM 5,000; 1% × RM 15,000 (5,001–20,000) = RM 150; 3% × RM 5,900 (20,001–25,900) = RM 177 | **RM 327** |
+| Less: RM 400 rebate (chargeable income RM 25,900 ≤ RM 35,000) | (RM 400) |
+| **Net income tax payable** | **RM 0** |
+
+Because tax charged (RM 327) is below the RM 400 rebate, the rebate wipes it out entirely — and the unused RM 73 is **not refundable and not carried forward** (s. 6A(4) ITA 1967). If PCB had withheld RM 327 during the year, e-Filing gets it refunded.
+
+**Why the lifestyle + gym claims mattered (the counterfactual):** with only the automatic RM 9,000 + RM 4,000 EPF reliefs, chargeable income would be RM 42,000 − RM 13,000 = RM 29,000 and tax would be RM 150 + 3% × RM 9,000 = RM 420 — the rebate would leave **RM 20 payable**. The extra RM 3,100 of laptop + gym reliefs pushes tax below the RM 400 rebate line and converts RM 20 of tax into RM 0. Aina keeps every receipt (laptop invoice, gym receipts, EPF EA form) for **7 years** — until at least 31 December 2032 (ss. 82 & 82A ITA 1967).
+
+## Frequently Asked Questions (FAQ)
+
+**Q1: I earn RM 42,000 a year — do I actually have to file Form BE if my net tax is RM 0?**
+Yes. Employment income above **RM 37,333/year (≈ RM 3,111/month)** puts you above the no-filing threshold, and PCB withheld by your employer never accounts for lifestyle, gym, or education reliefs — e-Filing is the only way to claim them and trigger the RM 400 rebate (and any refund of over-withheld PCB). Submit by 30 April via MyTax.
+
+**Q2: "Chargeable income below RM 35,000 = RM 400 rebate" — doesn't that mean everyone under RM 35,000 pays zero tax?**
+No. The rebate is *eligible* up to RM 35,000 chargeable income, but it only zeroes tax when the tax charged is **RM 400 or less — i.e. chargeable income ≤ RM 28,333**. At exactly RM 35,000 chargeable income, tax is RM 150 + 3% × RM 15,000 = RM 600, so the rebate leaves RM 200 payable. "Rebate eligible" and "zero net tax" are two different thresholds.
+
+**Q3: Can I claim lifestyle relief for a second laptop, or my internet bill that's still under my parents' name?**
+No to both. Only **one** personal computer/smartphone/tablet in total qualifies per YA (a second device is disallowed), and the internet subscription must be registered under **your own name** — contributing to a parent's account fails. Extended warranties, repairs, and separately purchased accessories also don't qualify. Gym/sports spending, however, goes under its own separate RM 1,000 relief and does not eat into the RM 2,500 lifestyle cap.

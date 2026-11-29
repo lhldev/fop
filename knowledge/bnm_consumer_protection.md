@@ -99,3 +99,37 @@ If your dispute with a bank, insurer, takaful operator or e-money issuer is unre
 | BNM complaints & enquiries (BNMLINK) | 1-300-88-5465 / bnmlink.bnm.gov.my |
 | BNM FCA (unlicensed entities) watchlist | bnm.gov.my/financial-consumer-alert-list |
 | FMOS (successor to OFS, from 1 Jan 2025) | fmos.org.my / +603-2272-2811 |
+
+## Worked UM Student Case Study & Numerical Walkthrough
+
+### "RM 1,800 fake-job task scam — the first 24 hours" (Aishah, Year 2 UM student)
+
+**Scenario.** Aishah sees a Telegram campus-group post: *"Kerja mudah RM 300 sehari — Telegram task job."* To "unlock tasks" she transfers a **RM 1,800** activation deposit at **2:15pm** via DuitNow to a bank account the "recruiter" provides. At 2:40pm the "task dashboard" goes dark and the recruiter's account stops replying.
+
+**The 24-hour SOP timeline (with the numbers that matter):**
+
+| Time | Action | Why the number matters |
+|---|---|---|
+| 2:45pm | **Kill Switch** in the banking app | Suspends online banking + cards from one access point — freezes her ability to transact, and blocks a scammer from raising her transfer limit (a limit increase only takes effect after a 12-hour cooling-off, so the window to block it is real) |
+| 2:50pm | Bank's **24/7 scam hotline** (directory: abm.org.my/directory) | Funds can move through mule accounts in **under one hour** — her call is 35 minutes after the transfer |
+| 3:05pm | **NSRC 997** | Emergency line, now 24/7; report within **24 hours** of discovery; NSRC coordinates immediate freezing of mule accounts |
+| Same day | **Police report** at the nearest station | Per the NFCC FAQ, without a police report "follow-up action cannot be carried out by the police"; a 997 call may be registered as a report post-PDRM takeover, but lodge one anyway if unsure |
+| Same day | Screenshots: chats, transfer slip, account number, phone number, APK/app name | Evidence pack for the investigating officer (IO) and the bank |
+| Before any future payment | **SemakMule** (semakmule.rmp.gov.my) pre-check of payees | "No Records Found" means not yet reported — **not** safe |
+
+**Escalation if the bank's final decision is unsatisfactory:** Stage 1 bank **Complaints Unit** (mandatory first — BNMLINK rejects complaints that skipped it) → Stage 2 **BNMLINK 1-300-88-5465** if no response within **14 days** → Stage 3 **FMOS** (free, banking dispute jurisdiction **RM 250,000** — far above her RM 1,800; file within 6 months of the bank's final decision). The historical OFS sub-limit for unauthorized transactions pre-2025 was RM 25,000.
+
+**Mule-account warning built into the same scam:** the "job" also asked her to *receive* money and forward it. Receiving/transferring other people's money makes her own account a mule account — Penal Code s.424A–424D (in force 30 Oct 2024) and AMLA 2001 exposure attach **even if you "only let them use it."**
+
+**Golden rule (the exam answer):** BNM, NSRC and PDRM never ask for OTP/TAC/passwords and never ask you to move money to a "safe account" (akaun selamat) — anyone who does is a scammer.
+
+## Frequently Asked Questions (FAQ)
+
+**Q1: The "bank officer" on the phone asked for my TAC to stop a scam — real or fake?**
+Fake. BNM, NSRC, PDRM and banks never request OTP/TAC, passwords, or transfers to a safe account. Hang up, activate the Kill Switch, and call the bank's official 24/7 hotline yourself. (Secure-device authorisation replaced SMS OTP for transfers under BNM's 5 countermeasures.)
+
+**Q2: It's been more than 24 hours since I was scammed — too late to report?**
+No. Still call your bank's fraud hotline immediately; 997 reporting "within 24 hours" maximises the chance funds are traced and held (mule hops can take under an hour), but late reporting is still actionable. Follow-ups go to the assigned PDRM IO/district JSJK — 997 is an emergency line, not a case follow-up channel.
+
+**Q3: My friend offered me RM 150 to "borrow" my bank account for a week — is that a problem?**
+Yes, it is a crime. Lending/renting/selling your account (or e-wallet login) makes it a mule account: account closure, blacklisting from opening future accounts, and criminal liability under Penal Code 424A–424D and AMLA 2001 — even if you only "let them use it."

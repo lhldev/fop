@@ -161,3 +161,33 @@ The key exam-ready distinction: **PIDM protection covers deposits at member bank
 | Emergency savings | PIDM-insured bank deposit (RM 250,000 cover) — not an e-wallet, not GO+ |
 | Idle pocket money earning a little | GO+ (RM 10 minimum, instant) with eyes open: SC-regulated investment, no PIDM protection |
 | Suspected FPX/phishing fraud | Kill Switch, bank 24/7 hotline, then NSRC 997 |
+
+## Worked UM Student Case Study & Numerical Walkthrough
+
+### "Splitting a RM 1,200 monthly allowance across MAE + TNG eWallet with zero reload fees" (Daniel, UM student)
+
+**Scenario.** Daniel receives a RM 1,200 monthly allowance into his Maybank savings account. In month 1 he reloads the entire RM 1,200 into TNG eWallet **using his credit card** — the default tap.
+
+**What that costs (the wrong way):**
+
+- Credit-card reload fee: **1%** (Malaysian-issued cards) → RM 1,200 × 1% = **RM 12 lost per month**, and RM 12 × 12 = **RM 144 per year**, buying nothing.
+- Worse: the entire RM 1,200 becomes **Non-Transferable Balance** — credit-card-funded e-money cannot be DuitNow-transferred back to his bank or to a friend. Converting it back to transferable money later costs **another 1%** via a TNG Reload PIN. The wallet charges RM 2.50 per 365 days of inactivity on top, and wallet balances (like GO+ money) carry **no PIDM protection**.
+
+**The free way (RM 0 in fees, fully transferable):**
+
+1. Keep RM 800 in Maybank/MAE: rent and bills paid by DuitNow Transfer (free up to RM 5,000 per transaction — his RM 500 rent share qualifies) and FPX for the phone bill (RM 0 consumer fee).
+2. Reload TNG eWallet with **RM 100 weekly × 4 = RM 400/month** from his bank account via **DuitNow Transfer** to the wallet's own DuitNow account number — free (DuitNow/debit/bank reloads are free; only credit-card reloads carry the 1% fee) and the money lands in **Transferable Balance**.
+3. Verify the masked recipient name on first-time DuitNow transfers — the built-in anti-mistake/anti-scam check.
+
+**Savings math:** RM 400/month of wallet spend reloaded the right way instead of by credit card saves RM 400 × 1% = RM 4/month, i.e. RM 48/year; had he kept loading the full RM 1,200 by credit card, the avoidable cost is **RM 144/year**. Even Maybank's optional MAE Visa Debit Card (RM 8 annual fee, which raises the MAE wallet cap to RM 10,000) costs RM 144 ÷ RM 8 = 18× less than one year of careless credit-card reloads. DuitNow QR at the mamak and campus stall is RM 0 for the payer (the merchant, not the student, pays the MDR).
+
+## Frequently Asked Questions (FAQ)
+
+**Q1: Why was I charged RM 1 (or more) when I topped up my TNG eWallet?**
+A 1% fee applies to reloads from Malaysian-issued **credit cards** (up to 2.6% for foreign cards). Reloads from a bank account, DuitNow, FPX, debit card or Reload PIN are free — always fund the wallet from your bank/debit to pay RM 0.
+
+**Q2: Is DuitNow really free, even for big transfers?**
+Free for transactions **up to RM 5,000**; above RM 5,000 a RM 0.50 fee *may* apply, and many banks waive it (check your bank's fee page). DuitNow QR is always RM 0 for the payer — the merchant pays the MDR. For rent-style large splits, staying under RM 5,000 per transfer keeps it free.
+
+**Q3: Is the money in my TNG eWallet (or GO+) protected like a bank deposit?**
+No. TNG/Grab/Boost wallet balances are non-bank e-money and **GO+ is an SC-regulated money market fund — neither is PIDM-insured**. Only bank deposits are PIDM-protected (up to RM 250,000 per depositor per member bank). Safe allocation: emergency fund in a PIDM-insured savings account (MAE counts — it sits inside Maybank), weekly spending in the e-wallet, only idle pocket money in GO+.

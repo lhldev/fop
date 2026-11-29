@@ -143,7 +143,7 @@ Auto Labur of RM 100/month (auto-converted to 100 units at RM 1.00) with no with
 |---|---|---|
 | Total Monthly Minimum Balances | 50,000 + 50,100 + 50,200 + ... for 12 months (each month's MMB = 50,000 + 100 x months elapsed) | 606,600 units |
 | Average monthly balance | 606,600 / 12 | 50,550 units |
-| Distribution at FY2025 rate | 50,550 units x 5.75 sen | **RM 2,906.64** |
+| Distribution at FY2025 rate | 50,550 units x 5.75 sen | **RM 2,906.63** |
 
 ### 3.3 Optimal Deposit and Withdrawal Timing
 
@@ -153,7 +153,7 @@ Auto Labur of RM 100/month (auto-converted to 100 units at RM 1.00) with no with
 | **Withdraw** | At the **start of the next month** (on/after the 1st) — never at month end | A withdrawal on the 25th–31st drags that entire month's MMB down to the post-withdrawal balance, forfeiting a month of distribution on the withdrawn amount |
 | **Year-end** | Complete deposits before ASNB's year-end cut-off (inferred window, commonly late December) | Transactions near the annual distribution computation date may not count toward that year's MMB; deposits after the cut-off count only toward the following year's distribution (interpretation of ASNB's year-end processes) |
 
-**Deposit timing math (RM 1.00/unit example):** two investors each hold 1,000 units; Investor A deposits 200 units on the 1st of every month, Investor B on the 10th. After 12 months, A's total MMB is 27,600 units vs B's 25,200 units — at 5.75 sen, A earns RM 132.25 vs B's RM 120.75, i.e. **RM 11.50 more purely from deposit timing**.
+**Deposit timing math (RM 1.00/unit example):** two investors each hold 1,000 units; Investor A deposits 200 units on the 1st of every month, Investor B on the 10th. After 12 months, A's total MMB is 27,600 units (average 2,300 units) vs B's 25,200 units (average 2,100 units) — at 5.75 sen on the average monthly balance, A earns RM 132.25 vs B's RM 120.75, i.e. **RM 11.50 more purely from deposit timing**.
 
 **Withdrawal timing math:** a 15,000-unit account withdrawing 5,000 units on the last day of April gets April's MMB = 10,000 units. Waiting until 1 May keeps April's MMB at 15,000 (May's drops to 10,000 instead) — roughly **RM 20+ more dividend** just by waiting a few days.
 
@@ -164,3 +164,41 @@ Auto Labur of RM 100/month (auto-converted to 100 units at RM 1.00) with no with
 3. **ASB/ASM are investments, not deposits:** no PIDM protection, but the fixed RM 1.00 price and RM 0 sales charge make them a stable long-term compounder via reinvested distributions.
 4. **Maximise ASNB distributions with calendar discipline:** deposit by the 1st, withdraw after the 1st, and never empty the account before the distribution announcement.
 5. **Diversify protection across member banks** if balances exceed RM 250,000; the limit applies per depositor per member bank.
+
+## Worked UM Student Case Study & Numerical Walkthrough
+
+### "The RM 5,000 ASB Account and the Mid-Month Withdrawal Penalty" (Farid, ASB FY2025)
+
+Farid, a UM student, holds **5,000 units (RM 5,000)** in ASB (Amanah Saham Bumiputera) from 1 January. In **August** he withdraws **RM 2,000** on the **20th** to cover a laptop, then re-deposits the RM 2,000 on **15 September**. ASB FY2025 pays 5.20 sen distribution + 0.55 sen bonus = **5.75 sen** per unit.
+
+**Monthly Minimum Balance (MMB / baki terendah bulanan) walk-through:**
+
+| Month | Events | MMB (units) |
+|---|---|---|
+| Jan – Jul | No activity | 5,000 each (7 months) |
+| Aug | Withdrawal on 20th → **immediately lowers** August's MMB | **3,000** |
+| Sep | Deposit on 15th → does **NOT** raise September's MMB (counts only from Oct) | **3,000** |
+| Oct – Dec | Balance restored | 5,000 each (3 months) |
+
+**Dividend computation:**
+
+| Step | Calculation | Result |
+|---|---|---|
+| Sum of 12 MMBs | 35,000 + 3,000 + 3,000 + 15,000 | 56,000 units |
+| Average monthly balance | 56,000 ÷ 12 | 4,666.67 units |
+| Distribution at FY2025 rate | 4,666.67 × 5.75 sen | **RM 268.33** (reinvested as extra units, credited 1 Jan 2026) |
+
+**The timing penalty:** the mid-month withdrawal plus mid-next-month re-deposit cost him **two months** of reduced MMB instead of one. If Farid had withdrawn on **1 August** and re-deposited by **30 August**, September's MMB would return to 5,000: sum = 58,000, average 4,833.33 units, dividend **RM 277.92** — **RM 9.58 more** for identical balances, purely from transaction timing. (Never withdrawing at all: 5,000 × 5.75 sen = RM 287.50.) He also keeps 3,000 units at FYE, so he retains the full distribution; emptying the account before the announcement would forfeit it.
+
+**Separate protection note:** Farid's other RM 5,000 sits in a conventional savings account at a PIDM member bank — automatically insured up to **RM 250,000 per depositor per member bank** (free, no application). The ASB RM 5,000 enjoys **no PIDM protection** — ASNB funds are unit trusts, not deposits.
+
+## Frequently Asked Questions (FAQ)
+
+**Q1: Is my RM 5,000 in ASB protected by PIDM like my bank savings?**
+No. ASB/ASM are ASNB fixed-price unit trusts — PIDM's rules explicitly exclude unit trusts, so there is no deposit insurance. Their safety comes from the fixed RM 1.00 unit price and zero sales/repurchase charge, not from PIDM. Bank deposits (including licensed digital banks like GXBank) are insured up to RM 250,000 per depositor per member bank; e-wallets and crypto are not.
+
+**Q2: I deposited RM 500 into ASB on the 15th — does it earn this month's dividend?**
+No. The dividend uses the **monthly minimum balance**: a deposit made mid-month does not raise that month's MMB — it only counts from the next month. Deposit **on or before the 1st** (e.g., auto-labur timed to allowance day) so it counts immediately.
+
+**Q3: I withdrew all my ASB units in December to pay for something — do I still get the dividend announced in January?**
+No. All unit holders need a **minimum balance of at least 1 unit at the financial year end** to receive the distribution; an account emptied before the announcement forfeits it. Withdraw what you need but always leave at least 1 unit, and time withdrawals for on/after the 1st of a month so you don't drag that month's MMB down.
