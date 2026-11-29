@@ -1,20 +1,116 @@
-KWSP|EPF (KWSP), i-Saraan, PTPTN, Ujrah, SSPN student guide|https://www.kwsp.gov.my|2025-06-01
-# EPF (KWSP), PTPTN and student financing
+KWSP-PTPTN|EPF (KWSP) 3-Account Restructuring, i-Saraan & PTPTN Student Loan Repayment Guide|https://www.kwsp.gov.my/|2025-10-15
+# EPF (KWSP) 3-Account Restructuring, i-Saraan & PTPTN Student Loan Repayment Guide
 
-## EPF / KWSP accounts
-The Employees Provident Fund (EPF, Kumpulan Wang Simpanan Pekerja) is Malaysia's mandatory retirement savings scheme. Since 11 May 2024, members below 55 have three accounts with a 75:15:10 contribution split:
-- **Akaun Persaraan** (formerly Account 1, retirement account) — 75%, locked until retirement.
-- **Akaun Sejahtera** (formerly Account 2) — 15%, withdrawable for housing, education, health, takaful insurance and hajj, plus age-50 partial withdrawal.
-- **Akaun Fleksibel** (Account 3, flexible account) — 10%, withdrawable any time with a minimum RM 50 withdrawal.
+This guide consolidates the KWSP (Kumpulan Wang Simpanan Pekerja, Employees Provident Fund / EPF) 3-account restructuring effective 11 May 2024, the i-Saraan voluntary-contribution matching incentive for students, freelancers and gig workers, and PTPTN (Perbadanan Tabung Pendidikan Tinggi Nasional, National Higher Education Fund Corporation) Ujrah loan repayment rules for Malaysian university students and fresh graduates. Prepared for the Universiti Malaya FOP Track 8 student budget & expense tracker.
 
-## i-Saraan — voluntary contributions for gig workers and students with side income
-i-Saraan is the EPF/KWSP voluntary contribution (caruman sukarela) scheme for the self-employed, gig workers and those without fixed income. Effective 1 January 2025, the government matching incentive is 20% of annual contributions, capped at RM 500 per year and a lifetime limit of RM 5,000 (or until age 60). Contributions are flexible — any amount, any time.
-- Related schemes: i-Suri for housewives (50% matching, max RM 300/year).
+## KWSP (EPF) 3-Account Structure
 
-## PTPTN study loans and Ujrah
-PTPTN (Perbadanan Tabung Pendidikan Tinggi Nasional, National Higher Education Fund Corporation) finances higher education. Loans carry a 1% Ujrah (kos upah, monthly service charge / caj perkhidmatan) — effectively an interest cap for Islamic financing — with no charge during the first year after graduation. Repay via FPX online banking, salary deduction or the myPTPTN app.
-- **First Class (Kelas Pertama) exemption**: graduates with a First Class Honours Bachelor's Degree (Ijazah Sarjana Muda Kelas Pertama) from 2019 onwards may apply for full loan repayment exemption (pengecualian bayaran balik) via myPTPTN within 12 months of convocation.
-- **Ujrah waiver**: fully repaying the loan before the service-charge period begins avoids Ujrah altogether.
+### Contribution Split (Effective 11 May 2024)
 
-## SSPN education savings
-SSPN (Simpan SSPN, Skim Simpanan Pendidikan Nasional / National Education Savings Scheme) deposits with PTPTN earn annual dividends and qualify for LHDN income-tax relief of up to RM 8,000 per year on net deposits (SSPN Prime for savings-with-savings, SSPN Plus for savings-with-financing).
+All EPF members below age 55 were restructured from two accounts into three. Every new contribution after 11 May 2024 is credited in the ratio 75:15:10, and the same annual dividend rate applies to all three accounts (no dividend differentiation).
+
+| Account | Former Name | Share of New Contributions | Purpose | Minimum Balance / Withdrawal |
+|---|---|---|---|---|
+| Akaun Persaraan | Account 1 | 75% | Retirement savings; locked until age 55 (except approved FMI investment schemes) | Not withdrawable before 55 |
+| Akaun Sejahtera | Account 2 | 15% | Pre-retirement life-cycle withdrawals (housing, education, health, takaful, hajj, age 50) | Subject to EPF terms per withdrawal purpose |
+| Akaun Fleksibel | Account 3 | 10% | Short-term needs; any time, any purpose | Minimum RM 50 per withdrawal |
+
+- **Akaun Fleksibel** started at a RM 0 balance on 11 May 2024 and is funded by the 10% share of new contributions. Withdrawals are made via the KWSP i-Akaun app/portal or EPF offices and paid directly to the member's own active bank account, in multiples of at least RM 50.
+- A one-time **initial amount transfer** from Akaun Sejahtera to Akaun Fleksibel ran 12 May 2024 – 31 Aug 2024 (opt-in, irreversible): Akaun Sejahtera balances ≥ RM 3,000 moved 10/30 to Fleksibel and 5/30 to Persaraan; balances ≤ RM 1,000 moved entirely to Fleksibel; balances of RM 1,001–RM 3,000 moved RM 1,000 to Fleksibel with the remainder retained. This option was removed from 1 September 2024.
+- Inter-account transfers are **one-directional only** (Fleksibel → Sejahtera, Fleksibel → Persaraan, Sejahtera → Persaraan) with no reversal and no amount limit. At age 55 all three accounts merge into **Akaun 55**; contributions after age 55 go to **Akaun Emas** (accessible at 60).
+
+### Akaun Sejahtera Withdrawal Rules
+
+| Withdrawal Purpose | Key Conditions |
+|---|---|
+| Housing | Home purchase, construction, or housing-loan reduction, subject to EPF rules |
+| Education | Tuition fees for self or family, and PTPTN loan repayment (see next section) |
+| Health | Medical treatment costs for critical illness for self/family |
+| Insurance / Takaful protection | Takaful/insurance premium payment for self |
+| Hajj | Hajj expenses for self or spouse |
+| Age 50 | Partial withdrawal of part of the balance at age 50 |
+
+### Education Withdrawal for University Tuition and PTPTN Repayment
+
+Akaun Sejahtera (formerly Account 2) Education Withdrawal can pay university tuition fees **and repay PTPTN loans**, for the member or family (spouse, children, parents):
+- Amount: the total tuition fees or outstanding education loan **or** the entire Akaun Sejahtera balance, **whichever is lower**.
+- Eligibility: EPF member below age 55 with Akaun Sejahtera savings; the student must pursue or have completed Certificate Level 3, diploma or higher; a member is **not eligible if the student already has full sponsorship/loan** — partial sponsorship/loan is fine, so PTPTN borrowers qualify.
+- Mechanics: apply online via EPF i-Akaun e-Withdrawal (selecting the relationship, e.g. "EPF Member with PTPTN Borrower", and entering the Student Reference Number from myPTPTN). No withdrawal limit or processing fee; repeat withdrawals are allowed (e.g. every semester/academic year). First-time applicants do fingerprint verification at an EPF branch (result via SMS in 3–5 working days); PTPTN processes received payments in 7–14 working days.
+
+## KWSP i-Saraan for Students, Freelancers and Gig Workers
+
+i-Saraan is the EPF voluntary contribution (caruman sukarela) scheme for self-employed persons, gig workers, freelancers and those without fixed income — including students with side income. It is also how any contributor without a fixed wage funds their EPF accounts.
+
+**Important for student part-time workers:** student status does **not** exempt part-time employment from EPF. KWSP's published rules list part-time, temporary, contract and probationary employees as liable for mandatory EPF contributions, and the First Schedule exemption categories (nomadic aborigines, most domestic servants, out-workers, detainees, Members of Administration, certain expatriates, persons above 75) do not include students. A student who is an employee has statutory deductions; i-Saraan is for income where no employer is deducting.
+
+### Government Matching Incentive
+
+Malaysian citizens below 60 contribute voluntarily under i-Saraan and receive a government matching incentive (insentif padanan kerajaan):
+
+| Period | Matching Rate | Annual Cap | Lifetime Cap |
+|---|---|---|---|
+| From 1 January 2024 (Budget 2024) | 15% | RM 500 per year | RM 5,000 |
+| Current (from Budget 2025) | 20% | RM 500 per year | RM 5,000 (or until age 60, whichever comes first) |
+
+- The 15% rate (effective 1 January 2024) was raised to 20% under Budget 2025; both keep the same RM 500/year and RM 5,000 lifetime caps. The lifetime cap counts incentives from 2024 onwards.
+- **To maximize the RM 500 annual grant at the 15% rate**, a member must contribute at least **RM 3,334 per year, i.e. about RM 278 per month** (RM 500 ÷ 0.15 ≈ RM 3,333.33; monthly ≈ RM 3,334 ÷ 12 ≈ RM 278). At the current 20% rate, only RM 2,500 per year (≈ RM 208 per month) is needed.
+- Contributions are flexible — any amount, any time. The combined annual limit on voluntary top-ups across i-Saraan, i-Simpan and similar schemes is RM 100,000 per year, with a minimum contribution as low as RM 1 depending on the channel.
+- Related scheme: **i-Suri** for housewives (50% matching, up to RM 300/year).
+
+### Student Strategy
+
+A student with gig or freelance income (e.g. freelance work, e-commerce, delivery) should treat i-Saraan as an enforced savings vehicle: the government grant is a guaranteed return on top of the EPF dividend, and contributions build Akaun Persaraan/Sejahtera/Fleksibel balances usable later for PTPTN repayment (via Akaun Sejahtera education withdrawal) or emergencies (via Akaun Fleksibel).
+
+## PTPTN Study Loans and Ujrah
+
+### 1% Ujrah Flat-Rate Mechanics
+
+PTPTN loans use the shariah-compliant **Ujrah** (service charge / kos upah) — a flat 1% per year on the principal, approved by the National Fatwa Committee (Majlis Fatwa Kebangsaan) on 28 July 2008 and effective 1 June 2008, replacing the earlier 3%/5%-per-year admin cost charged on reducing balance (which still applies to older unconverted conventional loans).
+
+| Item | Rule |
+|---|---|
+| Rate | Flat 1% per year on the outstanding principal at the start of the repayment schedule (not reducing balance) |
+| Total Ujrah | Principal × 1% × repayment years (e.g. RM 19,432 over 10 years ⇒ RM 1,943.20 Ujrah, ≈ RM 16.19/month, total instalment ≈ RM 178.13/month) |
+| Accrual | Ujrah accrues only until the early-settlement date — full early settlement stops further Ujrah |
+| Shariah basis | National Fatwa Committee decision 28 July 2008; Cabinet approved 6 August 2008 |
+
+### 12-Month Graduation Grace Period
+
+Repayment must begin **within 12 months after the loan period ends** (end of disbursement/study), and borrowers do **not** need to wait for a Repayment Order Notice before starting:
+- No Ujrah is charged on repayments made within the first 12 months.
+- Monthly Ujrah is imposed from the **13th month** onwards.
+- Fully repaying the loan within the grace period avoids Ujrah altogether (Ujrah waiver).
+- Monthly instalments are due before the 27th of each month to be credited to the current month's statement.
+- The Repayment Schedule (Jadual Bayaran Balik, JBB — viewable in myPTPTN under e-Services > Loan Repayment) lists principal, Ujrah, total loan, outstanding balance and repayment period.
+
+### First-Class Honours (Kelas Pertama) Full Exemption
+
+Full loan repayment exemption (pengecualian bayaran balik) for First Class Honours graduates (Ijazah Sarjana Muda Kelas Pertama):
+
+| Criterion | Requirement |
+|---|---|
+| Qualification | Full-time Bachelor's degree with First Class Honours conferred by an IPTA (public university) Senate — IPTS/private graduates are not covered |
+| Duration | Studies completed within the period set in the PTPTN loan offer document |
+| Sponsorship | No overlap with another sponsorship/loan for the same study period |
+| Household income | From 1 January 2026 (Budget 2026): restricted to B40/M40 families — single borrowers count income of borrower + parents/guardian; married borrowers count borrower + spouse (DOSM Household Expenditure Survey methodology) |
+| Application window | Via myPTPTN within 12 months of the convocation date; late applications are not considered |
+| CGPA | PTPTN sets no fixed CGPA — First Class is whatever the university's Senate confers (a confirmation letter is required if the scroll does not state the class) |
+| Approval | Subject to the Government's current financial position; not automatic. Diploma loans and any portion overlapping another sponsor are not exempted |
+
+Note: before 1 January 2026 the exemption applied more broadly to first-class IPTA graduates; graduates who completed earlier should confirm their eligibility directly with PTPTN.
+
+### Repayment Channels
+
+- FPX online banking, counters, JomPAY, e-wallets and the myPTPTN app.
+- **Salary deduction**: apply via myPTPTN; under Section 29 of the PTPTN Act 1997 (Act 566) employers must deduct monthly repayments once notified in writing by PTPTN or LHDN (employer penalty for non-compliance: fine up to RM 20,000 or 1 year imprisonment, or both); compulsory for civil servants, and mandatory if nothing is paid within 14 days of PTPTN's "Arahan Rundingan" letter.
+- **EPF (KWSP) withdrawal**: Akaun Sejahtera Education Withdrawal as described above — by the borrower or family members (spouse, children, parents).
+- **Deferment (penangguhan)**: available via myPTPTN for unemployed or full-time-studying Ujrah borrowers (typically 6 months per approval, up to 24 months for unemployment); no Ujrah is charged during approved deferment, but the borrower remains listed in CCRIS.
+
+### CCRIS Credit Report Consequences of Defaulting
+
+When the PTPTN Repayment Schedule (JBB) is generated, the borrower's loan details (loan amount, arrears, repayment status) are sent to Bank Negara Malaysia and recorded in **CCRIS** (Central Credit Reference Information System), updated usually monthly:
+- **All borrowers whose repayment is due are listed in CCRIS — not only those in arrears.** On-time repayment reflects positively on the credit record.
+- Arrears lower the credit score and hinder future borrowing: home, vehicle and personal loans and credit cards. Banks treat the PTPTN record as an early benchmark before approving other credit.
+- Check your record via eCCRIS (registered users) or CCRIS kiosks at AKPK offices nationwide.
+
+**Enforcement escalation for default (Act 566):** reminder letters → Notice of Demand (NOD) → civil lawsuit → overseas travel restrictions imposed through the Immigration Department. Targeted travel bans apply to borrowers with arrears exceeding 5 years who are able to repay, and/or with court judgments recorded, and/or working abroad while failing to repay; the full debt must be settled to be removed from the ban (status check at sspi.imi.gov.my). Paying less than the scheduled instalment creates arrears and may trigger enforcement.
