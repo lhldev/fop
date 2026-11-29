@@ -1,4 +1,4 @@
-LHDN|LHDN Individual Income Tax Reliefs, Lifestyle Claims & Student Filing Guide (YA 2024/2025)|https://www.hasil.gov.my/en/individu/pelepasan-cukai/|2025-01-15
+LHDN|LHDN Individual Income Tax Reliefs, Lifestyle Claims & Student Filing Guide (Pelepasan & Rebat Cukai Individu, YA 2024/2025)|https://www.hasil.gov.my/en/individu/pelepasan-cukai/|2026-11-29
 # LHDN Individual Income Tax Reliefs, Lifestyle Claims & Student Filing Guide (YA 2024/2025)
 
 This guide explains when a Malaysian student with part-time income or a fresh graduate entering the workforce must file Form BE via e-Filing (MyTax, https://mytax.hasil.gov.my), and how reliefs (pelepasan cukai — deductions that reduce *chargeable income*) and rebates (rebat cukai — deductions that reduce *tax payable* ringgit-for-ringgit) work for the Year of Assessment (YA) 2024 and YA 2025. LHDN (Lembaga Hasil Dalam Negeri Malaysia, Inland Revenue Board of Malaysia, branded HASiL) is the authority; figures are drawn from the HASiL tax-relief tables, Public Ruling (PR) No. 3/2023 and PR No. 4/2024, and the Ministry of Finance Budget 2025 tax measures. Reliefs are only available to **tax-resident individuals** assessed in their own name; non-residents are taxed at a flat 30% with no reliefs.
@@ -21,7 +21,7 @@ Form BE is the annual income-tax return for resident individuals **without busin
 
 ### Why RM 37,333 Is the Zero-Tax Point: The RM 9,000 Relief + RM 400 Rebate
 
-The **RM 400 rebate** (Section 6A(2)(a) ITA 1967) applies to a resident individual who claimed the RM 9,000 individual-and-dependent-relatives relief and whose **chargeable income does not exceed RM 35,000**. However, the rebate only reduces tax to **zero** when the tax charged is RM 400 or less — which happens at **chargeable income ≤ RM 28,333**. Because chargeable income = gross income − RM 9,000 relief, gross employment income of **RM 37,333/year (RM 3,111/month)** produces exactly RM 400 of tax, which the rebate wipes out to RM 0. Above that, net tax grows at roughly 3% of chargeable income.
+The **RM 400 rebate (rebat cukai)** (Section 6A(2)(a) ITA 1967) applies to a resident individual who claimed the RM 9,000 individual-and-dependent-relatives relief and whose **chargeable income does not exceed RM 35,000**. However, the rebate only reduces tax to **zero** when the tax charged is RM 400 or less — which happens at **chargeable income ≤ RM 28,333**. Because chargeable income = gross income − RM 9,000 relief, gross employment income of **RM 37,333/year (RM 3,111/month)** produces exactly RM 400 of tax, which the rebate wipes out to RM 0. Above that, net tax grows at roughly 3% of chargeable income.
 
 **Worked example — single fresh graduate, YA 2024/2025, resident, employment income only:**
 
@@ -59,7 +59,7 @@ The scale rates are identical for YA 2024 and YA 2025 (Budget 2024's 2-point cut
 |---|---|---|
 | Individual & dependent relatives | **RM 9,000** | Automatic for every resident individual assessed in own name (para 46(1)(a) ITA 1967) |
 | Education fees (self) | **RM 7,000** | Includes a **RM 2,000 sub-limit for upskilling/self-enhancement** courses (YA 2023–YA 2026, body recognised under Act 652); degree-level (limited fields), Master's/PhD (any field) |
-| Lifestyle (restricted) | **RM 2,500** | Laptop/smartphone/tablet, books/journals/magazines/newspapers, internet subscription, skill/personal-development course fees — for use of self, spouse or child |
+| Lifestyle (restricted) | **RM 2,500** | Pelepasan cukai gaya hidup: laptop/smartphone/tablet, books/journals/magazines/newspapers, internet subscription, skill/personal-development course fees — for use of self, spouse or child |
 | Sports equipment & gym (additional) | **RM 1,000** | Separate from Lifestyle: sports equipment, facility rental/entrance fees, competition registration, gym membership/training (Sports Development Act 1997) |
 | EPF (mandatory + voluntary) + Life insurance/Takaful | **RM 4,000 + RM 3,000** | Combined cap RM 7,000: (a) EPF contributions limited to RM 4,000 (mandatory EPF from EA form counts); (b) life insurance/family takaful + additional voluntary EPF limited to RM 3,000 |
 | Medical expenses & mental health (self/spouse/child) | **RM 10,000** | Serious diseases, fertility treatment, vaccination (≤ RM 1,000), dental (≤ RM 1,000), full medical examination including **mental health examination/consultation** and COVID-19 self-test kits (≤ RM 1,000), child learning-disability assessment (RM 4,000 YA 2024 / RM 6,000 YA 2025) |
@@ -68,9 +68,9 @@ The scale rates are identical for YA 2024 and YA 2025 (Budget 2024's 2-point cut
 | Education & medical insurance premium | RM 3,000 (YA 2024) / **RM 4,000 (YA 2025)** | Increased from RM 3,000 to RM 4,000 effective YA 2025 per Budget 2025 |
 | Individual rebate (rebat) | **RM 400** | Reduces tax payable directly; chargeable income ≤ RM 35,000; not refundable, not carried forward |
 
-## Lifestyle Relief (RM 2,500) — What Qualifies and What Does Not
+## Lifestyle Relief (Pelepasan Cukai Gaya Hidup, RM 2,500) — What Qualifies and What Does Not
 
-The Lifestyle relief (para 46(1)(k) ITA 1967) allows a restricted RM 2,500 per YA across four categories, for the use/benefit of **self, spouse or child**. All four categories share the single RM 2,500 combined cap (there is no separate cap per category).
+The Lifestyle relief (pelepasan gaya hidup, para 46(1)(k) ITA 1967) allows a restricted RM 2,500 per YA across four categories, for the use/benefit of **self, spouse or child**. All four categories share the single RM 2,500 combined cap (there is no separate cap per category).
 
 ### Qualifying Expenditure (RM 2,500 Combined)
 

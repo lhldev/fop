@@ -225,6 +225,8 @@ const SYNONYM_GROUPS = [
   ["PIDM", "Perbadanan Insurans Deposit Malaysia", "Malaysia Deposit Insurance Corporation", "deposit insurance", "insurans deposit", "perlindungan deposit"],
   ["RM250,000", "250000", "250k", "deposit protection limit", "had perlindungan"],
   ["ASNB", "Amanah Saham Nasional Berhad", "PNB", "Permodalan Nasional Berhad", "unit trust", "dana unit amanah"],
+  ["MMB", "Monthly Minimum Balance", "baki terendah bulanan", "baki minimum bulanan", "minimum monthly balance"],
+  ["dividend", "dividen", "pengagihan", "income distribution", "distribution"],
   ["ASB", "Amanah Saham Bumiputera", "ASB 2"],
   ["ASM", "Amanah Saham Malaysia", "ASM 2 Wawasan", "ASM 3"],
   // Cluster 7 — student budgeting & living costs
@@ -233,6 +235,9 @@ const SYNONYM_GROUPS = [
   ["Menu Rahmah", "Menu Rahmah RM5", "makan murah", "Payung Rahmah", "KPDN"],
   ["My50", "My 50", "My50 pass", "pas My50", "travel pass", "pas pengangkutan"],
   ["Kolej Kediaman", "residential college", "student hostel", "asrama", "dormitory", "student accommodation"],
+  ["emergency fund", "tabung kecemasan", "dana kecemasan", "emergency buffer", "rainy day fund"],
+  ["student", "pelajar", "mahasiswa", "university student", "pelajar universiti"],
+  ["RapidKL", "Rapid KL", "MyRapid"],
   ["belanjawan", "bajet", "budget", "perbelanjaan", "expenses", "wang saku", "allowance", "simpanan", "savings"],
 ];
 

@@ -1,5 +1,4 @@
-AKPK-UM-BUDGET|Malaysian University Student 50/30/20 Budgeting Framework & Klang Valley Living Cost Guide|https://www.akpk.org.my/|2026-11-29
-
+KWSP-UM-BUDGET|Malaysian University Student 50/30/20 Budgeting Framework & Klang Valley Living Cost Guide (Panduan Belanjawan Pelajar & Kos Hidup Lembah Klang)|https://www.kwsp.gov.my/documents/d/guest/booklet-belanjawanku-2026-en|2026-11-29
 # Malaysian University Student 50/30/20 Budgeting Framework & Klang Valley Living Cost Guide
 
 This guide adapts AKPK's (Agensi Kaunseling dan Pengurusan Kredit / Credit Counselling and Debt Management Agency, a Bank Negara Malaysia subsidiary) tertiary-stage financial education framework — cash-flow management, budget-setting, and savings discipline for ages 18–25 — into a practical Universiti Malaya (UM) and Klang Valley student budget. It covers: (1) the 50/30/20 rule applied to student income sources (PTPTN, JPA/MARA scholarships, parental allowances), (2) UM/Klang Valley cost benchmarks, (3) category budget burn-rate alert thresholds and the > 2x category-average anomaly detection rule used by this expense tracker, and (4) a 3-tier student emergency fund ladder (PIDM-insured savings, 3 months of essentials, ASB/ASM or KWSP i-Saraan compounding).
@@ -50,7 +49,7 @@ Anchor for sanity-checking: KWSP/SWRC **Belanjawanku 2026** estimates a Klang Va
 
 ### 2.2 Key Cost-Saver Facts
 
-- **RapidKL My50 pass — RM 50/30 days:** unlimited rides on Rapid KL LRT, MRT, Monorail, BRT, Rapid KL buses and MRT feeder buses, for Malaysian citizens only (MyKad/MyTentera; purchasable at Rapid KL counters or via TNG eWallet; SST-exempt, non-transferable). **Not valid on KTM Komuter or ERL.** Non-citizens pay RM 150 (Rapid Bulanan). UM students board at LRT Universiti / LRT Kerinchi; PJ students at Phileo Damansara MRT / Asia Jaya LRT.
+- **RapidKL My50 pass — RM 50/30 days (pas pengangkutan RM 50):** unlimited rides on RapidKL LRT, MRT, Monorail, BRT, Rapid KL buses and MRT feeder buses, for Malaysian citizens only (MyKad/MyTentera; purchasable at Rapid KL counters or via TNG eWallet; SST-exempt, non-transferable). **Not valid on KTM Komuter or ERL.** Non-citizens pay RM 150 (Rapid Bulanan). UM students board at LRT Universiti / LRT Kerinchi; PJ students at Phileo Damansara MRT / Asia Jaya LRT.
 - **Menu Rahmah — RM 5.00 ceiling:** KPDN (Ministry of Domestic Trade and Cost of Living, Kementerian Perdagangan Dalam Negeri dan Kos Sara Hidup) programme offering complete balanced meals (rice + protein + vegetable) at not more than RM 5.00 at participating restaurants (locations at menurahmah.kpdn.gov.my), part of Program Payung Rahmah. A UMK student reported RM 4.90 per Menu Rahmah meal versus RM 16/day previously. Caveat: availability has waned since 2023 — campus cafeterias (RM 5–RM 8) remain the dependable RM 5-adjacent option.
 - **Kolej Kediaman (KK) residential colleges:** on-campus twin/triple/quad sharing is the cheapest legal housing in the area — roughly RM 195–RM 225/month amortized — with water, electricity and UM WiFi included. Minor extras: laptop electrical-appliance fee RM 20/semester, hair dryer RM 10, table fan RM 50.
 - **Wang saku discipline:** treat allowance as monthly income — fixed payday, envelope/label budgeting per category, and auto-transfer of the 20% savings pillar before spending.
@@ -84,14 +83,14 @@ The tracker's anomaly engine (both the live AI mode and the deterministic Java f
 
 **Example:** if your Food expenses average RM 40, any single food expense above RM 80 is flagged. Combined with the 80% amber threshold, a flagged anomaly landing in a category already at 80% burn-rate is the strongest signal to pause and review that category's spending before the hard cap is hit.
 
-## 4. 3-Tier Student Emergency Fund Ladder
+## 4. 3-Tier Student (Pelajar) Emergency Fund (Tabung Kecemasan) Ladder
 
-Build the savings pillar (the 20%) progressively — each tier must be complete before funding the next:
+Build the savings pillar (the 20%) progressively — bina tabung kecemasan pelajar secara berperingkat; each tier must be complete before funding the next:
 
 | Tier | Target | Where it lives | Purpose |
 |---|---|---|---|
 | **Tier 1 — Starter buffer** | **RM 500** | **PIDM-insured savings account** at any PIDM member bank (conventional or Islamic; each automatically insured up to RM 250,000 per depositor per member bank, free, no application needed). Never in an e-wallet — e-wallet balances (TNG eWallet, GrabPay, Boost, ShopeePay) are **not** PIDM-protected. | Covers phone loss, medical copay, an unexpected trip home — without touching next month's allowance |
-| **Tier 2 — 3 months of essential expenses** | **~RM 1,800–RM 3,000** (3 x the 50% Needs pillar: 3 x RM 600 for the RM 1,200 template, 3 x RM 750 for the RM 1,500 template; 3 x ~RM 900 covers the lean RM 1,800 frugal floor) | Same PIDM-insured account, or split across a savings account plus a short fixed deposit (keep it liquid enough to break in a real emergency) | Covers a delayed PTPTN/scholarship disbursement, a family funding gap, or rent + food through a full semester interruption |
+| **Tier 2 — 3 months of essential expenses** | **~RM 1,800–RM 2,250** (3 x the 50% Needs pillar: 3 x RM 600 for the RM 1,200 template = RM 1,800; 3 x RM 750 for the RM 1,500 template = RM 2,250; add RM 450–RM 750 more if your Needs pillar runs closer to the ~RM 900 frugal floor) | Same PIDM-insured account, or split across a savings account plus a short fixed deposit (keep it liquid enough to break in a real emergency) | Covers a delayed PTPTN/scholarship disbursement, a family funding gap, or rent + food through a full semester interruption |
 | **Tier 3 — Long-term compounding** | Open-ended (RM 50–RM 300/month via auto-labur) | **ASB/ASM (ASNB fixed-price unit trusts, RM 1.00/unit, no sales/repurchase charge, dividends reinvested as units)** — note ASB/ASM are investments, not PIDM-insured deposits — and/or **KWSP i-Saraan** voluntary EPF contributions for gig/part-time income (with matching government incentive, subject to annual caps) | Converts the habit built in Tiers 1–2 into decades of compounding before your first full-time job |
 
 ### 4.1 Ladder Rules of Thumb

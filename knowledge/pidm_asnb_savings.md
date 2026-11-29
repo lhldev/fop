@@ -1,5 +1,4 @@
-PIDM-ASNB|PIDM RM 250,000 Deposit Insurance & ASNB (ASB/ASM) Unit Trust Savings Guide|https://www.pidm.gov.my/general/how-we-protect-you/dis|2026-11-29
-
+PIDM-ASNB|PIDM RM 250,000 Deposit Insurance & ASNB (ASB/ASM) Unit Trust Savings Guide (Perlindungan Deposit & Dividen ASNB Baki Terendah Bulanan)|https://www.pidm.gov.my/general/how-we-protect-you/dis|2026-11-29
 # PIDM RM 250,000 Deposit Insurance & ASNB (ASB/ASM) Unit Trust Savings Guide
 
 This guide covers two pillars of safe Malaysian savings for students and young professionals: (1) PIDM automatic deposit insurance for bank balances, and (2) ASNB fixed-price unit trusts (ASB / ASM family) with their monthly-minimum-balance dividend mechanics.
@@ -81,7 +80,7 @@ ASNB (Amanah Saham Nasional Berhad, a wholly-owned subsidiary of PNB / Permodala
 | **Redemption payment** | On-the-spot (immediately available at counter or online) |
 | **Minimum investment** | RM 10 initial; RM 1 additional (cash/cash equivalent) |
 | **Capital risk** | No capital gain/loss from unit price movement — returns come from annual distributions and (for ASB) bonuses |
-| **Distribution basis** | Monthly Minimum Balance (MMB) method (see Section 3) |
+| **Distribution basis** | Monthly Minimum Balance (Baki Terendah Bulanan, MMB) method (see Section 3) |
 | **Eligibility** | Malaysians, including guardians investing for minors (Akaun Remaja / Akaun Bijak) |
 
 ### 2.2 ASB Family (Bumiputera-Only Funds)
@@ -121,15 +120,15 @@ All ASM funds transact at **RM 1.00/unit with RM 0 sales charge and RM 0 repurch
 | ASN Imbang 2 | Up to 4% of NAV per unit | 1.75% | All Malaysians |
 | ASN Sara 2 | Up to 3.5% of NAV per unit | 1.50% | All Malaysians |
 
-## 3. ASNB Dividend Formula — Monthly Minimum Balance (MMB)
+## 3. ASNB Dividend (Dividen) Formula — Monthly Minimum Balance (MMB / Baki Terendah Bulanan)
 
-ASNB fixed-price fund income distributions are calculated from the **average monthly minimum balance** for the financial year:
+ASNB fixed-price fund income distributions (pengagihan dividen) are calculated from the **average monthly minimum balance** for the financial year:
 
 > **Dividend = (Sum of 12 Monthly Minimum Balances / 12) x Dividend Rate**
 
 ### 3.1 How MMB Works
 
-- **MMB = the lowest account balance recorded during a calendar month** (1st to last day).
+- **MMB (baki terendah bulanan) = the lowest account balance (baki terendah) recorded during a calendar month** (1st to last day).
 - A deposit made **mid-month does NOT raise that month's MMB** — it only counts from the *next* month.
 - A withdrawal made **any time during the month immediately lowers that month's MMB** to the post-withdrawal balance.
 - All unit holders with a minimum balance of at least 1 unit at the financial year end receive the distribution, which is **reinvested as additional units** and credited after the annual announcement (e.g. ASB FY2025 credited on 1 January 2026).
@@ -138,11 +137,11 @@ ASNB fixed-price fund income distributions are calculated from the **average mon
 
 ### 3.2 Worked Example (ASNB official guide)
 
-Auto Labur of RM 100/month (auto-converted to 100 units at RM 1.00) with no withdrawals, starting from 50,000 units:
+Auto Labur of RM 100/month (auto-converted to 100 units at RM 1.00) with no withdrawals, starting from 50,000 units, where each RM 100 deposit lands mid-month and therefore raises the MMB only from the next month (see Section 3.1):
 
 | Step | Calculation | Result |
 |---|---|---|
-| Total Monthly Minimum Balances | 50,000 + 51,100 + 52,200 + ... for 12 months | 606,600 units |
+| Total Monthly Minimum Balances | 50,000 + 50,100 + 50,200 + ... for 12 months (each month's MMB = 50,000 + 100 x months elapsed) | 606,600 units |
 | Average monthly balance | 606,600 / 12 | 50,550 units |
 | Distribution at FY2025 rate | 50,550 units x 5.75 sen | **RM 2,906.64** |
 
@@ -158,9 +157,9 @@ Auto Labur of RM 100/month (auto-converted to 100 units at RM 1.00) with no with
 
 **Withdrawal timing math:** a 15,000-unit account withdrawing 5,000 units on the last day of April gets April's MMB = 10,000 units. Waiting until 1 May keeps April's MMB at 15,000 (May's drops to 10,000 instead) — roughly **RM 20+ more dividend** just by waiting a few days.
 
-## 4. Practical Rules for a Student Saver
+## 4. Practical Rules for a Student Saver (Penabung Pelajar)
 
-1. **Keep the emergency fund in a PIDM member bank** (savings/fixed deposit, conventional or Islamic — each window has its own RM 250,000 limit).
+1. **Keep the emergency fund (tabung kecemasan pelajar) in a PIDM member bank** (savings/fixed deposit, conventional or Islamic — each window has its own RM 250,000 limit).
 2. **Treat e-wallet and money market fund balances as unprotected convenience money**, not savings — do not park your emergency fund there.
 3. **ASB/ASM are investments, not deposits:** no PIDM protection, but the fixed RM 1.00 price and RM 0 sales charge make them a stable long-term compounder via reinvested distributions.
 4. **Maximise ASNB distributions with calendar discipline:** deposit by the 1st, withdraw after the 1st, and never empty the account before the distribution announcement.
