@@ -11,7 +11,7 @@ import my.um.fop.util.Json;
 
 /**
  * Entry point for the FOP Malaysian Fintech & Personal Finance Harness backend.
- * Starts a multi-threaded HttpServer on 0.0.0.0:8080 connected to PiHarnessService.
+ * Starts a multi-threaded HttpServer on 127.0.0.1:8080 connected to PiHarnessService.
  */
 public class Main {
     public static void main(String[] args) throws IOException {
