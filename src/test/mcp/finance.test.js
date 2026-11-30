@@ -52,6 +52,11 @@ test("registered finance servers forward their complete HTTP contracts", { timeo
   const transfer = { accountId: "A1", targetAccountId: "A2", amount: "1.05", date: expense.date };
   const budget = { category: "Food", monthlyLimit: "90.00", alertThresholdPct: 80, month: "2026-11" };
   const filters = { accountId: "A1", category: "Food & drinks", type: "EXPENSE", q: "a+b", sortBy: "amount", order: "desc" };
+  const deposit = { accountId: "A1", amount: "12.50", description: "Top up", date: expense.date };
+  const withdraw = { accountId: "A1", amount: "5.00" };
+  const payee = { id: "P1", name: "Alice", proxyType: "MOBILE", proxyValue: "60123456789", bankName: "Maybank" };
+  const duitnow = { accountId: "A1", payeeId: "P1", amount: "1.05", description: "Lunch", date: expense.date };
+  const loan = { accountId: "A1", loanType: "STUDY", principal: "1000.00", termMonths: 12 };
   const cases = [
     [bank, "list_accounts", {}, "GET", "/api/accounts"],
     [bank, "create_account", account, "POST", "/api/accounts", account],
@@ -60,6 +65,20 @@ test("registered finance servers forward their complete HTTP contracts", { timeo
     [bank, "create_transaction", expense, "POST", "/api/transactions", expense],
     [bank, "transfer_funds", transfer, "POST", "/api/transactions", { ...transfer, type: "TRANSFER" }],
     [bank, "sync_duitnow_feed", { accountId: "A1" }, "POST", "/api/transactions/sync-duitnow", { accountId: "A1" }],
+    [bank, "get_account", { id: "A1" }, "GET", "/api/accounts/A1"],
+    [bank, "deposit", deposit, "POST", "/api/accounts/A1/deposit", { amount: "12.50", description: "Top up", date: "2026-11-30" }],
+    [bank, "withdraw", withdraw, "POST", "/api/accounts/A1/withdraw", { amount: "5.00" }],
+    [bank, "get_transaction", { id: "TX-1" }, "GET", "/api/transactions/TX-1"],
+    [bank, "get_statement", { accountId: "A1", month: "2026-11" }, "GET", "/api/accounts/A1/statement?month=2026-11"],
+    [bank, "pay_bill", { accountId: "A1", biller: "TNB", billAccountNo: "123456789", amount: "12.50", date: expense.date }, "POST", "/api/payments/bill", { accountId: "A1", biller: "TNB", billAccountNo: "123456789", amount: "12.50", date: "2026-11-30" }],
+    [bank, "list_payees", {}, "GET", "/api/payees"],
+    [bank, "add_payee", payee, "POST", "/api/payees", payee],
+    [bank, "delete_payee", { id: "P:1" }, "DELETE", "/api/payees/P%3A1"],
+    [bank, "duitnow_transfer", duitnow, "POST", "/api/payments/duitnow", duitnow],
+    [bank, "list_loans", {}, "GET", "/api/loans"],
+    [bank, "get_loan", { id: "L1" }, "GET", "/api/loans/L1"],
+    [bank, "apply_loan", loan, "POST", "/api/loans", loan],
+    [bank, "pay_loan", { id: "L1", accountId: "A1", amount: "1.05", date: expense.date }, "POST", "/api/loans/L1/pay", { accountId: "A1", amount: "1.05", date: "2026-11-30" }],
     [analyzer, "get_analytics_summary", {}, "GET", "/api/analytics/summary"],
     [analyzer, "list_budgets", {}, "GET", "/api/budgets"],
     [analyzer, "upsert_budget", budget, "POST", "/api/budgets", budget],

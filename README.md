@@ -142,6 +142,130 @@ Money fields are decimal strings, dates use YYYY-MM-DD, and budget months use YY
 
 Run `node --test src/test/mcp/finance.test.js` from the repo root to exercise both servers over stdio with a local HTTP fixture. This test needs Node 22 or later. For integration with Java the default backend is `http://127.0.0.1:8080`. Set `FOP_API_BASE_URL` in the MCP process environment to use another backend origin.
 
+## Mock bank (Java backend + malaysian-bank MCP)
+
+The malaysian-bank MCP server (`mcp/bank-server.js`) is a thin adapter. Every tool forwards to the Java HTTP API. Java does all validation, balance handling and `.txt` persistence. Loan approval and monthly interest exist only in the bank officer text menu. So the AI agent can apply for a loan, but it can never approve one.
+
+### Running the text menu
+
+```bash
+java -Dfile.encoding=UTF-8 -cp out my.um.fop.Main --bank-menu
+```
+
+The menu offers two roles: Customer and Bank officer.
+
+### Data files in `data/`
+
+Records are pipe-separated. Column order comes from the `toFileRecord` code in each model class.
+
+#### `accounts.txt`
+
+| Column | Meaning |
+|---|---|
+| TYPE | Record type: `SAVINGS`, `STUDENT_EWALLET` or `STABLECOIN` |
+| ID | Account id |
+| NAME | Account holder name |
+| BALANCE | Current MYR balance |
+| EXTRA | Extra field (varies by account type) |
+
+Example line:
+
+```
+SAVINGS|ACC001|Aisyah Rahman|2500.00|
+```
+
+#### `transactions.txt`
+
+| Column | Meaning |
+|---|---|
+| TX_TYPE | Transaction type: `EXPENSE`, `INCOME` or `TRANSFER` |
+| ID | Transaction id |
+| ACCOUNT_ID | Owning account id |
+| CATEGORY | Category, e.g. `FOOD`, `SALARY` |
+| AMOUNT | Amount in MYR |
+| DATE_ISO | Date in `YYYY-MM-DD` format |
+| DESCRIPTION | Free-text description |
+| FLAGGED | Whether the transaction was flagged (`true`/`false`) |
+| EXTRA | Target account for transfers, bill account number for bills, payee proxy for DuitNow, or loan id for loan disbursements and repayments |
+
+Example line:
+
+```
+EXPENSE|TX0001|ACC001|FOOD|18.50|2026-05-03|Lunch at mamak|false|
+```
+
+#### `loans.txt`
+
+| Column | Meaning |
+|---|---|
+| LOAN | Fixed record type marker |
+| ID | Loan id |
+| ACCOUNT_ID | Account the loan belongs to |
+| TYPE | Loan type: `PERSONAL`, `STUDY` or `CAR` |
+| PRINCIPAL | Original loan amount in MYR |
+| RATE | Flat annual rate in percent: PERSONAL 6.50, STUDY 1.00, CAR 3.20 |
+| TERM | Term in months |
+| OUTSTANDING | MYR still owed: principal plus flat interest, reduced by each repayment |
+| START_DATE | Approval date in `YYYY-MM-DD` format; empty while PENDING or REJECTED |
+| STATUS | `PENDING`, `ACTIVE`, `REJECTED` or `PAID` |
+
+Example line:
+
+```
+LOAN|LN-3F9A21C0|ACC001|STUDY|12000.00|1.00|48|12480.00||PENDING
+```
+
+#### `payees.txt`
+
+| Column | Meaning |
+|---|---|
+| PAYEE | Fixed record type marker |
+| ID | Payee id |
+| NAME | Payee name |
+| PROXY_TYPE | DuitNow proxy type: `MOBILE`, `NRIC` or `ACCOUNT` |
+| PROXY_VALUE | MOBILE `01` + 8-9 digits, NRIC 12 digits, ACCOUNT 8-16 digits |
+| BANK_NAME | Payee's bank name |
+
+Example line:
+
+```
+PAYEE|PY0001|Danial Lim|MOBILE|0123456789|Maybank
+```
+
+### Reports
+
+`data/reports/statement_<accountId>_<YYYY-MM>.txt`
+
+Written by the monthly statement option in the text menu and by the `get_statement` MCP tool.
+
+### MCP tools in `mcp/bank-server.js`
+
+| Tool | What it does |
+|---|---|
+| `list_accounts` | List ledger accounts and their current MYR balances. |
+| `create_account` | Create a ledger account with an opening MYR balance. |
+| `delete_account` | Delete the specified ledger account. |
+| `list_transactions` | List transactions with optional Java-side filtering and sorting. |
+| `create_transaction` | Record income or an expense. Use `allowOverBudget` only for an explicitly requested override. |
+| `transfer_funds` | Transfer MYR from `accountId` to `targetAccountId` as one ledger transaction. |
+| `sync_duitnow_feed` | Ask Java to import the mock DuitNow feed into the specified account. |
+| `get_account` | Fetch a single ledger account and its current MYR balance. |
+| `deposit` | Deposit MYR into the specified ledger account. |
+| `withdraw` | Withdraw MYR from the specified ledger account. |
+| `get_transaction` | Fetch a single ledger transaction by its id. |
+| `get_statement` | Fetch the MYR statement for an account and month; the bank also saves the statement as a text report and returns its path. |
+| `pay_bill` | Pay a MYR utility or telco bill from the specified ledger account. |
+| `list_payees` | List the saved payees that can receive DuitNow transfers. |
+| `add_payee` | Save a new payee so it can receive DuitNow transfers later. |
+| `delete_payee` | Delete the specified saved payee. |
+| `duitnow_transfer` | Send MYR from an account to a saved payee over DuitNow; add the payee first. |
+| `list_loans` | List all loans and their MYR outstanding amounts. |
+| `get_loan` | Fetch a single loan and its MYR outstanding amount by id. |
+| `apply_loan` | Apply for a MYR loan, which stays PENDING until a bank officer approves it; the agent cannot approve loans. |
+| `pay_loan` | Repay MYR toward the specified loan from the specified account. |
+
+---
+
 ## 6. Environment Variables
 
 Resolved from OS environment variables, JVM system properties (`-DKEY=VALUE`), or `.env` in the working directory:
