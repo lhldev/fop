@@ -7,12 +7,14 @@ import my.um.fop.exception.CorruptedDataFileException;
 import my.um.fop.model.Account;
 import my.um.fop.model.Budget;
 import my.um.fop.model.FinanceRecord;
+import my.um.fop.model.Loan;
+import my.um.fop.model.Payee;
 import my.um.fop.model.Transaction;
 import static my.um.fop.util.Json.quote;
 
 /** One writer (the running JVM). A commit marker lets startup finish interrupted multi-file saves. */
 public final class LedgerStore {
-    private static final String[] FILES = {"accounts.txt", "transactions.txt", "budgets.txt"};
+    private static final String[] FILES = {"accounts.txt", "transactions.txt", "budgets.txt", "loans.txt", "payees.txt"};
     private final File directory;
     private final File pending;
     private boolean snapshotExpected;
@@ -25,17 +27,24 @@ public final class LedgerStore {
 
     public boolean needsRecovery() { return pending.exists(); }
 
+    /** The data directory, for auxiliary outputs such as statement reports. */
+    public File directory() { return directory; }
+
     public synchronized LedgerState load() throws IOException {
         if (directory.exists() && !directory.isDirectory()) throw new IOException("Expected data directory: " + directory);
         finishPending();
         LedgerState loaded = new LedgerState();
-        // Only a new data directory can start with no tables. A saved snapshot contains all three.
+        // Only a new data directory can start with no tables. Loans and payees are newer tables:
+        // a snapshot written before they existed simply has no files, which loads as empty tables.
         for (String name : FILES) {
             if (new File(directory, name).exists()) snapshotExpected = true;
         }
         for (int i = 0; snapshotExpected && i < FILES.length; i++) {
             File file = new File(directory, FILES[i]);
-            if (!file.exists()) throw new CorruptedDataFileException("Missing ledger file: " + file);
+            if (!file.exists()) {
+                if (i >= 3) continue;
+                throw new CorruptedDataFileException("Missing ledger file: " + file);
+            }
             try (BufferedReader in = new BufferedReader(new InputStreamReader(new FileInputStream(file), StandardCharsets.UTF_8.newDecoder()))) {
                 String line;
                 int number = 0;
@@ -56,7 +65,7 @@ public final class LedgerStore {
     }
 
     private static void parse(LedgerState state, int table, String[] fields) {
-        int expected = switch (table) { case 0 -> 5; case 1 -> 9; default -> 6; };
+        int expected = switch (table) { case 0 -> 5; case 1 -> 9; case 3 -> 10; case 4 -> 6; default -> 6; };
         if (fields.length != expected) throw new IllegalArgumentException("Expected " + expected + " columns.");
         switch (table) {
             case 0 -> state.addAccount(Account.create(fields[0], fields[1], fields[2], fields[3], fields[4]));
@@ -65,6 +74,18 @@ public final class LedgerStore {
                 Transaction tx = Transaction.create(fields[0], fields[1], state.accounts.require(fields[2]), fields[3],
                     fields[4], fields[5], fields[6], Boolean.parseBoolean(fields[7]), fields[8]);
                 state.addTransaction(tx); // Snapshot balances already include this transaction.
+            }
+            case 3 -> {
+                if (!"LOAN".equals(fields[0])) throw new IllegalArgumentException("Expected LOAN.");
+                Loan loan = new Loan(fields[1], fields[2], fields[3], fields[4], fields[6], fields[7], fields[8], fields[9]);
+                if (!fields[5].trim().equals(loan.annualRatePct.toPlainString())) {
+                    throw new IllegalArgumentException("Rate column does not match the loan type.");
+                }
+                state.loans.add(loan);
+            }
+            case 4 -> {
+                if (!"PAYEE".equals(fields[0])) throw new IllegalArgumentException("Expected PAYEE.");
+                state.addPayee(new Payee(fields[1], fields[2], fields[3], fields[4], fields[5]));
             }
             default -> {
                 if (!"BUDGET".equals(fields[0])) throw new IllegalArgumentException("Expected BUDGET.");
@@ -80,6 +101,8 @@ public final class LedgerStore {
             stage(FILES[0], state.accounts);
             stage(FILES[1], state.transactions);
             stage(FILES[2], state.budgets);
+            stage(FILES[3], state.loans);
+            stage(FILES[4], state.payees);
             if (!pending.createNewFile()) throw new IOException("Cannot mark ledger commit.");
             finishPending();
             snapshotExpected = true;
@@ -107,10 +130,11 @@ public final class LedgerStore {
 
     private void finishPending() throws IOException {
         if (!pending.exists()) return;
-        for (String name : FILES) {
-            File staged = new File(directory, name + ".tmp");
-            File target = new File(directory, name);
+        for (int i = 0; i < FILES.length; i++) {
+            File staged = new File(directory, FILES[i] + ".tmp");
+            File target = new File(directory, FILES[i]);
             if (!staged.exists()) {
+                if (!target.isFile() && i >= 3) continue; // loans/payees are optional in old snapshots
                 if (!target.isFile()) throw new IOException("Missing committed data file: " + target);
                 continue;
             }
@@ -129,8 +153,11 @@ public final class LedgerStore {
             + ",\"accountsPath\":" + quote(new File(directory, FILES[0]).getPath())
             + ",\"transactionsPath\":" + quote(new File(directory, FILES[1]).getPath())
             + ",\"budgetsPath\":" + quote(new File(directory, FILES[2]).getPath())
+            + ",\"loansPath\":" + quote(new File(directory, FILES[3]).getPath())
+            + ",\"payeesPath\":" + quote(new File(directory, FILES[4]).getPath())
             + ",\"accounts\":" + state.accounts.size() + ",\"transactions\":" + state.transactions.size()
-            + ",\"budgets\":" + state.budgets.size() + ",\"lastLoad\":" + quote(lastLoad) + ",\"lastSave\":" + quote(lastSave)
+            + ",\"budgets\":" + state.budgets.size() + ",\"loans\":" + state.loans.size() + ",\"payees\":" + state.payees.size()
+            + ",\"lastLoad\":" + quote(lastLoad) + ",\"lastSave\":" + quote(lastSave)
             + ",\"lastSaveError\":" + quote(lastSaveError) + ",\"lastLoadError\":" + quote(loadError) + "}";
     }
 }
