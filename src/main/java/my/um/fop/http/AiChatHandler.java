@@ -12,12 +12,12 @@ import my.um.fop.ai.PiHarnessService;
 import my.um.fop.util.Json;
 
 /**
- * HTTP handler for /api/ai/advice connecting HTTP/JSON requests to PiHarnessService.
+ * HTTP handler for /api/ai/chat connecting HTTP/JSON requests to PiHarnessService.
  */
-public class AiAdviceHandler implements HttpHandler {
+public class AiChatHandler implements HttpHandler {
     private final PiHarnessService harnessService;
 
-    public AiAdviceHandler(PiHarnessService harnessService) {
+    public AiChatHandler(PiHarnessService harnessService) {
         this.harnessService = harnessService;
     }
 
@@ -35,7 +35,7 @@ public class AiAdviceHandler implements HttpHandler {
         }
 
         if (!"POST".equalsIgnoreCase(method) && !"GET".equalsIgnoreCase(method)) {
-            sendJson(exchange, 405, "{\"error\":\"MethodNotAllowed\",\"message\":\"Use POST or GET /api/ai/advice\"}");
+            sendJson(exchange, 405, "{\"error\":\"MethodNotAllowed\",\"message\":\"Use POST or GET /api/ai/chat\"}");
             return;
         }
 
@@ -59,7 +59,7 @@ public class AiAdviceHandler implements HttpHandler {
             }
         }
 
-        PiHarnessService.AiAdviceResult result = harnessService.ask(prompt);
+        PiHarnessService.AiChatResult result = harnessService.chat(prompt);
         sendJson(exchange, 200, result.toJson());
     }
 

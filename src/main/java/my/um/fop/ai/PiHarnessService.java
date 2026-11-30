@@ -55,7 +55,7 @@ public class PiHarnessService {
         return !apiKey.isEmpty();
     }
 
-    public static final class AiAdviceResult {
+    public static final class AiChatResult {
         private final String mode;
         private final String model;
         private final String agentDir;
@@ -65,7 +65,7 @@ public class PiHarnessService {
         private final int citationCount;
         private final String fallbackReason;
 
-        public AiAdviceResult(String mode, String model, String agentDir, boolean webAccessEnabled, String answer,
+        public AiChatResult(String mode, String model, String agentDir, boolean webAccessEnabled, String answer,
             String[] citations, int citationCount, String fallbackReason) {
             this.mode = mode;
             this.model = model;
@@ -124,7 +124,7 @@ public class PiHarnessService {
         }
     }
 
-    public AiAdviceResult ask(String rawPrompt) {
+    public AiChatResult chat(String rawPrompt) {
         String prompt = rawPrompt == null ? "" : rawPrompt.trim();
         if (prompt.isEmpty()) {
             prompt = "Give a short overview of Malaysian student budgeting rules and PIDM protection.";
@@ -172,7 +172,7 @@ public class PiHarnessService {
         return pb;
     }
 
-    private AiAdviceResult runPiProcessOrFallback(
+    private AiChatResult runPiProcessOrFallback(
         String prompt, String agentDir, String model, String apiKey, boolean webAccess) {
         Process process = null;
         try {
@@ -214,7 +214,7 @@ public class PiHarnessService {
             }
 
             String[] citations = new String[0];
-            return new AiAdviceResult(MODE_LIVE, model, agentDir, webAccess, output, citations, 0, null);
+            return new AiChatResult(MODE_LIVE, model, agentDir, webAccess, output, citations, 0, null);
         } catch (IOException ex) {
             return runDeterministicFallback(
                 prompt, model, agentDir, webAccess, "Pi CLI unavailable on host: " + ex.getMessage());
@@ -262,11 +262,11 @@ public class PiHarnessService {
         return first.length() > 120 ? first.substring(0, 120) + "..." : first;
     }
 
-    public AiAdviceResult runDeterministicFallback(
+    public AiChatResult runDeterministicFallback(
         String prompt, String model, String agentDir, boolean webAccess, String reason) {
         String answer = knowledgeRagService.getFallbackAnswer(prompt);
         String[] citations = knowledgeRagService.getFallbackCitations(prompt);
-        return new AiAdviceResult(MODE_OFFLINE, model, agentDir, webAccess, answer, citations, citations.length, reason);
+        return new AiChatResult(MODE_OFFLINE, model, agentDir, webAccess, answer, citations, citations.length, reason);
     }
 
     public static boolean isWebAccessConfigured(String agentDir) {

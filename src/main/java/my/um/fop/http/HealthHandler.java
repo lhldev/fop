@@ -32,6 +32,6 @@ public class HealthHandler implements HttpHandler {
         json.append("\"apiKeyConfigured\":").append(harnessService.isApiKeyConfigured()).append(",");
         json.append("\"webAccessExtension\":").append(webAccess);
         json.append("}");
-        AiAdviceHandler.sendJson(exchange, 200, json.toString());
+        AiChatHandler.sendJson(exchange, 200, json.toString());
     }
 }

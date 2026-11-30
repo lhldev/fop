@@ -18,9 +18,9 @@
 `fop` is a self-hosted Malaysian personal finance and RAG harness built around strict WIX1002 FOP academic constraints:
 
 - **Pure Java 21 Backend (`src/main/java/my/um/fop/`):** Multi-threaded `com.sun.net.httpserver.HttpServer` (`127.0.0.1:8080`) with zero external JAR dependencies and zero Java Collections Framework classes. JSON serialization (`my.um.fop.util.Json`) uses plain arrays (`T[]` + `int count`) and manual string builders.
-  - `my.um.fop.Main`: Entry point wiring `KnowledgeRagService`, `PiHarnessService`, `AiAdviceHandler`, `KnowledgeHandler`, and `HealthHandler`.
+  - `my.um.fop.Main`: Entry point wiring `KnowledgeRagService`, `PiHarnessService`, `AiChatHandler`, `KnowledgeHandler`, and `HealthHandler`.
   - `my.um.fop.service.KnowledgeRagService`: Java RAG service surface (`searchKnowledge`, `getDocument`, `getFallbackAnswer`, `getFallbackCitations`) returning `"unimplemented"` so Java does not duplicate the `mcp/rag-server.js` reference implementation.
-  - `my.um.fop.http.AiAdviceHandler`: Serves `POST/GET /api/ai/advice`.
+  - `my.um.fop.http.AiChatHandler`: Serves `POST/GET /api/ai/chat`.
   - `my.um.fop.http.KnowledgeHandler`: Serves `GET /api/knowledge/search` and `GET /api/knowledge/document` (returning `"status": "unimplemented"`).
   - `my.um.fop.http.HealthHandler`: Serves `GET /api/health` and `GET /`.
 - **Wrapped Pi Agent Runtime (`my.um.fop.ai.PiHarnessService`):** Invokes `@earendil-works/pi-coding-agent` via `ProcessBuilder("pi", "--print", "--no-session", "--agent-dir", agentDir, "--model", model, "--", " " + prompt)` with non-blocking stdout/stderr stream draining and bounded timeouts.
@@ -74,8 +74,8 @@ Callers never need to pass a `mode` parameter. `PiHarnessService` attempts live 
 
 | Method & Path | Description |
 |---|---|
-| `POST /api/ai/advice` | Handled by `AiAdviceHandler`. Accepts `{"prompt":"..."}` (or `{"query":"..."}`) and returns AI advice, mode badge, citations (`[]`), and `fallbackReason`. |
-| `GET /api/ai/advice?prompt=...` | Query-string variant of `/api/ai/advice` for browser or `curl` inspection. |
+| `POST /api/ai/chat` | Handled by `AiChatHandler`. Accepts `{"prompt":"..."}` (or `{"query":"..."}`) and returns AI chat response, mode badge, citations (`[]`), and `fallbackReason`. |
+| `GET /api/ai/chat?prompt=...` | Query-string variant of `/api/ai/chat` for browser or `curl` inspection. |
 | `GET /api/knowledge/search?query=...&limit=...` | Handled by `KnowledgeHandler` $\rightarrow$ `KnowledgeRagService.searchKnowledge(...)`. Returns `{"status":"unimplemented","message":"unimplemented",...}`. |
 | `GET /api/knowledge/document?filename=...` | Handled by `KnowledgeHandler` $\rightarrow$ `KnowledgeRagService.getDocument(...)`. Returns `{"status":"unimplemented","message":"unimplemented",...}`. |
 | `GET /api/health` (and `GET /`) | Handled by `HealthHandler`. Returns service health, `agentDir`, `model`, `webAccessExtension`, `fallbackPolicy`, and `apiKeyConfigured`. |
@@ -94,7 +94,7 @@ Callers never need to pass a `mode` parameter. `PiHarnessService` attempts live 
 }
 ```
 
-**Example `POST /api/ai/advice` Response (Offline Fallback):**
+**Example `POST /api/ai/chat` Response (Offline Fallback):**
 
 ```json
 {

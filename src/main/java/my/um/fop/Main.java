@@ -4,7 +4,7 @@ import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import my.um.fop.ai.PiHarnessService;
-import my.um.fop.http.AiAdviceHandler;
+import my.um.fop.http.AiChatHandler;
 import my.um.fop.http.HealthHandler;
 import my.um.fop.http.KnowledgeHandler;
 import my.um.fop.service.KnowledgeRagService;
@@ -18,9 +18,9 @@ public class Main {
         KnowledgeRagService knowledgeRagService = new KnowledgeRagService();
         PiHarnessService harnessService = new PiHarnessService(90L, null, knowledgeRagService);
 
-        // Support one-shot CLI query: java ... my.um.fop.Main --ask "prompt"
-        if (args != null && args.length >= 2 && "--ask".equals(args[0])) {
-            PiHarnessService.AiAdviceResult result = harnessService.ask(args[1]);
+        // Support one-shot CLI query: java ... my.um.fop.Main --chat "prompt"
+        if (args != null && args.length >= 2 && ("--chat".equals(args[0]) || "--ask".equals(args[0]))) {
+            PiHarnessService.AiChatResult result = harnessService.chat(args[1]);
             System.out.println(result.toJson());
             return;
         }
@@ -28,7 +28,7 @@ public class Main {
         int port = parsePort(PiHarnessService.resolveSetting("FOP_PORT", "8080"), 8080);
         HttpServer server = startServer(port, harnessService, knowledgeRagService);
         System.out.println("FOP Java Backend listening on http://127.0.0.1:" + server.getAddress().getPort());
-        System.out.println("  POST /api/ai/advice          -> PiHarnessService (ilmu/ilmu-glm-5.3 + MCP + pi-web-access)");
+        System.out.println("  POST /api/ai/chat            -> PiHarnessService (ilmu/ilmu-glm-5.3 + MCP + pi-web-access)");
         System.out.println("  GET  /api/knowledge/search   -> KnowledgeRagService (unimplemented)");
         System.out.println("  GET  /api/knowledge/document -> KnowledgeRagService (unimplemented)");
         System.out.println("  GET  /api/health             -> Backend & Pi agent configuration status");
@@ -46,8 +46,8 @@ public class Main {
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", port), 0);
         server.setExecutor(r -> new Thread(r).start());
 
-        AiAdviceHandler adviceHandler = new AiAdviceHandler(harnessService);
-        server.createContext("/api/ai/advice", adviceHandler);
+        AiChatHandler chatHandler = new AiChatHandler(harnessService);
+        server.createContext("/api/ai/chat", chatHandler);
 
         KnowledgeHandler knowledgeHandler = new KnowledgeHandler(knowledgeRagService);
         server.createContext("/api/knowledge/search", knowledgeHandler);

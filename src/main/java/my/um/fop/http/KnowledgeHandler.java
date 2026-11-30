@@ -31,7 +31,7 @@ public class KnowledgeHandler implements HttpHandler {
         }
 
         if (!"GET".equalsIgnoreCase(method)) {
-            AiAdviceHandler.sendJson(exchange, 405,
+            AiChatHandler.sendJson(exchange, 405,
                 "{\"error\":\"MethodNotAllowed\",\"message\":\"Use GET /api/knowledge/search or /api/knowledge/document\"}");
             return;
         }
@@ -46,7 +46,7 @@ public class KnowledgeHandler implements HttpHandler {
             }
             String section = extractQueryParam(rawQuery, "section");
             String body = knowledgeRagService.getDocument(filename, section);
-            AiAdviceHandler.sendJson(exchange, 200, body);
+            AiChatHandler.sendJson(exchange, 200, body);
             return;
         }
 
@@ -62,7 +62,7 @@ public class KnowledgeHandler implements HttpHandler {
         String sourceFilter = extractQueryParam(rawQuery, "sourceFilter");
 
         String body = knowledgeRagService.searchKnowledge(query, limit, sourceFilter);
-        AiAdviceHandler.sendJson(exchange, 200, body);
+        AiChatHandler.sendJson(exchange, 200, body);
     }
 
     private static int parseLimit(String raw, int fallback) {

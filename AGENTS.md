@@ -147,7 +147,7 @@ Place all custom exceptions in `my.um.fop.exception` with class-level Javadoc do
   - `docker-compose.yml` **must bind-mount `./data:/app/data` as a directory** (never individual `.txt` files, which fail `rename(2)` with `EBUSY`).
   - Under a `synchronized` lock, write UTF-8 lines to `<file>.txt.tmp` in `FOP_DATA_DIR`, flush/close, and replace `<file>.txt` via `tmpFile.renameTo(targetFile)` with a stream-copy + delete fallback. If both fail, record the error in `lastSaveError` (surfaced by `GET /api/system/persistence-status`) and throw an exception rather than failing silently.
 - **Multi-Threaded `HttpServer` Executor (Mandatory for MCP Callbacks):**
-  - Configure `HttpServer` with `server.setExecutor(r -> new Thread(r).start())` (or `Executors.newFixedThreadPool(8)`). **Never use the default `null` executor**, which runs all handlers on a single thread and self-deadlocks when Pi's MCP servers call `http://127.0.0.1:8080/api/...` while `POST /api/ai/advice` is waiting on Pi.
+  - Configure `HttpServer` with `server.setExecutor(r -> new Thread(r).start())` (or `Executors.newFixedThreadPool(8)`). **Never use the default `null` executor**, which runs all handlers on a single thread and self-deadlocks when Pi's MCP servers call `http://127.0.0.1:8080/api/...` while `POST /api/ai/chat` is waiting on Pi.
 - **Non-Blocking `ProcessBuilder` Pipe Draining (`PiHarnessService`):**
   - Configure `pb.redirectErrorStream(true)` to merge stderr into stdout, and drain `process.getInputStream()` to EOF on a dedicated reader thread (into a bounded `StringBuilder`) started **before** calling `process.waitFor(timeoutSeconds, TimeUnit.SECONDS)`. On timeout, call `process.destroyForcibly()` and fall back to the deterministic Java engine. Never call no-arg `waitFor()`.
 
@@ -221,7 +221,7 @@ Instead of custom LLM HTTP clients or MCP protocol loops, `PiHarnessService` inv
 - **Deterministic Fallback Engine (in Java):**
   1. **Anomaly & Savings Engine:** Uses plain-array `BigDecimal` math to flag any `ExpenseTransaction` $> 2\times$ its category average or breaching budget threshold %, and computes concrete RM monthly savings targets per category.
   2. **Keyword RAG Engine:** Tokenizes the user query into `String[]`, scores `knowledge/*.md` chunks by keyword overlap, and returns top passages with `SOURCE|TITLE` citations.
-- **Visible Mode Indicator:** Every `POST /api/ai/advice` response and GUI badge explicitly reports `"mode": "Pi Harness + ILMU-GLM-5.3 RAG (Live)"` or `"mode": "Deterministic RAG Fallback (Offline)"`.
+- **Visible Mode Indicator:** Every `POST /api/ai/chat` response and GUI badge explicitly reports `"mode": "Pi Harness + ILMU-GLM-5.3 RAG (Live)"` or `"mode": "Deterministic RAG Fallback (Offline)"`.
 
 ### 4.3 Environment Variables & Secret Hygiene
 - `.env.example` and `docker-compose.yml` (`environment:` block) must explicitly wire:
@@ -244,7 +244,7 @@ Instead of custom LLM HTTP clients or MCP protocol loops, `PiHarnessService` inv
 | `POST /api/transactions`, `DELETE /api/transactions/{id}` | Validate and apply/reverse polymorphic transactions (`applyToAccount` / `reverseFromAccount`), enforce `BudgetLimitExceededException` unless `"allowOverBudget": true`, and persist `accounts.txt` + `transactions.txt`. |
 | `GET /api/budgets`, `POST /api/budgets`, `PUT /api/budgets/{id}`, `DELETE /api/budgets/{id}` | List, create, update, or left-shift delete category budgets (`BudgetLimitExceededException` on invalid limit/threshold) and persist `budgets.txt`. |
 | `GET /api/analytics/summary` | Compute category spending breakdown, monthly income vs. expense cashflow, budget burn-rate gauges, polymorphic account distribution, and flagged anomalies ($>2\times$ category average) using plain-array `BigDecimal` math. |
-| `POST /api/ai/advice` | Run Pi CLI (`ilmu-glm-5.3` + MCP tools) or deterministic Java fallback; return `"mode"`, answer, citations, tool actions, savings tips, and flagged anomalies. |
+| `POST /api/ai/chat` | Run Pi CLI (`ilmu-glm-5.3` + MCP tools) or deterministic Java fallback; return `"mode"`, answer, citations, tool actions, savings tips, and flagged anomalies. |
 | `GET /api/system/persistence-status` | Return `data/*.txt` paths, record counts, last load/save timestamps, and `lastSaveError`. |
 | `POST /api/system/reload` | Re-read `data/*.txt` on demand; surface `CorruptedDataFileException` as HTTP `422` for live GUI demonstration. |
 
@@ -355,4 +355,4 @@ Run all 5 gates locally (or in CI/CD) before completing any backend or full-stac
    ```
 3. **Manual Array + Counter Audit:** Confirm every multi-element holder in `src/main/java` uses `Type[]` + `int count` with manual `* 2` resize loops, manual left-shift deletion, and 2-arg `line.split("\\|", -1)`.
 4. **Persistence & Restart Round-Trip Gate:** Verify `docker compose up --build -d` succeeds, mutations persist to `./data/*.txt`, and state survives `docker compose restart` without double-applying transaction balances.
-5. **Dual-Mode AI & MCP Callback Gate:** Verify `POST /api/ai/advice` automatically falls back when `ILMU_API_KEY` is unset or unavailable, and succeeds in live mode (`ILMU_MODEL=ilmu/ilmu-glm-5.3`) with MCP callbacks completing without deadlocking `HttpServer`.
+5. **Dual-Mode AI & MCP Callback Gate:** Verify `POST /api/ai/chat` automatically falls back when `ILMU_API_KEY` is unset or unavailable, and succeeds in live mode (`ILMU_MODEL=ilmu/ilmu-glm-5.3`) with MCP callbacks completing without deadlocking `HttpServer`.
