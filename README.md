@@ -9,7 +9,7 @@
 | **Backend System of Record** | Pure Java 21 (`com.sun.net.httpserver.HttpServer`, zero external JARs, zero `java.util.*` collections) |
 | **AI & Agent Runtime** | `@earendil-works/pi-coding-agent` (`pi-config/`) + `ilmu/ilmu-glm-5.3` + direct bank, analyzer and RAG MCP tools + `pi-web-access` |
 | **Sovereign LLM** | **ILMU-GLM-5.3**, built by YTL AI Labs in partnership with Z.ai on sovereign Malaysian infrastructure and adopted first at Universiti Malaya via the ILMUcode program |
-| **Offline Resilience** | Automatic fallback via `KnowledgeRagService` (`"unimplemented"` stub while `mcp/rag-server.js` serves as the reference RAG implementation) |
+| **Offline Resilience** | Automatic fallback via `KnowledgeRagService` (pure-Java keyword RAG over `knowledge/*.md`; `mcp/rag-server.js` is a thin HTTP bridge) |
 
 ---
 
@@ -19,16 +19,16 @@
 
 - **Pure Java 21 Backend (`src/main/java/my/um/fop/`):** Multi-threaded `com.sun.net.httpserver.HttpServer` with zero external JAR dependencies and zero Java Collections Framework classes. JSON serialization (`my.um.fop.util.Json`) uses plain arrays (`T[]` + `int count`) and manual string builders.
   - `my.um.fop.Main`: Entry point wiring `KnowledgeRagService`, `PiHarnessService`, `AiChatHandler`, `KnowledgeHandler`, and `HealthHandler`.
-  - `my.um.fop.service.KnowledgeRagService`: Java RAG service surface (`searchKnowledge`, `getDocument`, `getFallbackAnswer`, `getFallbackCitations`) returning `"unimplemented"` so Java does not duplicate the `mcp/rag-server.js` reference implementation.
+  - `my.um.fop.service.KnowledgeRagService`: Java keyword-overlap RAG over `knowledge/*.md` (`searchKnowledge`, `getDocument`, `getFallbackAnswer`, `getFallbackCitations`). `mcp/rag-server.js` is only a thin HTTP bridge to this service.
   - `my.um.fop.http.AiChatHandler`: Serves `POST/GET /api/ai/chat`.
-  - `my.um.fop.http.KnowledgeHandler`: Serves `GET /api/knowledge/search` and `GET /api/knowledge/document` (returning `"status": "unimplemented"`).
+  - `my.um.fop.http.KnowledgeHandler`: Serves `GET /api/knowledge/search` and `GET /api/knowledge/document` (JSON results/citations, or `404`/`400` on a missing document or empty query).
   - `my.um.fop.http.HealthHandler`: Serves `GET /api/health` and `GET /`.
 - **Wrapped Pi Agent Runtime (`my.um.fop.ai.PiHarnessService`):** Invokes `@earendil-works/pi-coding-agent` via `ProcessBuilder("pi", "--print", "--no-session", "--agent-dir", agentDir, "--model", model, "--", " " + prompt)` with non-blocking stdout/stderr stream draining and bounded timeouts.
 - **Sovereign Malaysian Model & Agent Config (`pi-config/`):**
   - `pi-config/models.json`: Routes `ilmu/ilmu-glm-5.3` and `ilmu/ilmu-glm-5.3-flash` through `https://api.ilmu.ai/v1`.
   - `pi-config/mcp.json`: Registers the bank, financial analyzer, and RAG stdio servers with `"exposure": "direct"`.
   - `pi-config/settings.json` & `pi-config/web-search.json`: Configures `npm:pi-web-access@0.48.0` in retrieval-only mode (`PI_WEB_ACCESS_RETRIEVAL_ONLY=1`).
-- **Automatic Java Fallback (`KnowledgeRagService` Stub):** Whenever `ILMU_API_KEY` is unset, `pi` is absent on a bare-JDK host, or the live API encounters quota/rate-limit/timeout errors, `PiHarnessService` automatically delegates to `KnowledgeRagService`, returning `"unimplemented"` with empty citations (`[]`) while `mcp/rag-server.js` acts as the reference RAG implementation.
+- **Automatic Java Fallback (`KnowledgeRagService`):** Whenever `ILMU_API_KEY` is unset, `pi` is absent on a bare-JDK host, or the live API encounters quota/rate-limit/timeout errors, `PiHarnessService` automatically delegates to `KnowledgeRagService`, which searches `knowledge/*.md` in pure Java (tokenized integer keyword overlap) and returns a cited answer plus `SOURCE|TITLE|URL` citations. Live and offline mode rank identically.
 
 ---
 
@@ -74,10 +74,10 @@ Callers never need to pass a `mode` parameter. `PiHarnessService` attempts live 
 
 | Method & Path | Description |
 |---|---|
-| `POST /api/ai/chat` | Handled by `AiChatHandler`. Accepts `{"prompt":"..."}` (or `{"query":"..."}`) and returns AI chat response, mode badge, citations (`[]`), and `fallbackReason`. |
+| `POST /api/ai/chat` | Handled by `AiChatHandler`. Accepts `{"prompt":"..."}` (or `{"query":"..."}`) and returns the AI chat response, mode badge, `SOURCE\|TITLE\|URL` citations (when offline), and `fallbackReason`. |
 | `GET /api/ai/chat?prompt=...` | Query-string variant of `/api/ai/chat` for browser or `curl` inspection. |
-| `GET /api/knowledge/search?query=...&limit=...` | Handled by `KnowledgeHandler` $\rightarrow$ `KnowledgeRagService.searchKnowledge(...)`. Returns `{"status":"unimplemented","message":"unimplemented",...}`. |
-| `GET /api/knowledge/document?filename=...` | Handled by `KnowledgeHandler` $\rightarrow$ `KnowledgeRagService.getDocument(...)`. Returns `{"status":"unimplemented","message":"unimplemented",...}`. |
+| `GET /api/knowledge/search?query=...&limit=...&sourceFilter=...` | Handled by `KnowledgeHandler` $\rightarrow$ `KnowledgeRagService.searchKnowledge(...)`. Keyword-overlap search over `knowledge/*.md` returning `results` (filename, source, title, url, section, score, snippet) and `SOURCE\|TITLE\|URL` citations. |
+| `GET /api/knowledge/document?filename=...&section=...` | Handled by `KnowledgeHandler` $\rightarrow$ `KnowledgeRagService.getDocument(...)`. Returns the document metadata + `sections` list, or one full section body when `section` matches; `404` for an unknown document/section. |
 | `GET /api/health` (and `GET /`) | Handled by `HealthHandler`. Returns service health, `agentDir`, `model`, `webAccessExtension`, `fallbackPolicy`, and `apiKeyConfigured`. |
 
 **Example `GET /api/health` Response:**
@@ -102,21 +102,25 @@ Callers never need to pass a `mode` parameter. `PiHarnessService` attempts live 
   "model": "ilmu/ilmu-glm-5.3",
   "agentDir": "pi-config",
   "webAccessEnabled": true,
-  "answer": "unimplemented",
-  "citations": [],
+  "answer": "Here is what the local knowledge base says:\n\n[PIDM-ASNB] PIDM RM 250,000 Deposit Insurance & ASNB Guide — Section: 1. PIDM Deposit Insurance System (DIS)\n...\n(Deterministic offline answer — keyword retrieval over knowledge/*.md)",
+  "citations": [
+    "PIDM-ASNB|PIDM RM 250,000 Deposit Insurance & ASNB Guide|https://www.pidm.gov.my/general/how-we-protect-you/dis"
+  ],
   "fallbackReason": "ILMU_API_KEY is not set"
 }
 ```
 
-### 5.2 Direct MCP Tools (`mcp/rag-server.js` — Reference Implementation)
+### 5.2 Direct MCP Tools (`mcp/rag-server.js` — Thin HTTP Bridge)
 
-Registered under server `malaysian-finance-rag` in `pi-config/mcp.json` with `"exposure": "direct"` (`mcp/rag-server.js` is the reference RAG implementation while Java `KnowledgeRagService` returns `"unimplemented"`):
+Registered under server `malaysian-finance-rag` in `pi-config/mcp.json` with `"exposure": "direct"`. `mcp/rag-server.js` holds **no** RAG logic: each tool is a thin JSON-RPC $\rightarrow$ HTTP adapter that forwards to the Java `KnowledgeRagService` endpoints over `FOP_API_BASE_URL` (default `http://127.0.0.1:8080`).
 
 | MCP Tool (`mcp__malaysian-finance-rag__<tool>`) | Parameters | Purpose |
 |---|---|---|
-| `search_knowledge` | `query` (required), `limit` / `topK` (default `5`, max `20`), `sourceFilter` (optional) | Hybrid field-weighted BM25 retrieval (`title` 2.5x, `source` 1.8x, `body` 1.0x) with bilingual EN/BM synonym expansion (`KWSP` $\leftrightarrow$ `EPF`, `pelepasan cukai` $\leftrightarrow$ `tax relief`) and statutory RM figure normalization (`RM 250,000` $\leftrightarrow$ `250k`). |
-| `get_document` | `filename` / `document` (required), `section` (optional index or heading) | Retrieves a full markdown document or specific section from `FOP_KNOWLEDGE_DIR` with parsed `SOURCE\|TITLE\|URL\|UPDATED_DATE` metadata. |
-| `hello_world` | `name` (optional) | Connectivity & diagnostics check reporting available `.md` documents, section chunk counts, and indexed BM25 term counts. |
+| `search_knowledge` | `query` (required), `limit` (default `5`, max `20`), `sourceFilter` (optional) | `GET /api/knowledge/search`. Integer keyword-overlap retrieval (heading 3, keywords 2, body 1, source 2, phrase bonus 5) executed in Java; returns `results` plus `SOURCE\|TITLE\|URL` citations. |
+| `get_document` | `filename` (required, with or without `.md`), `section` (optional heading) | `GET /api/knowledge/document`. Returns full document metadata + section list, or one section's body, parsed from the `SOURCE\|TITLE\|URL\|UPDATED_DATE` header. |
+| `hello_world` | *(none)* | `GET /api/health`. Connectivity check that echoes the Java backend status. |
+
+All three tools return the Java backend's JSON verbatim (pretty-printed); a backend error or an unreachable backend is surfaced as an MCP tool result with `isError: true`.
 
 ---
 

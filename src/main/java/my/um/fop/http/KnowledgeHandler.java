@@ -5,7 +5,9 @@ import com.sun.net.httpserver.HttpHandler;
 import java.io.IOException;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import my.um.fop.service.KnowledgeRagService;
+import my.um.fop.util.Json;
 
 /**
  * HTTP handler for /api/knowledge/search and /api/knowledge/document delegating to KnowledgeRagService.
@@ -46,7 +48,14 @@ public class KnowledgeHandler implements HttpHandler {
             }
             String section = extractQueryParam(rawQuery, "section");
             String body = knowledgeRagService.getDocument(filename, section);
-            AiChatHandler.sendJson(exchange, 200, body);
+            // The service returns a JSON body only; map its error field to the
+            // matching HTTP status so the GUI banner shows the right code.
+            int status = 200;
+            String error = Json.extractString(body, "error");
+            if ("EntityNotFoundException".equals(error)) {
+                status = 404;
+            }
+            AiChatHandler.sendJson(exchange, status, body);
             return;
         }
 
@@ -57,6 +66,12 @@ public class KnowledgeHandler implements HttpHandler {
         String limitRaw = extractQueryParam(rawQuery, "limit");
         if (limitRaw == null || limitRaw.isEmpty()) {
             limitRaw = extractQueryParam(rawQuery, "topK");
+        }
+        if (query == null || query.trim().isEmpty()) {
+            AiChatHandler.sendJson(exchange, 400,
+                "{\"error\":\"InvalidRequest\",\"message\":\"query must not be empty\",\"timestamp\":\""
+                    + Instant.now() + "\"}");
+            return;
         }
         int limit = parseLimit(limitRaw, 5);
         String sourceFilter = extractQueryParam(rawQuery, "sourceFilter");

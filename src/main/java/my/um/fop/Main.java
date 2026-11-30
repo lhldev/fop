@@ -43,8 +43,8 @@ public class Main {
         startServer(harnessService, knowledgeRagService);
         System.out.println("FOP Java Backend started");
         System.out.println("  POST /api/ai/chat            -> PiHarnessService (ilmu/ilmu-glm-5.3 + MCP + pi-web-access)");
-        System.out.println("  GET  /api/knowledge/search   -> KnowledgeRagService (unimplemented)");
-        System.out.println("  GET  /api/knowledge/document -> KnowledgeRagService (unimplemented)");
+        System.out.println("  GET  /api/knowledge/search   -> KnowledgeRagService (Java keyword RAG over knowledge/*.md)");
+        System.out.println("  GET  /api/knowledge/document -> KnowledgeRagService (Java keyword RAG over knowledge/*.md)");
         System.out.println("  GET  /api/health             -> Backend & Pi agent configuration status");
         System.out.println("  /api/accounts, /api/transactions       -> BankHandler (accounts & transactions)");
         System.out.println("  /api/payments, /api/payees, /api/loans -> PaymentLoanHandler (payments & loans)");
