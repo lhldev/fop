@@ -9,12 +9,13 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.concurrent.TimeUnit;
+import my.um.fop.service.KnowledgeRagService;
 import my.um.fop.util.Json;
 
 /**
  * Wraps the Pi CLI agent (@earendil-works/pi-coding-agent) configured via pi-config/
- * (ilmu/ilmu-glm-5.3 + MCP servers + pi-web-access extension) and provides a
- * zero-dependency deterministic Java RAG fallback over knowledge/*.md.
+ * (ilmu/ilmu-glm-5.3 + MCP servers + pi-web-access extension) and delegates offline
+ * RAG fallback to KnowledgeRagService.
  */
 public class PiHarnessService {
     public static final String MODE_LIVE = "Pi Harness + ILMU-GLM-5.3 RAG (Live)";
@@ -25,18 +26,28 @@ public class PiHarnessService {
 
     private final long timeoutSeconds;
     private final String apiKeyOverride;
+    private final KnowledgeRagService knowledgeRagService;
 
     public PiHarnessService() {
-        this(DEFAULT_TIMEOUT_SECONDS, null);
+        this(DEFAULT_TIMEOUT_SECONDS, null, new KnowledgeRagService());
     }
 
     public PiHarnessService(long timeoutSeconds) {
-        this(timeoutSeconds, null);
+        this(timeoutSeconds, null, new KnowledgeRagService());
     }
 
     public PiHarnessService(long timeoutSeconds, String apiKeyOverride) {
+        this(timeoutSeconds, apiKeyOverride, new KnowledgeRagService());
+    }
+
+    public PiHarnessService(long timeoutSeconds, String apiKeyOverride, KnowledgeRagService knowledgeRagService) {
         this.timeoutSeconds = timeoutSeconds > 0 ? timeoutSeconds : DEFAULT_TIMEOUT_SECONDS;
         this.apiKeyOverride = apiKeyOverride;
+        this.knowledgeRagService = knowledgeRagService != null ? knowledgeRagService : new KnowledgeRagService();
+    }
+
+    public KnowledgeRagService getKnowledgeRagService() {
+        return knowledgeRagService;
     }
 
     public boolean isApiKeyConfigured() {
@@ -110,27 +121,6 @@ public class PiHarnessService {
             sb.append("\"fallbackReason\":").append(Json.quote(fallbackReason));
             sb.append("}");
             return sb.toString();
-        }
-    }
-
-    private static final class KnowledgeChunk {
-        final String source;
-        final String title;
-        final String url;
-        final String updatedDate;
-        final String heading;
-        final String body;
-        final int score;
-
-        KnowledgeChunk(
-            String source, String title, String url, String updatedDate, String heading, String body, int score) {
-            this.source = source;
-            this.title = title;
-            this.url = url;
-            this.updatedDate = updatedDate;
-            this.heading = heading;
-            this.body = body;
-            this.score = score;
         }
     }
 
@@ -223,17 +213,8 @@ public class PiHarnessService {
                 return runDeterministicFallback(prompt, model, agentDir, webAccess, reason);
             }
 
-            KnowledgeChunk[] topChunks = searchKnowledge(prompt, 3);
-            String[] citations = new String[topChunks.length];
-            int citationCount = 0;
-            for (int i = 0; i < topChunks.length; i++) {
-                if (topChunks[i] != null) {
-                    citations[citationCount] = topChunks[i].source + " | " + topChunks[i].title;
-                    citationCount++;
-                }
-            }
-
-            return new AiAdviceResult(MODE_LIVE, model, agentDir, webAccess, output, citations, citationCount, null);
+            String[] citations = new String[0];
+            return new AiAdviceResult(MODE_LIVE, model, agentDir, webAccess, output, citations, 0, null);
         } catch (IOException ex) {
             return runDeterministicFallback(
                 prompt, model, agentDir, webAccess, "Pi CLI unavailable on host: " + ex.getMessage());
@@ -283,256 +264,9 @@ public class PiHarnessService {
 
     public AiAdviceResult runDeterministicFallback(
         String prompt, String model, String agentDir, boolean webAccess, String reason) {
-        KnowledgeChunk[] matches = searchKnowledge(prompt, 3);
-        String[] citations = new String[matches.length];
-        int citationCount = 0;
-
-        StringBuilder answer = new StringBuilder(512);
-        answer.append("[Deterministic Malaysian Finance RAG Answer]\n");
-        if (matches.length == 0) {
-            answer.append("No matching passages found in knowledge corpus. ")
-                .append("Apply the 50/30/20 student rule (50% Needs, 30% Wants, 20% Savings) and keep emergency ")
-                .append("savings in PIDM-protected accounts (up to RM 250,000 per depositor per member bank).");
-        } else {
-            for (int i = 0; i < matches.length; i++) {
-                KnowledgeChunk chunk = matches[i];
-                if (chunk == null) {
-                    continue;
-                }
-                String citation = chunk.source + " | " + chunk.title + " (" + chunk.url + ")";
-                citations[citationCount] = citation;
-                citationCount++;
-
-                if (i > 0) {
-                    answer.append("\n\n");
-                }
-                answer.append(i + 1)
-                    .append(". [")
-                    .append(chunk.source)
-                    .append("] ")
-                    .append(chunk.heading.isEmpty() ? chunk.title : chunk.heading)
-                    .append(":\n")
-                    .append(chunk.body);
-            }
-        }
-
-        return new AiAdviceResult(
-            MODE_OFFLINE, model, agentDir, webAccess, answer.toString(), citations, citationCount, reason);
-    }
-
-    private KnowledgeChunk[] searchKnowledge(String query, int topK) {
-        String knowledgeDirPath = resolveSetting("FOP_KNOWLEDGE_DIR", "knowledge");
-        File dir = new File(knowledgeDirPath);
-        File[] files = dir.listFiles();
-        if (files == null || files.length == 0) {
-            return new KnowledgeChunk[0];
-        }
-
-        // Manual insertion sort on File[] by filename for deterministic ordering
-        for (int i = 1; i < files.length; i++) {
-            File current = files[i];
-            int j = i - 1;
-            while (j >= 0 && files[j].getName().compareTo(current.getName()) > 0) {
-                files[j + 1] = files[j];
-                j--;
-            }
-            files[j + 1] = current;
-        }
-
-        String[] queryTokens = tokenize(query);
-        KnowledgeChunk[] chunks = new KnowledgeChunk[8];
-        int chunkCount = 0;
-
-        for (int f = 0; f < files.length; f++) {
-            File file = files[f];
-            if (file == null || !file.isFile() || !file.getName().endsWith(".md")) {
-                continue;
-            }
-            KnowledgeChunk[] fileChunks = parseMarkdownFile(file, queryTokens);
-            for (int c = 0; c < fileChunks.length; c++) {
-                if (fileChunks[c] == null) {
-                    continue;
-                }
-                if (chunkCount == chunks.length) {
-                    KnowledgeChunk[] grown = new KnowledgeChunk[chunks.length == 0 ? 4 : chunks.length * 2];
-                    for (int k = 0; k < chunkCount; k++) {
-                        grown[k] = chunks[k];
-                    }
-                    chunks = grown;
-                }
-                chunks[chunkCount] = fileChunks[c];
-                chunkCount++;
-            }
-        }
-
-        // Manual insertion sort descending by score
-        for (int i = 1; i < chunkCount; i++) {
-            KnowledgeChunk key = chunks[i];
-            int j = i - 1;
-            while (j >= 0 && chunks[j].score < key.score) {
-                chunks[j + 1] = chunks[j];
-                j--;
-            }
-            chunks[j + 1] = key;
-        }
-
-        int resultCount = chunkCount < topK ? chunkCount : topK;
-        KnowledgeChunk[] results = new KnowledgeChunk[resultCount];
-        int picked = 0;
-
-        // First pass: pick highest-scoring chunk from distinct sources for multi-topic queries
-        for (int i = 0; i < chunkCount && picked < resultCount; i++) {
-            boolean sourceAlreadyPicked = false;
-            for (int p = 0; p < picked; p++) {
-                if (results[p].source.equals(chunks[i].source)) {
-                    sourceAlreadyPicked = true;
-                    break;
-                }
-            }
-            if (!sourceAlreadyPicked) {
-                results[picked] = chunks[i];
-                picked++;
-            }
-        }
-
-        // Second pass: fill any remaining slots by score
-        for (int i = 0; i < chunkCount && picked < resultCount; i++) {
-            boolean alreadyPicked = false;
-            for (int p = 0; p < picked; p++) {
-                if (results[p] == chunks[i]) {
-                    alreadyPicked = true;
-                    break;
-                }
-            }
-            if (!alreadyPicked) {
-                results[picked] = chunks[i];
-                picked++;
-            }
-        }
-        return results;
-    }
-
-    private KnowledgeChunk[] parseMarkdownFile(File file, String[] queryTokens) {
-        KnowledgeChunk[] chunks = new KnowledgeChunk[4];
-        int count = 0;
-
-        try (BufferedReader reader =
-                 new BufferedReader(new InputStreamReader(new FileInputStream(file), StandardCharsets.UTF_8))) {
-            String headerLine = reader.readLine();
-            if (headerLine == null) {
-                return new KnowledgeChunk[0];
-            }
-            String[] headerCols = headerLine.split("\\|", -1);
-            String source = headerCols.length > 0 ? headerCols[0].trim() : file.getName();
-            String title = headerCols.length > 1 ? headerCols[1].trim() : file.getName();
-            String url = headerCols.length > 2 ? headerCols[2].trim() : "";
-            String updatedDate = headerCols.length > 3 ? headerCols[3].trim() : "";
-
-            String currentHeading = title;
-            StringBuilder sectionBody = new StringBuilder();
-            String line;
-            while ((line = reader.readLine()) != null) {
-                if (line.startsWith("## ") || line.startsWith("# ")) {
-                    String trimmed = sectionBody.toString().trim();
-                    if (!trimmed.isEmpty()) {
-                        if (count == chunks.length) {
-                            chunks = growChunks(chunks, count);
-                        }
-                        chunks[count] =
-                            buildScoredChunk(source, title, url, updatedDate, currentHeading, trimmed, queryTokens);
-                        count++;
-                        sectionBody.setLength(0);
-                    }
-                    currentHeading = line.replaceFirst("^#+\\s*", "").trim();
-                } else {
-                    if (sectionBody.length() > 0) {
-                        sectionBody.append('\n');
-                    }
-                    sectionBody.append(line);
-                }
-            }
-            String remaining = sectionBody.toString().trim();
-            if (!remaining.isEmpty()) {
-                if (count == chunks.length) {
-                    chunks = growChunks(chunks, count);
-                }
-                chunks[count] =
-                    buildScoredChunk(source, title, url, updatedDate, currentHeading, remaining, queryTokens);
-                count++;
-            }
-        } catch (IOException ignored) {
-            return new KnowledgeChunk[0];
-        }
-
-        KnowledgeChunk[] exact = new KnowledgeChunk[count];
-        for (int i = 0; i < count; i++) {
-            exact[i] = chunks[i];
-        }
-        return exact;
-    }
-
-    private KnowledgeChunk[] growChunks(KnowledgeChunk[] current, int count) {
-        KnowledgeChunk[] grown = new KnowledgeChunk[current.length == 0 ? 4 : current.length * 2];
-        for (int i = 0; i < count; i++) {
-            grown[i] = current[i];
-        }
-        return grown;
-    }
-
-    private KnowledgeChunk buildScoredChunk(String source, String title, String url, String updatedDate, String heading,
-        String body, String[] queryTokens) {
-        String sourceLower = source.toLowerCase(Locale.ROOT);
-        String haystack = (source + " " + title + " " + heading + " " + body).toLowerCase(Locale.ROOT);
-        String headingLower = (source + " " + title + " " + heading).toLowerCase(Locale.ROOT);
-        int score = 1;
-        for (int i = 0; i < queryTokens.length; i++) {
-            String token = queryTokens[i];
-            if (token == null || token.length() < 2) {
-                continue;
-            }
-            if (sourceLower.contains(token)) {
-                score += 10;
-            }
-            if (headingLower.contains(token)) {
-                score += 5;
-            }
-            if (haystack.contains(token)) {
-                score += 3;
-            }
-        }
-        String excerpt = body.length() > 420 ? body.substring(0, 420).trim() + "..." : body;
-        return new KnowledgeChunk(source, title, url, updatedDate, heading, excerpt, score);
-    }
-
-    private static String[] tokenize(String text) {
-        if (text == null || text.isEmpty()) {
-            return new String[0];
-        }
-        String cleaned = text.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", " ").trim();
-        if (cleaned.isEmpty()) {
-            return new String[0];
-        }
-        String[] raw = cleaned.split("\\s+", -1);
-        String[] tokens = new String[raw.length];
-        int count = 0;
-        for (int i = 0; i < raw.length; i++) {
-            String tok = raw[i];
-            if (tok.length() >= 2 && !isStopWord(tok)) {
-                tokens[count] = tok;
-                count++;
-            }
-        }
-        String[] exact = new String[count];
-        for (int i = 0; i < count; i++) {
-            exact[i] = tokens[i];
-        }
-        return exact;
-    }
-
-    private static boolean isStopWord(String word) {
-        return "the".equals(word) || "and".equals(word) || "for".equals(word) || "with".equals(word)
-            || "how".equals(word) || "what".equals(word) || "can".equals(word) || "are".equals(word)
-            || "from".equals(word) || "that".equals(word) || "this".equals(word);
+        String answer = knowledgeRagService.getFallbackAnswer(prompt);
+        String[] citations = knowledgeRagService.getFallbackCitations(prompt);
+        return new AiAdviceResult(MODE_OFFLINE, model, agentDir, webAccess, answer, citations, citations.length, reason);
     }
 
     public static boolean isWebAccessConfigured(String agentDir) {

@@ -8,17 +8,19 @@ import java.net.HttpURLConnection;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import my.um.fop.ai.PiHarnessService;
+import my.um.fop.service.KnowledgeRagService;
 import my.um.fop.util.Json;
 
 /**
- * Zero-dependency test runner verifying Json helpers, PiHarnessService,
- * pi-web-access configuration, deterministic RAG fallback, and HTTP endpoints.
+ * Zero-dependency test runner verifying Json helpers, KnowledgeRagService,
+ * PiHarnessService, pi-web-access configuration, and HTTP endpoints.
  */
 public class TestRunner {
     public static void main(String[] args) throws Exception {
         testJsonUtilities();
+        testKnowledgeRagServiceUnimplemented();
         testPiHarnessConfigurationAndFallback();
-        testHttpAdviceEndpoint();
+        testHttpEndpoints();
         System.out.println("ALL FOP TESTS PASSED");
     }
 
@@ -30,6 +32,29 @@ public class TestRunner {
         String[] items = new String[] {"BNM", "PIDM", "Unused"};
         String arrJson = Json.toJsonStringArray(items, 2);
         assert "[\"BNM\",\"PIDM\"]".equals(arrJson) : "Unexpected array JSON: " + arrJson;
+    }
+
+    private static void testKnowledgeRagServiceUnimplemented() {
+        KnowledgeRagService ragService = new KnowledgeRagService();
+        assert KnowledgeRagService.UNIMPLEMENTED.equals(ragService.getFallbackAnswer("PIDM"))
+            : "Expected unimplemented fallback answer";
+        assert ragService.getFallbackCitations("PIDM").length == 0 : "Expected empty fallback citations";
+
+        String searchJson = ragService.searchKnowledge("PIDM", 5, "PIDM-ASNB");
+        assert KnowledgeRagService.UNIMPLEMENTED.equals(Json.extractString(searchJson, "status"))
+            : "Expected status=unimplemented in searchKnowledge JSON: "
+            + searchJson;
+        assert KnowledgeRagService.UNIMPLEMENTED.equals(Json.extractString(searchJson, "message"))
+            : "Expected message=unimplemented in searchKnowledge JSON: "
+            + searchJson;
+
+        String docJson = ragService.getDocument("pidm_asnb_savings.md", "1");
+        assert KnowledgeRagService.UNIMPLEMENTED.equals(Json.extractString(docJson, "status"))
+            : "Expected status=unimplemented in getDocument JSON: "
+            + docJson;
+        assert KnowledgeRagService.UNIMPLEMENTED.equals(Json.extractString(docJson, "message"))
+            : "Expected message=unimplemented in getDocument JSON: "
+            + docJson;
     }
 
     private static void testPiHarnessConfigurationAndFallback() {
@@ -45,12 +70,13 @@ public class TestRunner {
             : "Expected automatic fallback reason ILMU_API_KEY is not set, got: "
             + result.getFallbackReason();
         assert result.isWebAccessEnabled() : "Expected webAccessEnabled=true";
-        assert result.getCitationCount() > 0 : "Expected knowledge citations from knowledge/*.md";
-        assert result.getAnswer().contains("250,000")
-            || result.getAnswer().contains("PIDM") : "Expected PIDM details in answer: " + result.getAnswer();
+        assert result.getCitationCount() == 0 : "Expected 0 citations when Java RAG is unimplemented";
+        assert KnowledgeRagService.UNIMPLEMENTED.equals(result.getAnswer())
+            : "Expected unimplemented answer, got: "
+            + result.getAnswer();
     }
 
-    private static void testHttpAdviceEndpoint() throws Exception {
+    private static void testHttpEndpoints() throws Exception {
         PiHarnessService service = new PiHarnessService(15L, "");
         HttpServer server = Main.startServer(0, service);
         int port = server.getAddress().getPort();
@@ -70,36 +96,55 @@ public class TestRunner {
             int status = conn.getResponseCode();
             assert status == 200 : "Expected HTTP 200, got " + status;
 
-            StringBuilder resp = new StringBuilder();
-            try (BufferedReader reader =
-                     new BufferedReader(new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
-                String line;
-                while ((line = reader.readLine()) != null) {
-                    resp.append(line);
-                }
-            }
-            String body = resp.toString();
+            String body = readBody(conn);
             assert PiHarnessService.MODE_OFFLINE.equals(Json.extractString(body, "mode"))
                 : "Unexpected mode in HTTP response: "
                 + body;
             assert "ILMU_API_KEY is not set".equals(Json.extractString(body, "fallbackReason"))
                 : "Unexpected fallbackReason in HTTP response: "
                 + body;
+            assert KnowledgeRagService.UNIMPLEMENTED.equals(Json.extractString(body, "answer"))
+                : "Expected answer=unimplemented in HTTP response: "
+                + body;
             assert body.contains("\"webAccessEnabled\":true") : "Expected webAccessEnabled:true in HTTP response";
+
+            URI searchUri =
+                URI.create("http://127.0.0.1:" + port + "/api/knowledge/search?query=PIDM&limit=3");
+            HttpURLConnection searchConn = (HttpURLConnection) searchUri.toURL().openConnection();
+            searchConn.setRequestMethod("GET");
+            assert searchConn.getResponseCode() == 200 : "Expected HTTP 200 from /api/knowledge/search";
+            String searchBody = readBody(searchConn);
+            assert KnowledgeRagService.UNIMPLEMENTED.equals(Json.extractString(searchBody, "status"))
+                : "Expected status=unimplemented from /api/knowledge/search: "
+                + searchBody;
+            assert KnowledgeRagService.UNIMPLEMENTED.equals(Json.extractString(searchBody, "message"))
+                : "Expected message=unimplemented from /api/knowledge/search: "
+                + searchBody;
+            assert "PIDM".equals(Json.extractString(searchBody, "query"))
+                : "Expected query=PIDM from /api/knowledge/search: "
+                + searchBody;
+
+            URI docUri = URI.create(
+                "http://127.0.0.1:" + port + "/api/knowledge/document?filename=pidm_asnb_savings.md");
+            HttpURLConnection docConn = (HttpURLConnection) docUri.toURL().openConnection();
+            docConn.setRequestMethod("GET");
+            assert docConn.getResponseCode() == 200 : "Expected HTTP 200 from /api/knowledge/document";
+            String docBody = readBody(docConn);
+            assert KnowledgeRagService.UNIMPLEMENTED.equals(Json.extractString(docBody, "status"))
+                : "Expected status=unimplemented from /api/knowledge/document: "
+                + docBody;
+            assert KnowledgeRagService.UNIMPLEMENTED.equals(Json.extractString(docBody, "message"))
+                : "Expected message=unimplemented from /api/knowledge/document: "
+                + docBody;
+            assert "pidm_asnb_savings.md".equals(Json.extractString(docBody, "filename"))
+                : "Expected filename=pidm_asnb_savings.md from /api/knowledge/document: "
+                + docBody;
 
             URI healthUri = URI.create("http://127.0.0.1:" + port + "/api/health");
             HttpURLConnection healthConn = (HttpURLConnection) healthUri.toURL().openConnection();
             healthConn.setRequestMethod("GET");
             assert healthConn.getResponseCode() == 200 : "Expected HTTP 200 from /api/health";
-            StringBuilder healthResp = new StringBuilder();
-            try (BufferedReader reader = new BufferedReader(
-                     new InputStreamReader(healthConn.getInputStream(), StandardCharsets.UTF_8))) {
-                String line;
-                while ((line = reader.readLine()) != null) {
-                    healthResp.append(line);
-                }
-            }
-            String healthBody = healthResp.toString();
+            String healthBody = readBody(healthConn);
             assert "automatic".equals(Json.extractString(healthBody, "fallbackPolicy"))
                 : "Expected fallbackPolicy=automatic in /api/health: "
                 + healthBody;
@@ -109,5 +154,17 @@ public class TestRunner {
         } finally {
             server.stop(0);
         }
+    }
+
+    private static String readBody(HttpURLConnection conn) throws Exception {
+        StringBuilder resp = new StringBuilder();
+        try (BufferedReader reader =
+                 new BufferedReader(new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                resp.append(line);
+            }
+        }
+        return resp.toString();
     }
 }
