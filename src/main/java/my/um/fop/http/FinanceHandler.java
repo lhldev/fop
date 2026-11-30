@@ -85,7 +85,11 @@ public final class FinanceHandler implements HttpHandler {
         }
         byte[] raw = exchange.getRequestBody().readNBytes(65537);
         if (raw.length > 65536) throw new FinanceException(413, "Request exceeds 64 KiB.");
-        return new FinanceInput(new String(raw, StandardCharsets.UTF_8));
+        try {
+            return new FinanceInput(StandardCharsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(raw)).toString());
+        } catch (java.nio.charset.CharacterCodingException ex) {
+            throw new IllegalArgumentException("Request body must be valid UTF-8.");
+        }
     }
 
     private static String param(String query, String key) {

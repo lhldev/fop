@@ -15,6 +15,7 @@ public final class LedgerStore {
     private static final String[] FILES = {"accounts.txt", "transactions.txt", "budgets.txt"};
     private final File directory;
     private final File pending;
+    private boolean snapshotExpected;
     private String lastLoad, lastSave, lastSaveError;
 
     public LedgerStore(File directory) {
@@ -28,10 +29,14 @@ public final class LedgerStore {
         if (directory.exists() && !directory.isDirectory()) throw new IOException("Expected data directory: " + directory);
         finishPending();
         LedgerState loaded = new LedgerState();
-        for (int i = 0; i < FILES.length; i++) {
+        // Only a new data directory can start with no tables. A saved snapshot contains all three.
+        for (String name : FILES) {
+            if (new File(directory, name).exists()) snapshotExpected = true;
+        }
+        for (int i = 0; snapshotExpected && i < FILES.length; i++) {
             File file = new File(directory, FILES[i]);
-            if (!file.exists()) continue;
-            try (BufferedReader in = new BufferedReader(new InputStreamReader(new FileInputStream(file), StandardCharsets.UTF_8))) {
+            if (!file.exists()) throw new CorruptedDataFileException("Missing ledger file: " + file);
+            try (BufferedReader in = new BufferedReader(new InputStreamReader(new FileInputStream(file), StandardCharsets.UTF_8.newDecoder()))) {
                 String line;
                 int number = 0;
                 while ((line = in.readLine()) != null) {
@@ -42,6 +47,8 @@ public final class LedgerStore {
                         throw new CorruptedDataFileException(file + ":" + number + ": " + ex.getMessage());
                     }
                 }
+            } catch (java.nio.charset.CharacterCodingException ex) {
+                throw new CorruptedDataFileException(file + ": invalid UTF-8.");
             }
         }
         lastLoad = Instant.now().toString();
@@ -75,6 +82,7 @@ public final class LedgerStore {
             stage(FILES[2], state.budgets);
             if (!pending.createNewFile()) throw new IOException("Cannot mark ledger commit.");
             finishPending();
+            snapshotExpected = true;
             lastSave = Instant.now().toString();
             lastSaveError = null;
         } catch (IOException ex) {
