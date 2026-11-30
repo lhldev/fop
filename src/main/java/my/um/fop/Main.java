@@ -26,13 +26,13 @@ public class Main {
 
         int port = parsePort(PiHarnessService.resolveSetting("FOP_PORT", "8080"), 8080);
         HttpServer server = startServer(port, harnessService);
-        System.out.println("FOP Java Backend listening on http://0.0.0.0:" + server.getAddress().getPort());
+        System.out.println("FOP Java Backend listening on http://127.0.0.1:" + server.getAddress().getPort());
         System.out.println("  POST /api/ai/advice  -> PiHarnessService (ilmu/ilmu-glm-5.3 + MCP + pi-web-access)");
         System.out.println("  GET  /api/health     -> Backend & Pi agent configuration status");
     }
 
     public static HttpServer startServer(int port, final PiHarnessService harnessService) throws IOException {
-        HttpServer server = HttpServer.create(new InetSocketAddress("0.0.0.0", port), 0);
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", port), 0);
         server.setExecutor(r -> new Thread(r).start());
 
         AiAdviceHandler adviceHandler = new AiAdviceHandler(harnessService);
