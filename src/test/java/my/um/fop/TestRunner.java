@@ -63,8 +63,8 @@ public class TestRunner {
             : "Expected pi-config/settings.json to configure pi-web-access";
         assert !service.isApiKeyConfigured() : "Expected apiKeyConfigured=false when override is empty";
 
-        PiHarnessService.AiAdviceResult result =
-            service.ask("What is the PIDM protection limit and how does PTPTN repayment work?");
+        PiHarnessService.AiChatResult result =
+            service.chat("What is the PIDM protection limit and how does PTPTN repayment work?");
         assert PiHarnessService.MODE_OFFLINE.equals(result.getMode()) : "Expected automatic offline fallback mode";
         assert "ILMU_API_KEY is not set".equals(result.getFallbackReason())
             : "Expected automatic fallback reason ILMU_API_KEY is not set, got: "
@@ -81,7 +81,7 @@ public class TestRunner {
         HttpServer server = Main.startServer(0, service);
         int port = server.getAddress().getPort();
         try {
-            URI uri = URI.create("http://127.0.0.1:" + port + "/api/ai/advice");
+            URI uri = URI.create("http://127.0.0.1:" + port + "/api/ai/chat");
             HttpURLConnection conn = (HttpURLConnection) uri.toURL().openConnection();
             conn.setRequestMethod("POST");
             conn.setDoOutput(true);
