@@ -18,11 +18,25 @@ async function server(t, classes, directory) {
   const exit = once(child, "exit");
   const stop = async () => { child.kill(); await exit; };
   t.after(stop);
+  let origin;
+  let officerToken;
   for await (const line of createInterface({ input: child.stdout })) {
     const port = /Backend started on port (\d+)/.exec(line);
-    if (port) return { origin: "http://127.0.0.1:" + port[1], stop };
+    if (port) origin = "http://127.0.0.1:" + port[1];
+    const officer = /Bank officer token for this run: (\S+)/.exec(line);
+    if (officer) officerToken = officer[1];
+    if (origin && officerToken) return { origin, officerToken, stop };
   }
   throw new Error("Java did not start");
+}
+
+async function fixture() {
+  const temp = await fs.mkdtemp(path.join(os.tmpdir(), "fop-finance-test-"));
+  const classes = path.join(temp, "classes");
+  await fs.mkdir(classes);
+  execFileSync("javac", ["--release", "21", "-encoding", "UTF-8", "-Xlint:all", "-sourcepath", "src/main/java",
+    "-d", classes, "src/main/java/my/um/fop/Main.java"], { cwd: root });
+  return { temp, classes, data: path.join(temp, "data") };
 }
 
 function tools(t, name, origin) {
@@ -37,12 +51,7 @@ function tools(t, name, origin) {
 }
 
 test("bank and analyzer MCP tools share a persistent Java ledger", { timeout: 60000 }, async t => {
-  const temp = await fs.mkdtemp(path.join(os.tmpdir(), "fop-finance-test-"));
-  const data = path.join(temp, "data");
-  const classes = path.join(temp, "classes");
-  await fs.mkdir(classes);
-  execFileSync("javac", ["--release", "21", "-encoding", "UTF-8", "-Xlint:all", "-sourcepath", "src/main/java",
-    "-d", classes, "src/main/java/my/um/fop/Main.java"], { cwd: root });
+  const { temp, classes, data } = await fixture();
   const first = await server(t, classes, data);
   const bank = tools(t, "malaysian-bank", first.origin);
   const analyzer = tools(t, "financial-analyzer", first.origin);
@@ -124,6 +133,71 @@ test("bank and analyzer MCP tools share a persistent Java ledger", { timeout: 60
   await fs.writeFile(path.join(data, "accounts.txt"), saved);
   assert.equal((await reload()).status, 200);
   assert.deepEqual((await restored("list_accounts")).map(row => row.balance), balances);
+  await second.stop();
+  assert.equal(path.dirname(temp), path.resolve(os.tmpdir()));
+  await fs.rm(temp, { recursive: true });
+});
+
+test("ported bank tools preserve loans, wallet limits, and separate statements", { timeout: 60000 }, async t => {
+  const { temp, classes, data } = await fixture();
+  await fs.mkdir(data);
+  await fs.writeFile(path.join(data, "accounts.txt"), "STUDENT_EWALLET|W|Legacy wallet|1501.00|\n");
+  for (const name of ["transactions.txt", "budgets.txt"]) await fs.writeFile(path.join(data, name), "");
+
+  const first = await server(t, classes, data);
+  const bank = tools(t, "malaysian-bank", first.origin);
+  const account = { id: "A:1", type: "SAVINGS", name: "Borrower", balance: "100.00" };
+  await bank("create_account", account);
+  await bank("create_account", { ...account, id: "A_1", name: "Other" });
+  await assert.rejects(bank("create_account", { ...account, id: "new-wallet", type: "STUDENT_EWALLET", balance: "1500.01" }),
+    /HTTP 400\n.*InvalidTransactionAmountException/);
+  assert.equal((await bank("get_account", { id: "W" })).balance, "1501.00");
+  assert.equal((await bank("withdraw", { accountId: "W", amount: "1.00" })).account.balance, "1500.00");
+  await assert.rejects(bank("deposit", { accountId: "W", amount: "0.01" }), /HTTP 400\n.*InvalidTransactionAmountException/);
+  await assert.rejects(bank("transfer_funds", { accountId: account.id, targetAccountId: "W", amount: "1.00", date: "2026-11-30" }),
+    /HTTP 400\n.*InvalidTransactionAmountException/);
+  assert.equal((await bank("get_account", { id: account.id })).balance, "100.00");
+
+  const loanArgs = { accountId: account.id, loanType: "STUDY", principal: "1000.00", termMonths: 12 };
+  const loan = await bank("apply_loan", loanArgs);
+  const declined = await bank("apply_loan", loanArgs);
+  await assert.rejects(bank("delete_account", { id: account.id }), /HTTP 409\n.*open loan/);
+  const decide = (id, action, token) => fetch(first.origin + "/api/loans/" + id + "/" + action, { method: "POST",
+    headers: { "Content-Type": "application/json", ...(token ? { Authorization: "Bearer " + token } : {}) },
+    body: JSON.stringify({ id: "disbursement" }) });
+  assert.equal((await decide(loan.id, "approve")).status, 403);
+  assert.equal((await decide(declined.id, "reject", "invalid")).status, 403);
+  assert.equal((await bank("get_loan", { id: loan.id })).status, "PENDING");
+  assert.equal((await decide(loan.id, "approve", first.officerToken)).status, 201);
+  assert.equal((await decide(declined.id, "reject", first.officerToken)).status, 201);
+  const repayment = await bank("pay_loan", { id: loan.id, amount: "200.00" });
+  assert.equal(repayment.loan.outstanding, "810.00");
+  for (const id of ["disbursement", repayment.transaction.id]) {
+    assert.equal((await fetch(first.origin + "/api/transactions/" + id, { method: "DELETE" })).status, 409);
+  }
+  assert.equal((await bank("get_account", { id: account.id })).balance, "900.00");
+
+  const firstReport = await bank("get_statement", { accountId: account.id, month: "2026-11" });
+  const secondReport = await bank("get_statement", { accountId: "A_1", month: "2026-11" });
+  assert.notEqual(firstReport.reportFile, secondReport.reportFile);
+  assert.match(await fs.readFile(firstReport.reportFile, "utf8"), /Holder: +Borrower/);
+  assert.match(await fs.readFile(secondReport.reportFile, "utf8"), /Holder: +Other/);
+
+  await first.stop();
+  const second = await server(t, classes, data);
+  const restored = tools(t, "malaysian-bank", second.origin);
+  assert.equal((await restored("get_account", { id: account.id })).balance, "900.00");
+  assert.equal((await restored("get_loan", { id: loan.id })).outstanding, "810.00");
+  assert.equal((await restored("get_loan", { id: declined.id })).status, "REJECTED");
+  for (const name of ["loans.txt", "payees.txt"]) await fs.rename(path.join(data, name), path.join(data, name + ".bak"));
+  const reload = () => fetch(second.origin + "/api/system/reload", { method: "POST" });
+  const incomplete = await reload();
+  assert.equal(incomplete.status, 422);
+  assert.match((await incomplete.json()).message, /loans\.txt/);
+  await assert.rejects(restored("list_loans"), /CorruptedDataFileException/);
+  for (const name of ["loans.txt", "payees.txt"]) await fs.rename(path.join(data, name + ".bak"), path.join(data, name));
+  assert.equal((await reload()).status, 200);
+  assert.equal((await restored("get_loan", { id: loan.id })).outstanding, "810.00");
   await second.stop();
   assert.equal(path.dirname(temp), path.resolve(os.tmpdir()));
   await fs.rm(temp, { recursive: true });

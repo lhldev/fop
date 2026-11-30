@@ -10,6 +10,7 @@ services:
       - .:/app
       - ./data:/app/data
     environment:
+      - FOP_BIND_ADDRESS=0.0.0.0
       - ILMU_API_KEY=${ILMU_API_KEY:-}
       - ILMU_MODEL=${ILMU_MODEL:-ilmu/ilmu-glm-5.3}
       - PI_CODING_AGENT_DIR=${PI_CODING_AGENT_DIR:-pi-config}

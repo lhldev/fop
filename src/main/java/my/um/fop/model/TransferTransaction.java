@@ -23,11 +23,13 @@ public final class TransferTransaction extends Transaction {
 
     @Override public void applyToAccount(Account primary, Account secondary) {
         validateTransaction(primary, secondary);
+        secondary.validateCredit(amount);
         primary.debit(amount.add(calculateFee()));
         secondary.credit(amount);
     }
 
     @Override public void reverseFromAccount(Account primary, Account secondary) {
+        primary.validateCredit(amount.add(calculateFee()));
         secondary.debit(amount);
         primary.credit(amount.add(calculateFee()));
     }

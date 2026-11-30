@@ -55,8 +55,6 @@ test("registered finance servers forward their complete HTTP contracts", { timeo
     [bank, "list_loans", {}, "GET", "/api/loans"],
     [bank, "get_loan", { id: "L1" }, "GET", "/api/loans/L1"],
     [bank, "apply_loan", loan, "POST", "/api/loans", loan],
-    [bank, "approve_loan", { id: "L1" }, "POST", "/api/loans/L1/approve", {}],
-    [bank, "reject_loan", { id: "L2" }, "POST", "/api/loans/L2/reject", {}],
     [bank, "pay_loan", { id: "L1", accountId: "A1", amount: "100.00", date: expense.date }, "POST", "/api/loans/L1/pay",
       { accountId: "A1", amount: "100.00", date: "2026-11-30" }],
     [analyzer, "get_analytics_summary", {}, "GET", "/api/analytics/summary"],

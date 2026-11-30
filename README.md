@@ -126,7 +126,7 @@ All three tools return the Java backend's JSON verbatim (pretty-printed); a back
 
 ### 5.3 Financial MCP tools
 
-Pi discovers seven tools from `malaysian-bank` and four from `financial-analyzer`. Both call `FinanceHandler` in the running Java server. A browser can use the same endpoints directly. The ledger starts empty on a fresh installation. Create an account before recording a transaction.
+Pi discovers tools from `malaysian-bank` and `financial-analyzer`. Both call `FinanceHandler` in the running Java server. A browser can use the same endpoints directly. The ledger starts empty on a fresh installation. Create an account before recording a transaction.
 
 | Tool | Java request | Arguments |
 |---|---|---|
@@ -137,6 +137,14 @@ Pi discovers seven tools from `malaysian-bank` and four from `financial-analyzer
 | `create_transaction` | POST /api/transactions | `type` (EXPENSE or INCOME), `accountId`, `category`, `amount`, `date`, optional `id`, `description`, `extraField`, `allowOverBudget` |
 | `transfer_funds` | POST /api/transactions with `type=TRANSFER` | `accountId`, `targetAccountId`, `amount`, `date`, optional `id`, `description` |
 | `sync_duitnow_feed` | POST /api/transactions/sync-duitnow | `accountId`. Java supplies the mock feed and deduplicates repeated imports. |
+| `get_account`, `get_transaction`, `get_loan` | GET /api/accounts/{id}, /api/transactions/{id}, /api/loans/{id} | `id` |
+| `deposit`, `withdraw` | POST /api/accounts/{id}/deposit or /withdraw | `accountId`, `amount`, optional `description` and `date` |
+| `get_statement` | GET /api/accounts/{id}/statement | `accountId`, `month`. Returns the statement and its path under the data directory’s `reports/` folder. |
+| `pay_bill` | POST /api/payments/bill | `accountId`, `biller`, `billAccountNo`, `amount`, optional `date` |
+| `list_payees`, `add_payee`, `delete_payee` | GET/POST /api/payees or DELETE /api/payees/{id} | To add, supply `name`, `proxyType`, `proxyValue`, and optionally `id` and `bankName`. To delete, supply `id`. |
+| `duitnow_transfer` | POST /api/payments/duitnow | `accountId`, `payeeId`, `amount`, optional `description` and `date` |
+| `list_loans`, `apply_loan` | GET or POST /api/loans | To apply, supply `accountId`, `loanType`, `principal`, and `termMonths`. |
+| `pay_loan` | POST /api/loans/{id}/pay | `id`, `amount`, optional `accountId` and `date` |
 | `get_analytics_summary` | GET /api/analytics/summary | None |
 | `list_budgets` | GET /api/budgets | None |
 | `upsert_budget` | POST /api/budgets or PUT /api/budgets/{id} | `category`, `month`, `monthlyLimit`, integer `alertThresholdPct`. Omit `id` to create with a Java-generated ID, supply an existing `id` to update. |
@@ -146,15 +154,17 @@ Money fields are decimal strings, dates use YYYY-MM-DD, and budget months use YY
 
 Run `node --test src/test/mcp/finance.test.js` from the repo root to exercise both servers over stdio with a local HTTP fixture. This test needs Node 22 or later. For integration with Java the default backend is `http://127.0.0.1:8080`. Set `FOP_API_BASE_URL` in the MCP process environment to use another backend origin.
 
-**Verify the real backend.** Run `node --test src/test/mcp/finance-java.test.js` with Node 22+ and JDK 21+ on PATH. It compiles Java, starts the server on a free port with temporary data, calls all 11 MCP tools and restarts the JVM. For example, an expense of RM12.50 against a new RM100 e-wallet yields RM87.50 in `GET /api/accounts` and RM12.50 of category spending in `GET /api/analytics/summary`.
+**Verify the real backend.** Run `node --test src/test/mcp/finance-java.test.js` with Node 22+ and JDK 21+ on PATH. It compiles Java, exercises MCP and HTTP against temporary data, and restarts the JVM. For example, an expense of RM12.50 against a new RM100 e-wallet yields RM87.50 in `GET /api/accounts` and RM12.50 of category spending in `GET /api/analytics/summary`.
 
-**Simulation rules.** Amounts use MYR with up to two decimal places. The per-transaction cap is RM1,000,000. Savings accounts may set a minimum reserve in `extraField` (default RM0). Stablecoin accounts pay a simulated flat RM1 on outgoing expenses and transfers. Other accounts have zero fees. Budget spending and cashflow use transaction face amounts. Fees affect balances, and transfers are excluded from income and expenses. Mock feed sync adds one RM25 allowance dated 2026-11-01 per account and recognizes it on subsequent imports.
+**Simulation rules.** Amounts use MYR with up to two decimal places. The per-transaction cap is RM1,000,000. Student wallets have a RM1,500 balance cap. Existing wallets above the cap can spend down their balance. Savings accounts may set a minimum reserve in `extraField` (default RM0). Stablecoin accounts pay a simulated flat RM1 on outgoing expenses and transfers. Other accounts have zero fees. Budget spending and cashflow use transaction face amounts. Fees affect balances, and transfers are excluded from income and expenses. Mock feed sync adds one RM25 allowance dated 2026-11-01 per account and recognizes it on subsequent imports.
+
+**Loan decisions.** Officers use `POST /api/loans/{id}/approve` or `POST /api/loans/{id}/reject` with `Authorization: Bearer <token>`. Read the token from the server startup console or `docker compose logs fop`. It changes when the server restarts. Approval takes an empty JSON object with `Content-Type: application/json`. The MCP bank tools support applying for, checking and repaying loans.
 
 **Summary response.** `categorySpending` gives each category and its total spent. `monthlyCashflow` gives each month, income and expense. `budgetBurnRates` includes the limit, spending, percentage, alert threshold and over-budget flag. `accountDistribution` groups account balances and counts by type. `flaggedAnomalies` includes expenses above twice their category average, expenses in a month at or above its budget alert threshold, and historical flags loaded from disk.
 
-**Persistence and reversals.** Java saves UTF-8 snapshots in `FOP_DATA_DIR`. A commit marker allows startup to finish an interrupted multi-file save; reloading the transaction history preserves the stored balances. `GET /api/system/persistence-status` returns record counts, paths, timestamps and errors. `POST /api/system/reload` validates the files and reports corrupt records with HTTP 422. `DELETE /api/transactions/{id}` reverses both sides of a transfer or the full effect of an income/expense before removing it. An account with transaction history must keep its ID until the referencing transactions are reversed.
+**Persistence and reversals.** Java saves UTF-8 snapshots in `FOP_DATA_DIR`. A commit marker allows startup to finish an interrupted multi-file save. Reloading the transaction history preserves the stored balances. `GET /api/system/persistence-status` returns record counts, paths, timestamps and errors. `POST /api/system/reload` validates the files and reports corrupt records with HTTP 422. `DELETE /api/transactions/{id}` reverses both sides of a transfer or the full effect of an ordinary income or expense. Loan disbursements and repayments are protected from deletion. Accounts with an open loan or transaction history are also protected from deletion.
 
-A saved ledger has three files. If one is missing or unreadable during reload, Java blocks further edits. Restore the files and call `POST /api/system/reload` to resume. A fresh installation can start with an empty data directory.
+Snapshots with bank records use five tables and a `.finance-v2` marker. Keep the marker with the table files when backing up the ledger. Older three-table snapshots still load. After a five-table snapshot is saved or opened successfully, missing or unreadable tables block edits. Restore the files and call `POST /api/system/reload` to resume. A fresh installation can start with an empty data directory.
 
 ## 6. Environment Variables
 
@@ -166,7 +176,8 @@ Resolved from OS environment variables, JVM system properties (`-DKEY=VALUE`), o
 | `ILMU_MODEL` | `ilmu/ilmu-glm-5.3` | Model identifier passed to `pi --model`. |
 | `PI_CODING_AGENT_DIR` | `pi-config` | Agent configuration directory passed to `pi --agent-dir` (`models.json`, `mcp.json`, `settings.json`, `web-search.json`). |
 | `FOP_KNOWLEDGE_DIR` | `knowledge` | Relative directory containing the pipe-header Malaysian finance `.md` corpus. |
-| `FOP_DATA_DIR` | `data` | Relative directory for pipe-delimited `.txt` persistence files (`accounts.txt`, `transactions.txt`, `budgets.txt`). |
+| `FOP_DATA_DIR` | `data` | Relative directory for `accounts.txt`, `transactions.txt`, `budgets.txt`, `loans.txt`, and `payees.txt`. |
+| `FOP_BIND_ADDRESS` | `127.0.0.1` | Java listener address. Compose uses `0.0.0.0` inside the container and publishes port 8080 on the host loopback. |
 
 ---
 

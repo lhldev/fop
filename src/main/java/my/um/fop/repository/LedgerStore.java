@@ -15,14 +15,19 @@ import static my.um.fop.util.Json.quote;
 /** One writer (the running JVM). A commit marker lets startup finish interrupted multi-file saves. */
 public final class LedgerStore {
     private static final String[] FILES = {"accounts.txt", "transactions.txt", "budgets.txt", "loans.txt", "payees.txt"};
+    private static final int LEGACY_TABLE_COUNT = 3;
     private final File directory;
     private final File pending;
+    private final File bankFormat;
+    private final File stagedBankFormat;
     private boolean snapshotExpected;
     private String lastLoad, lastSave, lastSaveError;
 
     public LedgerStore(File directory) {
         this.directory = directory;
         this.pending = new File(directory, ".finance-pending");
+        this.bankFormat = new File(directory, ".finance-v2");
+        this.stagedBankFormat = new File(directory, ".finance-v2.tmp");
     }
 
     public boolean needsRecovery() { return pending.exists(); }
@@ -34,15 +39,15 @@ public final class LedgerStore {
         if (directory.exists() && !directory.isDirectory()) throw new IOException("Expected data directory: " + directory);
         finishPending();
         LedgerState loaded = new LedgerState();
-        // Only a new data directory can start with no tables. Loans and payees are newer tables:
-        // a snapshot written before they existed simply has no files, which loads as empty tables.
+        // A three-table snapshot is valid until the first bank snapshot is saved or adopted.
+        int tableCount = requiredTableCount(false);
+        if (tableCount == FILES.length) snapshotExpected = true;
         for (String name : FILES) {
             if (new File(directory, name).exists()) snapshotExpected = true;
         }
-        for (int i = 0; snapshotExpected && i < FILES.length; i++) {
+        for (int i = 0; snapshotExpected && i < tableCount; i++) {
             File file = new File(directory, FILES[i]);
             if (!file.exists()) {
-                if (i >= 3) continue;
                 throw new CorruptedDataFileException("Missing ledger file: " + file);
             }
             try (BufferedReader in = new BufferedReader(new InputStreamReader(new FileInputStream(file), StandardCharsets.UTF_8.newDecoder()))) {
@@ -60,6 +65,7 @@ public final class LedgerStore {
                 throw new CorruptedDataFileException(file + ": invalid UTF-8.");
             }
         }
+        if (tableCount == FILES.length) markBankFormat();
         lastLoad = Instant.now().toString();
         return loaded;
     }
@@ -68,7 +74,7 @@ public final class LedgerStore {
         int expected = switch (table) { case 0 -> 5; case 1 -> 9; case 3 -> 10; case 4 -> 6; default -> 6; };
         if (fields.length != expected) throw new IllegalArgumentException("Expected " + expected + " columns.");
         switch (table) {
-            case 0 -> state.addAccount(Account.create(fields[0], fields[1], fields[2], fields[3], fields[4]));
+            case 0 -> state.addAccount(Account.restore(fields[0], fields[1], fields[2], fields[3], fields[4]));
             case 1 -> {
                 if (!"true".equals(fields[7]) && !"false".equals(fields[7])) throw new IllegalArgumentException("Invalid flagged value.");
                 Transaction tx = Transaction.create(fields[0], fields[1], state.accounts.require(fields[2]), fields[3],
@@ -103,12 +109,15 @@ public final class LedgerStore {
             stage(FILES[2], state.budgets);
             stage(FILES[3], state.loans);
             stage(FILES[4], state.payees);
+            if (!stagedBankFormat.createNewFile() && !stagedBankFormat.isFile()) {
+                throw new IOException("Cannot stage ledger format: " + stagedBankFormat);
+            }
             if (!pending.createNewFile()) throw new IOException("Cannot mark ledger commit.");
             finishPending();
             snapshotExpected = true;
             lastSave = Instant.now().toString();
             lastSaveError = null;
-        } catch (IOException ex) {
+        } catch (IOException | CorruptedDataFileException ex) {
             lastSaveError = ex.getMessage();
             throw ex;
         }
@@ -130,12 +139,12 @@ public final class LedgerStore {
 
     private void finishPending() throws IOException {
         if (!pending.exists()) return;
-        for (int i = 0; i < FILES.length; i++) {
+        int tableCount = requiredTableCount(true);
+        for (int i = 0; i < tableCount; i++) {
             File staged = new File(directory, FILES[i] + ".tmp");
             File target = new File(directory, FILES[i]);
             if (!staged.exists()) {
-                if (!target.isFile() && i >= 3) continue; // loans/payees are optional in old snapshots
-                if (!target.isFile()) throw new IOException("Missing committed data file: " + target);
+                if (!target.isFile()) throw new CorruptedDataFileException("Missing committed data file: " + target);
                 continue;
             }
             if (staged.renameTo(target)) continue;
@@ -145,7 +154,23 @@ public final class LedgerStore {
             }
             if (!staged.delete()) throw new IOException("Cannot retire staged file: " + staged);
         }
+        if (tableCount == FILES.length) markBankFormat();
+        if (stagedBankFormat.exists() && !stagedBankFormat.delete()) throw new IOException("Cannot retire staged ledger format.");
         if (!pending.delete()) throw new IOException("Cannot finish ledger commit.");
+    }
+
+    private int requiredTableCount(boolean recovering) {
+        if (bankFormat.exists() || (recovering && stagedBankFormat.exists())) return FILES.length;
+        for (int i = LEGACY_TABLE_COUNT; i < FILES.length; i++) {
+            if (new File(directory, FILES[i]).exists() || (recovering && new File(directory, FILES[i] + ".tmp").exists())) {
+                return FILES.length;
+            }
+        }
+        return LEGACY_TABLE_COUNT;
+    }
+
+    private void markBankFormat() throws IOException {
+        if (!bankFormat.isFile() && !bankFormat.createNewFile()) throw new IOException("Cannot mark ledger format: " + bankFormat);
     }
 
     public String status(LedgerState state, String loadError) {
