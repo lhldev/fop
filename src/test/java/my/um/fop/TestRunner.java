@@ -23,9 +23,9 @@ public class TestRunner {
     }
 
     private static void testJsonUtilities() {
-        String payload = "{\"prompt\":\"Check PIDM\\nlimit\",\"mode\":\"offline\"}";
+        String payload = "{\"prompt\":\"Check PIDM\\nlimit\",\"category\":\"Savings\"}";
         assert "Check PIDM\nlimit".equals(Json.extractString(payload, "prompt")) : "Failed to extract prompt";
-        assert "offline".equals(Json.extractString(payload, "mode")) : "Failed to extract mode";
+        assert "Savings".equals(Json.extractString(payload, "category")) : "Failed to extract category";
 
         String[] items = new String[] {"BNM", "PIDM", "Unused"};
         String arrJson = Json.toJsonStringArray(items, 2);
@@ -33,13 +33,17 @@ public class TestRunner {
     }
 
     private static void testPiHarnessConfigurationAndFallback() {
-        PiHarnessService service = new PiHarnessService(15L);
+        PiHarnessService service = new PiHarnessService(15L, "");
         assert PiHarnessService.isWebAccessConfigured("pi-config")
             : "Expected pi-config/settings.json to configure pi-web-access";
+        assert !service.isApiKeyConfigured() : "Expected apiKeyConfigured=false when override is empty";
 
         PiHarnessService.AiAdviceResult result =
-            service.ask("What is the PIDM protection limit and how does PTPTN repayment work?", "offline");
-        assert PiHarnessService.MODE_OFFLINE.equals(result.getMode()) : "Expected offline mode";
+            service.ask("What is the PIDM protection limit and how does PTPTN repayment work?");
+        assert PiHarnessService.MODE_OFFLINE.equals(result.getMode()) : "Expected automatic offline fallback mode";
+        assert "ILMU_API_KEY is not set".equals(result.getFallbackReason())
+            : "Expected automatic fallback reason ILMU_API_KEY is not set, got: "
+            + result.getFallbackReason();
         assert result.isWebAccessEnabled() : "Expected webAccessEnabled=true";
         assert result.getCitationCount() > 0 : "Expected knowledge citations from knowledge/*.md";
         assert result.getAnswer().contains("250,000")
@@ -47,7 +51,7 @@ public class TestRunner {
     }
 
     private static void testHttpAdviceEndpoint() throws Exception {
-        PiHarnessService service = new PiHarnessService(15L);
+        PiHarnessService service = new PiHarnessService(15L, "");
         HttpServer server = Main.startServer(0, service);
         int port = server.getAddress().getPort();
         try {
@@ -57,8 +61,8 @@ public class TestRunner {
             conn.setDoOutput(true);
             conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
 
-            byte[] reqBytes = "{\"prompt\":\"Explain DuitNow QR and PIDM protection\",\"mode\":\"offline\"}".getBytes(
-                StandardCharsets.UTF_8);
+            byte[] reqBytes =
+                "{\"prompt\":\"Explain DuitNow QR and PIDM protection\"}".getBytes(StandardCharsets.UTF_8);
             try (OutputStream os = conn.getOutputStream()) {
                 os.write(reqBytes);
             }
@@ -78,7 +82,30 @@ public class TestRunner {
             assert PiHarnessService.MODE_OFFLINE.equals(Json.extractString(body, "mode"))
                 : "Unexpected mode in HTTP response: "
                 + body;
+            assert "ILMU_API_KEY is not set".equals(Json.extractString(body, "fallbackReason"))
+                : "Unexpected fallbackReason in HTTP response: "
+                + body;
             assert body.contains("\"webAccessEnabled\":true") : "Expected webAccessEnabled:true in HTTP response";
+
+            URI healthUri = URI.create("http://127.0.0.1:" + port + "/api/health");
+            HttpURLConnection healthConn = (HttpURLConnection) healthUri.toURL().openConnection();
+            healthConn.setRequestMethod("GET");
+            assert healthConn.getResponseCode() == 200 : "Expected HTTP 200 from /api/health";
+            StringBuilder healthResp = new StringBuilder();
+            try (BufferedReader reader = new BufferedReader(
+                     new InputStreamReader(healthConn.getInputStream(), StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    healthResp.append(line);
+                }
+            }
+            String healthBody = healthResp.toString();
+            assert "automatic".equals(Json.extractString(healthBody, "fallbackPolicy"))
+                : "Expected fallbackPolicy=automatic in /api/health: "
+                + healthBody;
+            assert healthBody.contains("\"apiKeyConfigured\":false")
+                : "Expected apiKeyConfigured:false in /api/health: "
+                + healthBody;
         } finally {
             server.stop(0);
         }

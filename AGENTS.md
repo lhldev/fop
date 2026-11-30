@@ -12,7 +12,7 @@
   2. **Tab 2 — Interactive Financial Visualizer & Ledger Dashboard:** Zero-dependency SVG/Canvas charts, budget burn-rate gauges, anomaly badges, and polymorphic CRUD/filter/sort controls powered by `GET /api/analytics/summary` and auto-refreshed after AI MCP mutations.
 - **Wrapped Pi Agent Runtime + Deterministic Java Fallback:**
   - Wraps `@earendil-works/pi-coding-agent` (`pi --print --no-session`) configured via `pi-config/models.json` (`ilmu-glm-5.3`, built by YTL AI Labs in partnership with Z.ai on sovereign Malaysian infrastructure and adopted first at Universiti Malaya via the ILMUcode program) and `pi-config/mcp.json` (`"exposure": "direct"`).
-  - Automatically falls back to a built-in pure-Java deterministic anomaly, savings, and keyword-RAG engine whenever `ILMU_API_KEY` is unset, `ILMU_MODE=offline`, `pi` is absent on a bare-JDK host, or the live API returns HTTP `429` (`x-ilmu-error-code: billing.token_quota_exhausted`), `402`, `5xx`, or times out.
+  - Automatically falls back to a built-in pure-Java deterministic anomaly, savings, and keyword-RAG engine whenever `ILMU_API_KEY` is unset, `pi` is absent on a bare-JDK host, or the live API returns HTTP `429` (`x-ilmu-error-code: billing.token_quota_exhausted`), `402`, `5xx`, or times out.
 
 ---
 
@@ -25,7 +25,7 @@ fop/
 ├── README.md                        # Run instructions (Docker Compose + 2-line bare-JDK fallback) & .txt format table
 ├── Dockerfile                       # Unified runtime image (JDK 21 + Node 22 + @earendil-works/pi-coding-agent)
 ├── docker-compose.yml               # Builds Dockerfile and runs the unified stack on port 8080
-├── .env.example                     # Template for ILMU_API_KEY, ILMU_MODEL, ILMU_MODE (committed)
+├── .env.example                     # Template for ILMU_API_KEY, ILMU_MODEL (committed)
 ├── .env                             # Local secrets (gitignored — NEVER commit)
 ├── pi-config/                       # Pi agent directory (PI_CODING_AGENT_DIR, default: pi-config)
 │   ├── models.json                  # Declares ilmu provider (https://api.ilmu.ai/v1 -> ilmu-glm-5.3)
@@ -206,9 +206,8 @@ Instead of custom LLM HTTP clients or MCP protocol loops, `PiHarnessService` inv
 
 ### 4.3 Environment Variables & Secret Hygiene
 - `.env.example` and `docker-compose.yml` (`environment:` block) must explicitly wire:
-  - `ILMU_API_KEY=${ILMU_API_KEY:-}` (blank in `.env.example`; never commit `.env` or hardcode `sk-...`)
+  - `ILMU_API_KEY=${ILMU_API_KEY:-}` (blank in `.env.example`; never commit `.env` or hardcode `sk-...`; when unset or on runtime/quota errors, the backend automatically falls back to the deterministic Java RAG engine without any explicit mode toggle)
   - `ILMU_MODEL=${ILMU_MODEL:-ilmu/ilmu-glm-5.3}`
-  - `ILMU_MODE=${ILMU_MODE:-auto}` (`auto` | `live` | `offline`)
   - `PI_CODING_AGENT_DIR=${PI_CODING_AGENT_DIR:-pi-config}`
   - `FOP_BACKEND_URL=${FOP_BACKEND_URL:-http://127.0.0.1:8080}`
 
@@ -337,4 +336,4 @@ Run all 5 gates locally (or in CI/CD) before completing any backend or full-stac
    ```
 3. **Manual Array + Counter Audit:** Confirm every multi-element holder in `src/main/java` uses `Type[]` + `int count` with manual `* 2` resize loops, manual left-shift deletion, and 2-arg `line.split("\\|", -1)`.
 4. **Persistence & Restart Round-Trip Gate:** Verify `docker compose up --build -d` succeeds, mutations persist to `./data/*.txt`, and state survives `docker compose restart` without double-applying transaction balances.
-5. **Dual-Mode AI & MCP Callback Gate:** Verify `POST /api/ai/advice` succeeds both with `ILMU_MODE=offline` and in live mode (`ILMU_MODEL=ilmu/ilmu-glm-5.3`) with MCP callbacks completing without deadlocking `HttpServer`.
+5. **Dual-Mode AI & MCP Callback Gate:** Verify `POST /api/ai/advice` automatically falls back when `ILMU_API_KEY` is unset or unavailable, and succeeds in live mode (`ILMU_MODEL=ilmu/ilmu-glm-5.3`) with MCP callbacks completing without deadlocking `HttpServer`.
