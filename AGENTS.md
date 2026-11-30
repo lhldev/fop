@@ -24,7 +24,7 @@ fop/
 ├── CLAUDE.md                        # Agent entry pointer to AGENTS.md
 ├── README.md                        # Run instructions (Docker Compose + 2-line bare-JDK fallback) & .txt format table
 ├── Dockerfile                       # Unified runtime image (JDK 21 + Node 22 + @earendil-works/pi-coding-agent)
-├── docker-compose.yml               # Builds Dockerfile and runs the unified stack on port 8080
+├── docker-compose.yml               # Builds Dockerfile and runs the unified stack
 ├── .env.example                     # Template for ILMU_API_KEY, ILMU_MODEL (committed)
 ├── .env                             # Local secrets (gitignored — NEVER commit)
 ├── pi-config/                       # Pi agent directory (PI_CODING_AGENT_DIR, default: pi-config)
@@ -45,7 +45,7 @@ fop/
 ├── src/
 │   ├── main/
 │   │   ├── java/my/um/fop/
-│   │   │   ├── Main.java            # Entry point: loads data/*.txt, starts multi-threaded local HttpServer on 127.0.0.1:8080
+│   │   │   ├── Main.java            # Entry point: loads data/*.txt, starts multi-threaded HttpServer
 │   │   │   ├── model/               # Domain classes + abstract inheritance hierarchies
 │   │   │   ├── repository/          # Plain-array (T[] + int count) + synchronized .txt file I/O repositories
 │   │   │   ├── service/             # Business rules, polymorphic transaction application, analytics & validation
@@ -84,14 +84,13 @@ Every `.java` file is graded against **Part A** of `FOP_Project_Report_Template.
     [Java Services & T[] Repos]         [pi CLI -> node mcp/*.js]        [PiHarnessService Java Engine]
     - LedgerService (Accounts/Tx)                  │                     - Calls LedgerService,
     - AnalyticsService (Budgets/Anomalies)         │ HTTP Callbacks        AnalyticsService &
-    - KnowledgeRagService (RAG Corpus)  ◄──────────┘ to 127.0.0.1:8080     KnowledgeRagService directly
-    - Atomic data/*.txt Persistence                  (/api/accounts,       when ILMU_API_KEY is offline
-                                                      /api/transactions,
+    - KnowledgeRagService (RAG Corpus)  ◄──────────┘ (/api/accounts,       KnowledgeRagService directly
+    - Atomic data/*.txt Persistence                   /api/transactions,   when ILMU_API_KEY is offline
                                                       /api/budgets,
                                                       /api/analytics/summary,
                                                       /api/knowledge/*)
     ```
-  - Every MCP tool call from `pi` must forward its arguments over HTTP (`FOP_BACKEND_URL`, default `http://127.0.0.1:8080`) to the Java `HttpServer`, which executes the logic in Java using plain arrays (`T[]` + `int count`), mutates the single in-memory state, atomically persists `data/*.txt`, and returns the JSON result (or structured custom exception JSON) back through the MCP adapter to the LLM.
+  - Every MCP tool call from `pi` must forward its arguments over HTTP to the Java `HttpServer`, which executes the logic in Java using plain arrays (`T[]` + `int count`), mutates the single in-memory state, atomically persists `data/*.txt`, and returns the JSON result (or structured custom exception JSON) back through the MCP adapter to the LLM.
 
 ### 3.2 Zero Java Collections (`java.util.*` Collection Ban — Part A §4)
 - **Strictly Forbidden in `.java` Code (Enforced by §8.1 Audit):**
@@ -147,7 +146,7 @@ Place all custom exceptions in `my.um.fop.exception` with class-level Javadoc do
   - `docker-compose.yml` **must bind-mount `./data:/app/data` as a directory** (never individual `.txt` files, which fail `rename(2)` with `EBUSY`).
   - Under a `synchronized` lock, write UTF-8 lines to `<file>.txt.tmp` in `FOP_DATA_DIR`, flush/close, and replace `<file>.txt` via `tmpFile.renameTo(targetFile)` with a stream-copy + delete fallback. If both fail, record the error in `lastSaveError` (surfaced by `GET /api/system/persistence-status`) and throw an exception rather than failing silently.
 - **Multi-Threaded `HttpServer` Executor (Mandatory for MCP Callbacks):**
-  - Configure `HttpServer` with `server.setExecutor(r -> new Thread(r).start())` (or `Executors.newFixedThreadPool(8)`). **Never use the default `null` executor**, which runs all handlers on a single thread and self-deadlocks when Pi's MCP servers call `http://127.0.0.1:8080/api/...` while `POST /api/ai/chat` is waiting on Pi.
+  - Configure `HttpServer` with `server.setExecutor(r -> new Thread(r).start())` (or `Executors.newFixedThreadPool(8)`). **Never use the default `null` executor**, which runs all handlers on a single thread and self-deadlocks when Pi's MCP servers call `/api/...` while `POST /api/ai/chat` is waiting on Pi.
 - **Non-Blocking `ProcessBuilder` Pipe Draining (`PiHarnessService`):**
   - Configure `pb.redirectErrorStream(true)` to merge stderr into stdout, and drain `process.getInputStream()` to EOF on a dedicated reader thread (into a bounded `StringBuilder`) started **before** calling `process.waitFor(timeoutSeconds, TimeUnit.SECONDS)`. On timeout, call `process.destroyForcibly()` and fall back to the deterministic Java engine. Never call no-arg `waitFor()`.
 
@@ -228,14 +227,13 @@ Instead of custom LLM HTTP clients or MCP protocol loops, `PiHarnessService` inv
   - `ILMU_API_KEY=${ILMU_API_KEY:-}` (blank in `.env.example`; never commit `.env` or hardcode `sk-...`; when unset or on runtime/quota errors, the backend automatically falls back to the deterministic Java RAG engine without any explicit mode toggle)
   - `ILMU_MODEL=${ILMU_MODEL:-ilmu/ilmu-glm-5.3}`
   - `PI_CODING_AGENT_DIR=${PI_CODING_AGENT_DIR:-pi-config}`
-  - `FOP_BACKEND_URL=${FOP_BACKEND_URL:-http://127.0.0.1:8080}`
 
 ---
 
 ## 5. HTTP API & Two-Tab GUI Contract
 
 ### 5.1 HTTP/JSON Endpoints (Report Section 3.5)
-`HttpServer` binds `127.0.0.1:8080` (loopback only) and returns UTF-8 JSON (`Content-Type: application/json; charset=utf-8`). Caught custom exceptions return `{ "error": "<ExceptionSimpleName>", "message": "...", "timestamp": "<ISO-8601>" }`.
+Everything can be accessed from `127.0.0.1:8080`, and `HttpServer` returns UTF-8 JSON (`Content-Type: application/json; charset=utf-8`). Caught custom exceptions return `{ "error": "<ExceptionSimpleName>", "message": "...", "timestamp": "<ISO-8601>" }`.
 
 | Method & Path | Purpose & Java Backend Behavior |
 |---|---|
@@ -278,11 +276,11 @@ Instead of custom LLM HTTP clients or MCP protocol loops, `PiHarnessService` inv
 ## 7. Build, Run & Verification Commands
 
 ### Primary Workflow: Docker Compose (Single Source of Runtime Truth)
-`Dockerfile` and `docker-compose.yml` bundle JDK 21, Node 22, and `@earendil-works/pi-coding-agent`, mount `.:/app`, compile `src/main/java` with `javac`, and start the backend on port 8080 (while `TestRunner` and §8 static audits run locally or in CI/CD):
+`Dockerfile` and `docker-compose.yml` bundle JDK 21, Node 22, and `@earendil-works/pi-coding-agent`, mount `.:/app`, compile `src/main/java` with `javac`, and start the backend (while `TestRunner` and §8 static audits run locally or in CI/CD):
 
 ```bash
 cp -n .env.example .env              # Set ILMU_API_KEY=sk-... (or leave blank for deterministic fallback)
-docker compose up --build -d         # Builds and starts the unified stack on http://localhost:8080
+docker compose up --build -d         # Builds and starts the unified stack
 docker compose logs -f               # Inspect runtime logs
 docker compose restart               # Verify data/*.txt persistence round-trip across JVM restart
 ```

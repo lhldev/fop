@@ -17,7 +17,7 @@
 
 `fop` is a self-hosted Malaysian personal finance and RAG harness built around strict WIX1002 FOP academic constraints:
 
-- **Pure Java 21 Backend (`src/main/java/my/um/fop/`):** Multi-threaded `com.sun.net.httpserver.HttpServer` (`127.0.0.1:8080`) with zero external JAR dependencies and zero Java Collections Framework classes. JSON serialization (`my.um.fop.util.Json`) uses plain arrays (`T[]` + `int count`) and manual string builders.
+- **Pure Java 21 Backend (`src/main/java/my/um/fop/`):** Multi-threaded `com.sun.net.httpserver.HttpServer` with zero external JAR dependencies and zero Java Collections Framework classes. JSON serialization (`my.um.fop.util.Json`) uses plain arrays (`T[]` + `int count`) and manual string builders.
   - `my.um.fop.Main`: Entry point wiring `KnowledgeRagService`, `PiHarnessService`, `AiChatHandler`, `KnowledgeHandler`, and `HealthHandler`.
   - `my.um.fop.service.KnowledgeRagService`: Java RAG service surface (`searchKnowledge`, `getDocument`, `getFallbackAnswer`, `getFallbackCitations`) returning `"unimplemented"` so Java does not duplicate the `mcp/rag-server.js` reference implementation.
   - `my.um.fop.http.AiChatHandler`: Serves `POST/GET /api/ai/chat`.
@@ -34,11 +34,11 @@
 
 ## 2. Quick Start — Option A (Docker Compose — Full Live AI + MCP Stack)
 
-`Dockerfile` and `docker-compose.yml` bundle JDK 21, Node 22, and `@earendil-works/pi-coding-agent`, compile `src/main/java`, and start the backend on port `8080`. Leaving `ILMU_API_KEY` blank in `.env` works out of the box via automatic deterministic fallback.
+`Dockerfile` and `docker-compose.yml` bundle JDK 21, Node 22, and `@earendil-works/pi-coding-agent`, compile `src/main/java`, and start the backend. Leaving `ILMU_API_KEY` blank in `.env` works out of the box via automatic deterministic fallback.
 
 ```bash
 cp -n .env.example .env              # Optional: set ILMU_API_KEY=sk-... in .env for live ILMU-GLM-5.3
-docker compose up --build -d         # Build and start the unified stack on http://localhost:8080
+docker compose up --build -d         # Build and start the unified stack
 ```
 
 ---
@@ -70,7 +70,7 @@ Callers never need to pass a `mode` parameter. `PiHarnessService` attempts live 
 
 ## 5. HTTP API & CLI Contract
 
-### 5.1 HTTP Endpoints (`127.0.0.1:8080`)
+### 5.1 HTTP Endpoints
 
 | Method & Path | Description |
 |---|---|
@@ -131,8 +131,6 @@ Resolved from OS environment variables, JVM system properties (`-DKEY=VALUE`), o
 | `PI_CODING_AGENT_DIR` | `pi-config` | Agent configuration directory passed to `pi --agent-dir` (`models.json`, `mcp.json`, `settings.json`, `web-search.json`). |
 | `FOP_KNOWLEDGE_DIR` | `knowledge` | Relative directory containing the pipe-header Malaysian finance `.md` corpus. |
 | `FOP_DATA_DIR` | `data` | Relative directory for pipe-delimited `.txt` persistence files (`accounts.txt`, `transactions.txt`, `budgets.txt`). |
-| `FOP_BACKEND_URL` | `http://127.0.0.1:8080` | Base URL used by local clients and MCP tools to reach the Java `HttpServer`. |
-| `FOP_PORT` | `8080` | TCP port bound by `my.um.fop.Main`. |
 
 ---
 
