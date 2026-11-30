@@ -70,9 +70,28 @@ fop/
 
 Every `.java` file is graded against **Part A** of `FOP_Project_Report_Template.pdf` and verified by the §8 Pre-Completion Gates (run locally or in CI/CD).
 
-### 3.1 Java Backend Owns All Core Logic (Part A §2)
-- All domain classes, business rules, balance/budget calculations, filtering, sorting, in-memory storage, exception handling, and `.txt` file I/O **must be written in Java**.
-- Neither the GUI frontend nor the MCP servers may bypass the Java backend to validate rules, filter/sort records, compute authoritative balances, or read/write `data/*.txt` directly.
+### 3.1 Java Backend Owns All Core Logic — 100% of the Brain Lives in Java (Part A §2)
+- **Single Authoritative Brain (Java):** 100% of the domain classes, business rules, balance/budget calculations, anomaly detection, savings recommendations, RAG retrieval/scoring, filtering, sorting, in-memory state (`T[]` + `int count`), custom exception handling, and `.txt`/`knowledge/*.md` file I/O **must be written in Java**.
+- **Thin Protocol-Bridge Rule for `mcp/*.js` & Web GUI:**
+  - The Node.js scripts in `mcp/` (`bank-server.js`, `analyzer-server.js`, `rag-server.js`) exist **strictly as thin JSON-RPC stdio-to-HTTP protocol adapters** required by `@earendil-works/pi-coding-agent` to expose MCP tools (`mcp__<server>__<tool>`) to the LLM.
+  - **Anti-Pattern Prohibition:** Never implement business logic, financial/anomaly math, BM25/RAG scoring algorithms, array sorting/filtering, or direct `data/*.txt` file reads/writes inside `mcp/*.js` or `src/main/resources/web/app.js`. Putting core algorithms in JS splits the state from the running JVM and forfeits WIX1002 FOP Java grading credit.
+  - **End-to-End Data Flow:**
+    ```text
+    [Web GUI / API Client] ──HTTP/JSON──► [Java HttpServer (Multi-Threaded)]
+                                                   │
+                  ┌────────────────────────────────┼────────────────────────────────┐
+                  ▼ (In-Process Java Calls)        ▼ (Spawns Pi Subprocess)         ▼ (In-Process Fallback)
+    [Java Services & T[] Repos]         [pi CLI -> node mcp/*.js]        [PiHarnessService Java Engine]
+    - LedgerService (Accounts/Tx)                  │                     - Calls LedgerService,
+    - AnalyticsService (Budgets/Anomalies)         │ HTTP Callbacks        AnalyticsService &
+    - KnowledgeRagService (RAG Corpus)  ◄──────────┘ to 127.0.0.1:8080     KnowledgeRagService directly
+    - Atomic data/*.txt Persistence                  (/api/accounts,       when ILMU_API_KEY is offline
+                                                      /api/transactions,
+                                                      /api/budgets,
+                                                      /api/analytics/summary,
+                                                      /api/knowledge/*)
+    ```
+  - Every MCP tool call from `pi` must forward its arguments over HTTP (`FOP_BACKEND_URL`, default `http://127.0.0.1:8080`) to the Java `HttpServer`, which executes the logic in Java using plain arrays (`T[]` + `int count`), mutates the single in-memory state, atomically persists `data/*.txt`, and returns the JSON result (or structured custom exception JSON) back through the MCP adapter to the LLM.
 
 ### 3.2 Zero Java Collections (`java.util.*` Collection Ban — Part A §4)
 - **Strictly Forbidden in `.java` Code (Enforced by §8.1 Audit):**
@@ -191,11 +210,11 @@ Instead of custom LLM HTTP clients or MCP protocol loops, `PiHarnessService` inv
    }
    ```
 
-| MCP Server | Direct Tools (`mcp__<server>__<tool>`) | Backing Java API / Corpus |
+| MCP Server | Direct Tools (`mcp__<server>__<tool>`) | Backing Java HTTP API (100% Java Brain) |
 |---|---|---|
 | `malaysian-bank` | `list_accounts`, `create_account`, `delete_account`, `list_transactions`, `create_transaction`, `transfer_funds`, `sync_duitnow_feed` | `GET/POST/DELETE /api/accounts`, `GET/POST/DELETE /api/transactions` |
 | `financial-analyzer` | `get_analytics_summary`, `list_budgets`, `upsert_budget`, `delete_budget` | `GET /api/analytics/summary`, `GET/POST/PUT/DELETE /api/budgets` |
-| `malaysian-finance-rag` | `search_knowledge`, `get_document` | `knowledge/*.md` (`FOP_KNOWLEDGE_DIR`, default `"knowledge"`) |
+| `malaysian-finance-rag` | `search_knowledge`, `get_document` | `GET /api/knowledge/search`, `GET /api/knowledge/document` (backed by Java `KnowledgeRagService` over `knowledge/*.md`) |
 
 ### 4.2 Malaysian Financial RAG Corpus & Deterministic Java Fallback
 - **Knowledge Corpus (`knowledge/*.md`):** Line 1 of each file uses `SOURCE|TITLE|URL|UPDATED_DATE`, covering BNM consumer protection & NSRC 997 scam alerts, DuitNow QR/FPX/e-wallets, EPF (KWSP i-Saraan) & PTPTN repayment rules, LHDN student/lifestyle tax reliefs, PIDM RM 250,000 protection & ASNB, and the Malaysian student 50/30/20 budgeting framework.
