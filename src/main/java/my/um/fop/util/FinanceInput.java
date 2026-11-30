@@ -54,7 +54,12 @@ public final class FinanceInput {
         if (index < 0) return null;
         String value = rawValues[index];
         if ("null".equals(value)) return null;
-        return value.startsWith("\"") ? Json.decodeStringLiteral(value) : value;
+        if (value.startsWith("\"")) return Json.decodeStringLiteral(value);
+        // Domain validators accept numeric literals and report their specific money/threshold errors.
+        return switch (key) {
+            case "balance", "amount", "monthlyLimit", "alertThresholdPct" -> value;
+            default -> throw new IllegalArgumentException(key + " must be a JSON string.");
+        };
     }
 
     public boolean allowOverBudget() {

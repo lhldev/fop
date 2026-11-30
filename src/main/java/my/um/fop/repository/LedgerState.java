@@ -36,6 +36,7 @@ public final class LedgerState {
     }
 
     public void putBudget(Budget budget, boolean replace) {
+        if (replace) budgets.require(budget.id);
         for (int i = 0; i < budgets.size(); i++) {
             Budget existing = budgets.at(i);
             if ((existing.id.equals(budget.id) && !replace) ||
@@ -44,7 +45,6 @@ public final class LedgerState {
             }
         }
         if (replace) {
-            budgets.require(budget.id);
             budgets.replace(budgets.indexOf(budget.id), budget);
         } else budgets.add(budget);
     }

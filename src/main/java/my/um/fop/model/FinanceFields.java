@@ -1,6 +1,7 @@
 package my.um.fop.model;
 
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import my.um.fop.exception.InvalidTransactionAmountException;
 
 public final class FinanceFields {
@@ -10,6 +11,9 @@ public final class FinanceFields {
         String s = value == null ? "" : value.trim();
         if (s.indexOf('|') >= 0 || s.indexOf('\n') >= 0 || s.indexOf('\r') >= 0 || s.indexOf('\0') >= 0) {
             throw new IllegalArgumentException("Text fields cannot contain record separators.");
+        }
+        if (!StandardCharsets.UTF_8.newEncoder().canEncode(s)) {
+            throw new IllegalArgumentException("Text fields must contain valid Unicode.");
         }
         return s;
     }

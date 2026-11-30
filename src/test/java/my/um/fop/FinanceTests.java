@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import my.um.fop.exception.BudgetLimitExceededException;
+import my.um.fop.exception.CorruptedDataFileException;
 import my.um.fop.exception.InsufficientBalanceException;
 import my.um.fop.model.Account;
 import my.um.fop.model.Budget;
@@ -12,6 +13,7 @@ import my.um.fop.model.Transaction;
 import my.um.fop.repository.LedgerState;
 import my.um.fop.repository.LedgerStore;
 import my.um.fop.service.AnalyticsService;
+import my.um.fop.service.LedgerService;
 
 /** Plain-JDK checks for polymorphic reversal, array operations, and recoverable multi-file commits. */
 final class FinanceTests {
@@ -63,6 +65,7 @@ final class FinanceTests {
         File accounts = new File(dir, "accounts.txt");
         File budgets = new File(dir, "budgets.txt");
         try {
+            assert store.load().accounts.size() == 0;
             store.save(state);
             // Simulate process termination after the other two staged files were already published.
             Files.move(accounts.toPath(), new File(dir, "accounts.txt.tmp").toPath());
@@ -85,7 +88,43 @@ final class FinanceTests {
                 assert !store.needsRecovery();
             }
             Files.delete(budgets.toPath());
+            try {
+                new LedgerStore(dir).load();
+                throw new AssertionError("A new JVM must reject an incomplete ledger.");
+            } catch (CorruptedDataFileException expected) {
+                assert expected.getMessage().contains("budgets.txt");
+            }
+            Files.createFile(budgets.toPath());
             assert store.load().accounts.size() == 6;
+
+            LedgerService ledger = new LedgerService(dir);
+            Files.delete(budgets.toPath());
+            Files.createDirectory(budgets.toPath());
+            try {
+                ledger.reload();
+                throw new AssertionError("A directory cannot be read as a budget table.");
+            } catch (IOException expected) {
+                assert ledger.status().contains("\"accounts\":6");
+            }
+            Files.delete(budgets.toPath());
+            Files.createFile(budgets.toPath());
+            try {
+                ledger.edit("deleteAccount", "extra-0", null);
+                throw new AssertionError("A failed reload must block edits until a successful reload.");
+            } catch (IOException expected) {
+                assert ledger.status().contains("\"accounts\":6");
+            }
+            ledger.reload();
+            assert ledger.edit("deleteAccount", "extra-0", null).contains("extra-0");
+            Files.delete(accounts.toPath());
+            Files.delete(budgets.toPath());
+            Files.delete(new File(dir, "transactions.txt").toPath());
+            try {
+                ledger.reload();
+                throw new AssertionError("An established ledger must reject disappearance of all tables.");
+            } catch (CorruptedDataFileException expected) {
+                assert ledger.status().contains("\"accounts\":5");
+            }
         } finally {
             File[] files = dir.listFiles();
             if (files != null) for (File f : files) Files.delete(f.toPath());

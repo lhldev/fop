@@ -21,7 +21,7 @@ import static my.um.fop.util.Json.quote;
 public final class LedgerService {
     private final LedgerStore store;
     private LedgerState state = new LedgerState();
-    private String loadError;
+    private Exception loadError;
 
     public LedgerService(File directory) throws IOException {
         store = new LedgerStore(directory);
@@ -33,17 +33,18 @@ public final class LedgerService {
             state = store.load();
             loadError = null;
             return status();
-        } catch (CorruptedDataFileException ex) {
-            loadError = ex.getMessage();
+        } catch (CorruptedDataFileException | IOException ex) {
+            loadError = ex;
             throw ex;
         }
     }
 
-    public synchronized String status() { return store.status(state, loadError); }
+    public synchronized String status() { return store.status(state, loadError == null ? null : loadError.getMessage()); }
 
     private void ready() throws IOException {
         if (store.needsRecovery()) reload();
-        if (loadError != null) throw new CorruptedDataFileException(loadError);
+        if (loadError instanceof IOException io) throw io;
+        if (loadError != null) throw new CorruptedDataFileException(loadError.getMessage());
     }
 
     public synchronized String list(String table) throws IOException {

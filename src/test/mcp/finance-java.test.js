@@ -85,12 +85,21 @@ test("bank and analyzer MCP tools share a persistent Java ledger", { timeout: 60
   assert.deepEqual(parallel.map(reply => reply.status).sort(), [201, 422]);
   const winner = await parallel.find(reply => reply.status === 201).json();
   assert.equal((await fetch(first.origin + "/api/transactions/" + winner.id, { method: "DELETE" })).status, 200);
+  const unicodeId = "wallet-\u{1F4B0}";
+  await bank("create_account", { ...wallet, id: unicodeId });
+  const accountsBeforeInvalidId = await bank("list_accounts");
+  for (const invalidId of ["wallet-\uD83D", "wallet-\uDCB0"]) {
+    await assert.rejects(bank("create_account", { ...wallet, id: invalidId }), /HTTP 400\n.*InvalidRequest/);
+  }
+  assert.deepEqual(await bank("list_accounts"), accountsBeforeInvalidId);
   await first.stop();
   assert.match(await fs.readFile(path.join(data, "transactions.txt"), "utf8"), /EXPENSE\|TX-lunch\|W\|Food\|12\.50/);
 
   const second = await server(t, classes, data);
   const restored = tools(t, "malaysian-bank", second.origin);
   const budgets = tools(t, "financial-analyzer", second.origin);
+  assert.deepEqual(await restored("list_accounts"), accountsBeforeInvalidId);
+  await restored("delete_account", { id: unicodeId });
   assert.deepEqual((await restored("list_accounts")).map(row => row.balance), balances);
   assert.equal((await restored("list_transactions")).length, 4);
   assert.equal((await restored("sync_duitnow_feed", { accountId: "W" })).imported, 0);
@@ -106,6 +115,12 @@ test("bank and analyzer MCP tools share a persistent Java ledger", { timeout: 60
   assert.equal(bad.status, 422);
   assert.equal((await bad.json()).error, "CorruptedDataFileException");
   await assert.rejects(restored("create_account", { ...wallet, id: "blocked" }), /CorruptedDataFileException/);
+  await fs.writeFile(path.join(data, "accounts.txt"), saved);
+  assert.equal((await reload()).status, 200);
+  await fs.writeFile(path.join(data, "accounts.txt"), Buffer.concat([Buffer.from(saved), Buffer.from([0xff])]));
+  const badEncoding = await reload();
+  assert.equal(badEncoding.status, 422);
+  assert.match((await badEncoding.json()).message, /UTF-8/);
   await fs.writeFile(path.join(data, "accounts.txt"), saved);
   assert.equal((await reload()).status, 200);
   assert.deepEqual((await restored("list_accounts")).map(row => row.balance), balances);

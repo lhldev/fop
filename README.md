@@ -154,6 +154,8 @@ Run `node --test src/test/mcp/finance.test.js` from the repo root to exercise bo
 
 **Persistence and reversals.** Java saves UTF-8 snapshots in `FOP_DATA_DIR`. A commit marker allows startup to finish an interrupted multi-file save; reloading the transaction history preserves the stored balances. `GET /api/system/persistence-status` returns record counts, paths, timestamps and errors. `POST /api/system/reload` validates the files and reports corrupt records with HTTP 422. `DELETE /api/transactions/{id}` reverses both sides of a transfer or the full effect of an income/expense before removing it. An account with transaction history must keep its ID until the referencing transactions are reversed.
 
+A saved ledger has three files. If one is missing or unreadable during reload, Java blocks further edits. Restore the files and call `POST /api/system/reload` to resume. A fresh installation can start with an empty data directory.
+
 ## 6. Environment Variables
 
 Resolved from OS environment variables, JVM system properties (`-DKEY=VALUE`), or `.env` in the working directory:
