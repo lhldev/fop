@@ -9,7 +9,7 @@
 | **Backend System of Record** | Pure Java 21 (`com.sun.net.httpserver.HttpServer`, zero external JARs, zero `java.util.*` collections) |
 | **AI & Agent Runtime** | `@earendil-works/pi-coding-agent` (`pi-config/`) + `ilmu/ilmu-glm-5.3` + Direct MCP (`mcp/rag-server.js`) + `pi-web-access` |
 | **Sovereign LLM** | **ILMU-GLM-5.3**, built by YTL AI Labs in partnership with Z.ai on sovereign Malaysian infrastructure and adopted first at Universiti Malaya via the ILMUcode program |
-| **Offline Resilience** | Automatic pure-Java deterministic RAG fallback over `knowledge/*.md` (plain `T[]` arrays + `int count`) |
+| **Offline Resilience** | Automatic fallback via `KnowledgeRagService` (`"unimplemented"` stub while `mcp/rag-server.js` serves as the reference RAG implementation) |
 
 ---
 
@@ -17,13 +17,18 @@
 
 `fop` is a self-hosted Malaysian personal finance and RAG harness built around strict WIX1002 FOP academic constraints:
 
-- **Pure Java 21 Backend (`src/main/java/my/um/fop/`):** Multi-threaded `com.sun.net.httpserver.HttpServer` (`127.0.0.1:8080`) with zero external JAR dependencies and zero Java Collections Framework classes. All in-memory structures, tokenization, file sorting, and JSON serialization (`my.um.fop.util.Json`) use plain arrays (`T[]` + `int count`) with manual `* 2` resize loops, manual insertion sort, and 2-arg `line.split("\\|", -1)`.
+- **Pure Java 21 Backend (`src/main/java/my/um/fop/`):** Multi-threaded `com.sun.net.httpserver.HttpServer` (`127.0.0.1:8080`) with zero external JAR dependencies and zero Java Collections Framework classes. JSON serialization (`my.um.fop.util.Json`) uses plain arrays (`T[]` + `int count`) and manual string builders.
+  - `my.um.fop.Main`: Entry point wiring `KnowledgeRagService`, `PiHarnessService`, `AiAdviceHandler`, `KnowledgeHandler`, and `HealthHandler`.
+  - `my.um.fop.service.KnowledgeRagService`: Java RAG service surface (`searchKnowledge`, `getDocument`, `getFallbackAnswer`, `getFallbackCitations`) returning `"unimplemented"` so Java does not duplicate the `mcp/rag-server.js` reference implementation.
+  - `my.um.fop.http.AiAdviceHandler`: Serves `POST/GET /api/ai/advice`.
+  - `my.um.fop.http.KnowledgeHandler`: Serves `GET /api/knowledge/search` and `GET /api/knowledge/document` (returning `"status": "unimplemented"`).
+  - `my.um.fop.http.HealthHandler`: Serves `GET /api/health` and `GET /`.
 - **Wrapped Pi Agent Runtime (`my.um.fop.ai.PiHarnessService`):** Invokes `@earendil-works/pi-coding-agent` via `ProcessBuilder("pi", "--print", "--no-session", "--agent-dir", agentDir, "--model", model, "--", " " + prompt)` with non-blocking stdout/stderr stream draining and bounded timeouts.
 - **Sovereign Malaysian Model & Agent Config (`pi-config/`):**
   - `pi-config/models.json`: Routes `ilmu/ilmu-glm-5.3` and `ilmu/ilmu-glm-5.3-flash` through `https://api.ilmu.ai/v1`.
   - `pi-config/mcp.json`: Registers the `malaysian-finance-rag` stdio MCP server (`mcp/rag-server.js`) with `"exposure": "direct"`.
   - `pi-config/settings.json` & `pi-config/web-search.json`: Configures `npm:pi-web-access@0.48.0` in retrieval-only mode (`PI_WEB_ACCESS_RETRIEVAL_ONLY=1`).
-- **Automatic Deterministic Java Fallback:** Whenever `ILMU_API_KEY` is unset, `pi` is absent on a bare-JDK host, or the live API encounters quota/rate-limit/timeout errors, `PiHarnessService` automatically falls back to a built-in pure-Java keyword-RAG engine over `knowledge/*.md`.
+- **Automatic Java Fallback (`KnowledgeRagService` Stub):** Whenever `ILMU_API_KEY` is unset, `pi` is absent on a bare-JDK host, or the live API encounters quota/rate-limit/timeout errors, `PiHarnessService` automatically delegates to `KnowledgeRagService`, returning `"unimplemented"` with empty citations (`[]`) while `mcp/rag-server.js` acts as the reference RAG implementation.
 
 ---
 
@@ -69,9 +74,11 @@ Callers never need to pass a `mode` parameter. `PiHarnessService` attempts live 
 
 | Method & Path | Description |
 |---|---|
-| `POST /api/ai/advice` | Accepts `{"prompt":"..."}` (or `{"query":"..."}`) and returns AI advice, mode badge, `knowledge/*.md` citations, and `fallbackReason`. |
+| `POST /api/ai/advice` | Handled by `AiAdviceHandler`. Accepts `{"prompt":"..."}` (or `{"query":"..."}`) and returns AI advice, mode badge, citations (`[]`), and `fallbackReason`. |
 | `GET /api/ai/advice?prompt=...` | Query-string variant of `/api/ai/advice` for browser or `curl` inspection. |
-| `GET /api/health` (and `GET /`) | Returns service health, `agentDir`, `model`, `webAccessExtension`, `fallbackPolicy`, and `apiKeyConfigured`. |
+| `GET /api/knowledge/search?query=...&limit=...` | Handled by `KnowledgeHandler` $\rightarrow$ `KnowledgeRagService.searchKnowledge(...)`. Returns `{"status":"unimplemented","message":"unimplemented",...}`. |
+| `GET /api/knowledge/document?filename=...` | Handled by `KnowledgeHandler` $\rightarrow$ `KnowledgeRagService.getDocument(...)`. Returns `{"status":"unimplemented","message":"unimplemented",...}`. |
+| `GET /api/health` (and `GET /`) | Handled by `HealthHandler`. Returns service health, `agentDir`, `model`, `webAccessExtension`, `fallbackPolicy`, and `apiKeyConfigured`. |
 
 **Example `GET /api/health` Response:**
 
@@ -87,7 +94,7 @@ Callers never need to pass a `mode` parameter. `PiHarnessService` attempts live 
 }
 ```
 
-**Example `POST /api/ai/advice` Response:**
+**Example `POST /api/ai/advice` Response (Offline Fallback):**
 
 ```json
 {
@@ -95,18 +102,15 @@ Callers never need to pass a `mode` parameter. `PiHarnessService` attempts live 
   "model": "ilmu/ilmu-glm-5.3",
   "agentDir": "pi-config",
   "webAccessEnabled": true,
-  "answer": "[Deterministic Malaysian Finance RAG Answer]\n1. [PIDM-ASNB] 1. PIDM Deposit Insurance System (DIS):\n...",
-  "citations": [
-    "PIDM-ASNB | PIDM RM 250,000 Deposit Insurance & ASNB (ASB/ASM) Unit Trust Savings Guide (Perlindungan Deposit & Dividen ASNB Baki Terendah Bulanan) (https://www.pidm.gov.my/general/how-we-protect-you/dis)",
-    "KWSP-PTPTN | EPF (KWSP) 3-Account Restructuring, i-Saraan & PTPTN Student Loan Repayment Guide (https://www.kwsp.gov.my/)"
-  ],
+  "answer": "unimplemented",
+  "citations": [],
   "fallbackReason": "ILMU_API_KEY is not set"
 }
 ```
 
-### 5.2 Direct MCP Tools (`mcp/rag-server.js`)
+### 5.2 Direct MCP Tools (`mcp/rag-server.js` — Reference Implementation)
 
-Registered under server `malaysian-finance-rag` in `pi-config/mcp.json` with `"exposure": "direct"`:
+Registered under server `malaysian-finance-rag` in `pi-config/mcp.json` with `"exposure": "direct"` (`mcp/rag-server.js` is the reference RAG implementation while Java `KnowledgeRagService` returns `"unimplemented"`):
 
 | MCP Tool (`mcp__malaysian-finance-rag__<tool>`) | Parameters | Purpose |
 |---|---|---|

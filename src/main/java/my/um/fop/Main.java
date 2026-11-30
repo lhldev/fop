@@ -1,21 +1,22 @@
 package my.um.fop;
 
-import com.sun.net.httpserver.HttpExchange;
-import com.sun.net.httpserver.HttpHandler;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import my.um.fop.ai.PiHarnessService;
 import my.um.fop.http.AiAdviceHandler;
-import my.um.fop.util.Json;
+import my.um.fop.http.HealthHandler;
+import my.um.fop.http.KnowledgeHandler;
+import my.um.fop.service.KnowledgeRagService;
 
 /**
  * Entry point for the FOP Malaysian Fintech & Personal Finance Harness backend.
- * Starts a multi-threaded HttpServer on 127.0.0.1:8080 connected to PiHarnessService.
+ * Starts a multi-threaded HttpServer on 127.0.0.1:8080 connected to PiHarnessService and KnowledgeRagService.
  */
 public class Main {
     public static void main(String[] args) throws IOException {
-        PiHarnessService harnessService = new PiHarnessService();
+        KnowledgeRagService knowledgeRagService = new KnowledgeRagService();
+        PiHarnessService harnessService = new PiHarnessService(90L, null, knowledgeRagService);
 
         // Support one-shot CLI query: java ... my.um.fop.Main --ask "prompt"
         if (args != null && args.length >= 2 && "--ask".equals(args[0])) {
@@ -25,41 +26,36 @@ public class Main {
         }
 
         int port = parsePort(PiHarnessService.resolveSetting("FOP_PORT", "8080"), 8080);
-        HttpServer server = startServer(port, harnessService);
+        HttpServer server = startServer(port, harnessService, knowledgeRagService);
         System.out.println("FOP Java Backend listening on http://127.0.0.1:" + server.getAddress().getPort());
-        System.out.println("  POST /api/ai/advice  -> PiHarnessService (ilmu/ilmu-glm-5.3 + MCP + pi-web-access)");
-        System.out.println("  GET  /api/health     -> Backend & Pi agent configuration status");
+        System.out.println("  POST /api/ai/advice          -> PiHarnessService (ilmu/ilmu-glm-5.3 + MCP + pi-web-access)");
+        System.out.println("  GET  /api/knowledge/search   -> KnowledgeRagService (unimplemented)");
+        System.out.println("  GET  /api/knowledge/document -> KnowledgeRagService (unimplemented)");
+        System.out.println("  GET  /api/health             -> Backend & Pi agent configuration status");
     }
 
     public static HttpServer startServer(int port, final PiHarnessService harnessService) throws IOException {
+        KnowledgeRagService ragService =
+            harnessService != null ? harnessService.getKnowledgeRagService() : new KnowledgeRagService();
+        return startServer(port, harnessService, ragService);
+    }
+
+    public static HttpServer startServer(
+        int port, final PiHarnessService harnessService, final KnowledgeRagService knowledgeRagService)
+        throws IOException {
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", port), 0);
         server.setExecutor(r -> new Thread(r).start());
 
         AiAdviceHandler adviceHandler = new AiAdviceHandler(harnessService);
         server.createContext("/api/ai/advice", adviceHandler);
 
-        HttpHandler statusHandler = new HttpHandler() {
-            @Override
-            public void handle(HttpExchange exchange) throws IOException {
-                String agentDir = PiHarnessService.resolveSetting("PI_CODING_AGENT_DIR", "pi-config");
-                String model = PiHarnessService.resolveSetting("ILMU_MODEL", "ilmu/ilmu-glm-5.3");
-                boolean webAccess = PiHarnessService.isWebAccessConfigured(agentDir);
+        KnowledgeHandler knowledgeHandler = new KnowledgeHandler(knowledgeRagService);
+        server.createContext("/api/knowledge/search", knowledgeHandler);
+        server.createContext("/api/knowledge/document", knowledgeHandler);
 
-                StringBuilder json = new StringBuilder(256);
-                json.append("{");
-                json.append("\"status\":\"ok\",");
-                json.append("\"service\":\"fop-java-pi-backend\",");
-                json.append("\"agentDir\":").append(Json.quote(agentDir)).append(",");
-                json.append("\"model\":").append(Json.quote(model)).append(",");
-                json.append("\"fallbackPolicy\":\"automatic\",");
-                json.append("\"apiKeyConfigured\":").append(harnessService.isApiKeyConfigured()).append(",");
-                json.append("\"webAccessExtension\":").append(webAccess);
-                json.append("}");
-                AiAdviceHandler.sendJson(exchange, 200, json.toString());
-            }
-        };
-        server.createContext("/api/health", statusHandler);
-        server.createContext("/", statusHandler);
+        HealthHandler healthHandler = new HealthHandler(harnessService);
+        server.createContext("/api/health", healthHandler);
+        server.createContext("/", healthHandler);
 
         server.start();
         return server;
