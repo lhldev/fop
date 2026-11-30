@@ -4,14 +4,18 @@ import my.um.fop.exception.DuplicateAccountException;
 import my.um.fop.exception.FinanceException;
 import my.um.fop.model.Account;
 import my.um.fop.model.Budget;
+import my.um.fop.model.Loan;
+import my.um.fop.model.Payee;
 import my.um.fop.model.Transaction;
 
 public final class LedgerState {
     public final RecordTable<Account> accounts = new RecordTable<>(Account[]::new);
     public final RecordTable<Transaction> transactions = new RecordTable<>(Transaction[]::new);
     public final RecordTable<Budget> budgets = new RecordTable<>(Budget[]::new);
+    public final RecordTable<Loan> loans = new RecordTable<>(Loan[]::new);
+    public final RecordTable<Payee> payees = new RecordTable<>(Payee[]::new);
 
-    /** Only accounts have mutable fields. A failed edit cannot affect the committed ledger. */
+    /** Accounts and loans have mutable fields. A failed edit cannot affect the committed ledger. */
     public LedgerState copy() {
         LedgerState copy = new LedgerState();
         for (int i = 0; i < accounts.size(); i++) {
@@ -20,6 +24,8 @@ public final class LedgerState {
         }
         for (int i = 0; i < transactions.size(); i++) copy.transactions.add(transactions.at(i));
         for (int i = 0; i < budgets.size(); i++) copy.budgets.add(budgets.at(i));
+        for (int i = 0; i < loans.size(); i++) copy.loans.add(loans.at(i).snapshot());
+        for (int i = 0; i < payees.size(); i++) copy.payees.add(payees.at(i));
         return copy;
     }
 
@@ -47,5 +53,10 @@ public final class LedgerState {
         if (replace) {
             budgets.replace(budgets.indexOf(budget.id), budget);
         } else budgets.add(budget);
+    }
+
+    public void addPayee(Payee payee) {
+        if (payees.indexOf(payee.id) >= 0) throw new FinanceException(409, "Payee already exists: " + payee.id);
+        payees.add(payee);
     }
 }

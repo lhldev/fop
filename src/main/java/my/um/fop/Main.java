@@ -34,6 +34,9 @@ public class Main {
         System.out.println("  GET  /api/knowledge/search   -> KnowledgeRagService (Java keyword RAG over knowledge/*.md)");
         System.out.println("  GET  /api/knowledge/document -> KnowledgeRagService (Java keyword RAG over knowledge/*.md)");
         System.out.println("  GET  /api/health             -> Backend & Pi agent configuration status");
+        System.out.println("  /api/accounts, /api/transactions, /api/budgets -> ledger CRUD (accounts also: deposit, withdraw, statement)");
+        System.out.println("  /api/payments, /api/payees, /api/loans       -> bills, DuitNow payees, loan apply/approve/pay");
+        System.out.println("  GET  /api/analytics/summary  -> AnalyticsService aggregation for the visualizer");
     }
 
     public static HttpServer startServer(final PiHarnessService harnessService) throws IOException {
@@ -47,10 +50,10 @@ public class Main {
         throws IOException {
         String dataDirectory = PiHarnessService.resolveSetting("FOP_DATA_DIR", "data");
         FinanceHandler finance = new FinanceHandler(new LedgerService(new File(dataDirectory)));
-        HttpServer server = HttpServer.create(new InetSocketAddress("0.0.0.0", Integer.getInteger("fop.port", 8080)), 0);
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", Integer.getInteger("fop.port", 8080)), 0);
         server.setExecutor(r -> new Thread(r).start());
         for (String route : new String[] {"accounts", "transactions", "budgets", "analytics/summary",
-                "system/persistence-status", "system/reload"}) {
+                "system/persistence-status", "system/reload", "payments", "payees", "loans"}) {
             server.createContext("/api/" + route, finance);
         }
 

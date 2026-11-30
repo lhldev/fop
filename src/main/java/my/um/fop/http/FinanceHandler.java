@@ -24,8 +24,8 @@ public final class FinanceHandler implements HttpHandler {
             String path = exchange.getRequestURI().getPath();
             String method = exchange.getRequestMethod();
             body = dispatch(method, path, exchange);
-            if ("POST".equals(method) && ("/api/accounts".equals(path) || "/api/transactions".equals(path)
-                    || "/api/budgets".equals(path))) status = 201;
+            if ("POST".equals(method) && path.startsWith("/api/") && !path.startsWith("/api/system/")
+                    && !path.startsWith("/api/ai/") && !path.startsWith("/api/knowledge/")) status = 201;
         } catch (FinanceException ex) {
             status = ex.status;
             body = error(ex.getClass().getSimpleName(), ex.getMessage());
@@ -45,14 +45,20 @@ public final class FinanceHandler implements HttpHandler {
         if (path.equals("/api/analytics/summary") && method.equals("GET")) return ledger.list("summary");
 
         String[] parts = path.split("/", -1);
-        if (parts.length < 3 || parts.length > 4) throw new FinanceException(404, "Unknown financial endpoint.");
-        String id = parts.length == 4 ? parts[3] : null;
-        if ("".equals(id)) throw new FinanceException(404, "Missing record ID.");
+        if (parts.length < 3 || parts.length > 5) throw new FinanceException(404, "Unknown financial endpoint.");
+        String id = parts.length >= 4 ? parts[3] : null;
+        String action = parts.length == 5 ? parts[4] : null;
+        if ("".equals(id) || "".equals(action)) throw new FinanceException(404, "Missing record ID.");
         switch (parts[2]) {
             case "accounts" -> {
                 if (id == null && method.equals("GET")) return ledger.list("accounts");
                 if (id == null && method.equals("POST")) return ledger.edit("createAccount", null, input(exchange));
-                if (id != null && method.equals("DELETE")) return ledger.edit("deleteAccount", id, null);
+                if (id != null && action == null && method.equals("GET")) return ledger.find("accounts", id);
+                if (id != null && action == null && method.equals("DELETE")) return ledger.edit("deleteAccount", id, null);
+                if (id != null && "deposit".equals(action) && method.equals("POST")) return ledger.edit("deposit", id, input(exchange));
+                if (id != null && "withdraw".equals(action) && method.equals("POST")) return ledger.edit("withdraw", id, input(exchange));
+                if (id != null && "statement".equals(action) && method.equals("GET"))
+                    return ledger.statement(id, param(exchange.getRequestURI().getRawQuery(), "month"));
             }
             case "transactions" -> {
                 if (id == null && method.equals("GET")) {
@@ -62,6 +68,7 @@ public final class FinanceHandler implements HttpHandler {
                 }
                 if (id == null && method.equals("POST")) return ledger.edit("createTransaction", null, input(exchange));
                 if ("sync-duitnow".equals(id) && method.equals("POST")) return ledger.edit("sync", null, input(exchange));
+                if (id != null && method.equals("GET")) return ledger.find("transactions", id);
                 if (id != null && method.equals("DELETE")) return ledger.edit("deleteTransaction", id, null);
             }
             case "budgets" -> {
@@ -70,10 +77,24 @@ public final class FinanceHandler implements HttpHandler {
                 if (id != null && method.equals("PUT")) return ledger.edit("updateBudget", id, input(exchange));
                 if (id != null && method.equals("DELETE")) return ledger.edit("deleteBudget", id, null);
             }
-            default -> {
-                if (!path.equals("/api/analytics/summary") && !path.equals("/api/system/reload")
-                    && !path.equals("/api/system/persistence-status")) throw new FinanceException(404, "Unknown financial endpoint.");
+            case "payments" -> {
+                if ("bill".equals(id) && method.equals("POST")) return ledger.edit("payBill", null, input(exchange));
+                if ("duitnow".equals(id) && method.equals("POST")) return ledger.edit("duitNowTransfer", null, input(exchange));
             }
+            case "payees" -> {
+                if (id == null && method.equals("GET")) return ledger.list("payees");
+                if (id == null && method.equals("POST")) return ledger.edit("addPayee", null, input(exchange));
+                if (id != null && method.equals("DELETE")) return ledger.edit("deletePayee", id, null);
+            }
+            case "loans" -> {
+                if (id == null && method.equals("GET")) return ledger.list("loans");
+                if (id == null && method.equals("POST")) return ledger.edit("applyLoan", null, input(exchange));
+                if (id != null && "approve".equals(action) && method.equals("POST")) return ledger.edit("approveLoan", id, input(exchange));
+                if (id != null && "reject".equals(action) && method.equals("POST")) return ledger.edit("rejectLoan", id, null);
+                if (id != null && "pay".equals(action) && method.equals("POST")) return ledger.edit("payLoan", id, input(exchange));
+                if (id != null && action == null && method.equals("GET")) return ledger.find("loans", id);
+            }
+            default -> throw new FinanceException(404, "Unknown financial endpoint.");
         }
         throw new FinanceException(405, "Unsupported method for " + path);
     }
