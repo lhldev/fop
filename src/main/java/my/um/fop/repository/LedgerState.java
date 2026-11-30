@@ -1,0 +1,51 @@
+package my.um.fop.repository;
+
+import my.um.fop.exception.DuplicateAccountException;
+import my.um.fop.exception.FinanceException;
+import my.um.fop.model.Account;
+import my.um.fop.model.Budget;
+import my.um.fop.model.Transaction;
+
+public final class LedgerState {
+    public final RecordTable<Account> accounts = new RecordTable<>(Account[]::new);
+    public final RecordTable<Transaction> transactions = new RecordTable<>(Transaction[]::new);
+    public final RecordTable<Budget> budgets = new RecordTable<>(Budget[]::new);
+
+    /** Only accounts have mutable fields. A failed edit cannot affect the committed ledger. */
+    public LedgerState copy() {
+        LedgerState copy = new LedgerState();
+        for (int i = 0; i < accounts.size(); i++) {
+            Account a = accounts.at(i);
+            copy.accounts.add(Account.create(a.getRecordType(), a.id, a.name, a.balance().toPlainString(), a.extraField));
+        }
+        for (int i = 0; i < transactions.size(); i++) copy.transactions.add(transactions.at(i));
+        for (int i = 0; i < budgets.size(); i++) copy.budgets.add(budgets.at(i));
+        return copy;
+    }
+
+    public void addAccount(Account account) {
+        if (accounts.indexOf(account.id) >= 0) throw new DuplicateAccountException("Account already exists: " + account.id);
+        accounts.add(account);
+    }
+
+    public void addTransaction(Transaction tx) {
+        if (transactions.indexOf(tx.id) >= 0) throw new FinanceException(409, "Transaction already exists: " + tx.id);
+        Account destination = tx.targetAccountId() == null ? null : accounts.require(tx.targetAccountId());
+        tx.validateTransaction(accounts.require(tx.accountId), destination);
+        transactions.add(tx);
+    }
+
+    public void putBudget(Budget budget, boolean replace) {
+        if (replace) budgets.require(budget.id);
+        for (int i = 0; i < budgets.size(); i++) {
+            Budget existing = budgets.at(i);
+            if ((existing.id.equals(budget.id) && !replace) ||
+                (!existing.id.equals(budget.id) && existing.matches(budget.category, budget.month))) {
+                throw new FinanceException(409, "Duplicate budget ID or category/month.");
+            }
+        }
+        if (replace) {
+            budgets.replace(budgets.indexOf(budget.id), budget);
+        } else budgets.add(budget);
+    }
+}

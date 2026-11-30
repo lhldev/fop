@@ -128,6 +128,11 @@ public final class Json {
         return i;
     }
 
+    /** Decodes a complete string literal previously validated by a request parser. */
+    static String decodeStringLiteral(String literal) {
+        return readJsonString(literal, 1);
+    }
+
     private static String readJsonString(String s, int startAfterQuote) {
         StringBuilder sb = new StringBuilder();
         int i = startAfterQuote;
