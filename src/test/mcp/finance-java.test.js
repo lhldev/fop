@@ -1,0 +1,115 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const { spawn, execFileSync } = require("node:child_process");
+const { once } = require("node:events");
+const fs = require("node:fs/promises");
+const os = require("node:os");
+const path = require("node:path");
+const { createInterface } = require("node:readline");
+const test = require("node:test");
+const { client } = require("./client");
+
+const root = path.resolve(__dirname, "../../..");
+async function server(t, classes, directory) {
+  const child = spawn("java", ["-Dfop.port=0", "-cp", classes, "my.um.fop.Main"], {
+    cwd: root, env: { ...process.env, FOP_DATA_DIR: directory }, stdio: ["ignore", "pipe", "inherit"],
+  });
+  const exit = once(child, "exit");
+  const stop = async () => { child.kill(); await exit; };
+  t.after(stop);
+  for await (const line of createInterface({ input: child.stdout })) {
+    const port = /Backend started on port (\d+)/.exec(line);
+    if (port) return { origin: "http://127.0.0.1:" + port[1], stop };
+  }
+  throw new Error("Java did not start");
+}
+
+function tools(t, name, origin) {
+  const send = client(t, name, origin);
+  return async (name, args = {}) => {
+    const reply = await send("tools/call", { name, arguments: args });
+    assert.ok(reply.result, JSON.stringify(reply));
+    const text = reply.result.content[0].text;
+    if (reply.result.isError) throw new Error(text);
+    return JSON.parse(text);
+  };
+}
+
+test("bank and analyzer MCP tools share a persistent Java ledger", { timeout: 60000 }, async t => {
+  const temp = await fs.mkdtemp(path.join(os.tmpdir(), "fop-finance-test-"));
+  const data = path.join(temp, "data");
+  const classes = path.join(temp, "classes");
+  await fs.mkdir(classes);
+  execFileSync("javac", ["--release", "21", "-encoding", "UTF-8", "-Xlint:all", "-sourcepath", "src/main/java",
+    "-d", classes, "src/main/java/my/um/fop/Main.java"], { cwd: root });
+  const first = await server(t, classes, data);
+  const bank = tools(t, "malaysian-bank", first.origin);
+  const analyzer = tools(t, "financial-analyzer", first.origin);
+  const wallet = { id: "W", type: "STUDENT_EWALLET", name: "Campus", balance: "100.00" };
+  await bank("create_account", wallet);
+  await assert.rejects(bank("create_account", wallet), /409.*\n.*DuplicateAccountException/);
+  await bank("create_account", { id: "S", type: "SAVINGS", name: "Reserve", balance: "50.00", extraField: "20.00" });
+  const budget = { category: "Food", month: "2026-11", monthlyLimit: "15.00", alertThresholdPct: 80 };
+  const created = await analyzer("upsert_budget", budget);
+  await analyzer("upsert_budget", { ...budget, id: created.id, alertThresholdPct: 75 });
+  const lunch = { id: "TX-lunch", type: "EXPENSE", accountId: "W", category: "Food", amount: "12.50",
+    date: "2026-11-30", description: 'Lunch "set" A+B' };
+  assert.equal((await bank("create_transaction", lunch)).flagged, true);
+  const expense = { ...lunch, id: "TX-tea", amount: "3.00" };
+  await assert.rejects(bank("create_transaction", expense), /HTTP 422\n.*BudgetLimitExceededException/);
+  assert.equal((await bank("list_accounts"))[0].balance, "87.50");
+  await bank("create_transaction", { ...expense, allowOverBudget: true });
+  const transfer = { accountId: "S", targetAccountId: "W", date: lunch.date, amount: "31.00" };
+  await assert.rejects(bank("transfer_funds", transfer), /InsufficientBalanceException/);
+  await bank("transfer_funds", { ...transfer, amount: "1.00" });
+  await assert.rejects(bank("create_transaction", { ...expense, amount: "NaN" }), /InvalidTransactionAmountException/);
+  await assert.rejects(bank("delete_account", { id: "absent" }), /EntityNotFoundException/);
+  await assert.rejects(bank("delete_account", { id: "S" }), /HTTP 409/);
+  assert.equal((await bank("sync_duitnow_feed", { accountId: "W" })).imported, 1);
+  assert.equal((await bank("sync_duitnow_feed", { accountId: "W" })).imported, 0);
+  assert.deepEqual((await bank("list_transactions", { category: "food", q: "A+B", sortBy: "amount", order: "asc" }))
+    .map(row => row.id), ["TX-tea", "TX-lunch"]);
+  const summary = await analyzer("get_analytics_summary");
+  assert.equal(summary.categorySpending[0].spent, "15.50");
+  assert.deepEqual(summary.monthlyCashflow, [{ month: "2026-11", income: "25.00", expense: "15.50" }]);
+  assert.equal(summary.budgetBurnRates[0].overBudget, true);
+  assert.equal(summary.flaggedAnomalies.length, 2);
+  const balances = (await bank("list_accounts")).map(row => row.balance);
+  assert.deepEqual(balances, ["110.50", "49.00"]);
+
+  // Two independently scheduled debits cannot spend the same available balance.
+  const sendExpense = id => fetch(first.origin + "/api/transactions", { method: "POST",
+    headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...lunch, id, accountId: "S", category: "Books", amount: "25.00" }) });
+  const parallel = await Promise.all([sendExpense("C1"), sendExpense("C2")]);
+  assert.deepEqual(parallel.map(reply => reply.status).sort(), [201, 422]);
+  const winner = await parallel.find(reply => reply.status === 201).json();
+  assert.equal((await fetch(first.origin + "/api/transactions/" + winner.id, { method: "DELETE" })).status, 200);
+  await first.stop();
+  assert.match(await fs.readFile(path.join(data, "transactions.txt"), "utf8"), /EXPENSE\|TX-lunch\|W\|Food\|12\.50/);
+
+  const second = await server(t, classes, data);
+  const restored = tools(t, "malaysian-bank", second.origin);
+  const budgets = tools(t, "financial-analyzer", second.origin);
+  assert.deepEqual((await restored("list_accounts")).map(row => row.balance), balances);
+  assert.equal((await restored("list_transactions")).length, 4);
+  assert.equal((await restored("sync_duitnow_feed", { accountId: "W" })).imported, 0);
+  assert.equal((await budgets("list_budgets"))[0].alertThresholdPct, 75);
+  assert.deepEqual(await budgets("get_analytics_summary"), summary);
+  await budgets("delete_budget", { id: created.id });
+  await restored("create_account", { ...wallet, id: "unused" });
+  await restored("delete_account", { id: "unused" });
+  const saved = await fs.readFile(path.join(data, "accounts.txt"), "utf8");
+  await fs.appendFile(path.join(data, "accounts.txt"), "BROKEN\n");
+  const reload = () => fetch(second.origin + "/api/system/reload", { method: "POST" });
+  const bad = await reload();
+  assert.equal(bad.status, 422);
+  assert.equal((await bad.json()).error, "CorruptedDataFileException");
+  await assert.rejects(restored("create_account", { ...wallet, id: "blocked" }), /CorruptedDataFileException/);
+  await fs.writeFile(path.join(data, "accounts.txt"), saved);
+  assert.equal((await reload()).status, 200);
+  assert.deepEqual((await restored("list_accounts")).map(row => row.balance), balances);
+  await second.stop();
+  assert.equal(path.dirname(temp), path.resolve(os.tmpdir()));
+  await fs.rm(temp, { recursive: true });
+});

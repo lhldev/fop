@@ -1,0 +1,14 @@
+package my.um.fop.model;
+
+import java.math.BigDecimal;
+
+public final class StudentEWalletAccount extends Account {
+    public StudentEWalletAccount(String id, String name, BigDecimal balance, String extra) {
+        super(id, name, balance, extra);
+    }
+
+    @Override public String getRecordType() { return "STUDENT_EWALLET"; }
+    @Override public BigDecimal minimumBalance() { return BigDecimal.ZERO; }
+    @Override public BigDecimal outgoingFee() { return BigDecimal.ZERO.setScale(2); }
+    @Override public String toFileRecord() { return record(getRecordType()); }
+}
