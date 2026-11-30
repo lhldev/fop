@@ -7,7 +7,7 @@
 |---|---|
 | **Course & Track** | WIX1002 Fundamentals of Programming — Track 8 (Fintech & Personal Finance) |
 | **Backend System of Record** | Pure Java 21 (`com.sun.net.httpserver.HttpServer`, zero external JARs, zero `java.util.*` collections) |
-| **AI & Agent Runtime** | `@earendil-works/pi-coding-agent` (`pi-config/`) + `ilmu/ilmu-glm-5.3` + Direct MCP (`mcp/rag-server.js`) + `pi-web-access` |
+| **AI & Agent Runtime** | `@earendil-works/pi-coding-agent` (`pi-config/`) + `ilmu/ilmu-glm-5.3` + direct bank, analyzer and RAG MCP tools + `pi-web-access` |
 | **Sovereign LLM** | **ILMU-GLM-5.3**, built by YTL AI Labs in partnership with Z.ai on sovereign Malaysian infrastructure and adopted first at Universiti Malaya via the ILMUcode program |
 | **Offline Resilience** | Automatic fallback via `KnowledgeRagService` (`"unimplemented"` stub while `mcp/rag-server.js` serves as the reference RAG implementation) |
 
@@ -26,7 +26,7 @@
 - **Wrapped Pi Agent Runtime (`my.um.fop.ai.PiHarnessService`):** Invokes `@earendil-works/pi-coding-agent` via `ProcessBuilder("pi", "--print", "--no-session", "--agent-dir", agentDir, "--model", model, "--", " " + prompt)` with non-blocking stdout/stderr stream draining and bounded timeouts.
 - **Sovereign Malaysian Model & Agent Config (`pi-config/`):**
   - `pi-config/models.json`: Routes `ilmu/ilmu-glm-5.3` and `ilmu/ilmu-glm-5.3-flash` through `https://api.ilmu.ai/v1`.
-  - `pi-config/mcp.json`: Registers the `malaysian-finance-rag` stdio MCP server (`mcp/rag-server.js`) with `"exposure": "direct"`.
+  - `pi-config/mcp.json`: Registers the bank, financial analyzer, and RAG stdio servers with `"exposure": "direct"`.
   - `pi-config/settings.json` & `pi-config/web-search.json`: Configures `npm:pi-web-access@0.48.0` in retrieval-only mode (`PI_WEB_ACCESS_RETRIEVAL_ONLY=1`).
 - **Automatic Java Fallback (`KnowledgeRagService` Stub):** Whenever `ILMU_API_KEY` is unset, `pi` is absent on a bare-JDK host, or the live API encounters quota/rate-limit/timeout errors, `PiHarnessService` automatically delegates to `KnowledgeRagService`, returning `"unimplemented"` with empty citations (`[]`) while `mcp/rag-server.js` acts as the reference RAG implementation.
 
@@ -119,6 +119,28 @@ Registered under server `malaysian-finance-rag` in `pi-config/mcp.json` with `"e
 | `hello_world` | `name` (optional) | Connectivity & diagnostics check reporting available `.md` documents, section chunk counts, and indexed BM25 term counts. |
 
 ---
+
+### 5.3 Financial MCP tools
+
+Pi discovers seven tools from `malaysian-bank` and four from `financial-analyzer`. Both call the same Java HTTP service as the dashboard design. The adapters are implemented. The ledger, budget and analytics HTTP handlers are pending in this checkout. Until those handlers land, financial calls report the unavailable endpoint.
+
+| Tool | Java request | Arguments |
+|---|---|---|
+| `list_accounts` | GET /api/accounts | None |
+| `create_account` | POST /api/accounts | `id`, `type` (SAVINGS, STUDENT_EWALLET, STABLECOIN), `name`, `balance`, optional `extraField` |
+| `delete_account` | DELETE /api/accounts/{id} | `id` |
+| `list_transactions` | GET /api/transactions | Optional query fields `accountId`, `category`, `type`, `q`, `sortBy`, `order` |
+| `create_transaction` | POST /api/transactions | `type` (EXPENSE or INCOME), `accountId`, `category`, `amount`, `date`, optional `id`, `description`, `extraField`, `allowOverBudget` |
+| `transfer_funds` | POST /api/transactions with `type=TRANSFER` | `accountId`, `targetAccountId`, `amount`, `date`, optional `id`, `description` |
+| `sync_duitnow_feed` | POST /api/transactions/sync-duitnow | `accountId`. Java supplies the mock feed and deduplicates repeated imports. |
+| `get_analytics_summary` | GET /api/analytics/summary | None |
+| `list_budgets` | GET /api/budgets | None |
+| `upsert_budget` | POST /api/budgets or PUT /api/budgets/{id} | `category`, `month`, `monthlyLimit`, integer `alertThresholdPct`. Omit `id` to create with a Java-generated ID, supply an existing `id` to update. |
+| `delete_budget` | DELETE /api/budgets/{id} | `id` |
+
+Money fields are decimal strings, dates use YYYY-MM-DD, and budget months use YYYY-MM. Successful calls return the Java JSON. Rejected calls preserve the HTTP status and Java error body. The adapters send each mutation once. Java owns balances, validation, persistence and calculations.
+
+Run `node --test src/test/mcp/finance.test.js` from the repo root to exercise both servers over stdio with a local HTTP fixture. This test needs Node 22 or later. For integration with Java the default backend is `http://127.0.0.1:8080`. Set `FOP_API_BASE_URL` in the MCP process environment to use another backend origin.
 
 ## 6. Environment Variables
 
