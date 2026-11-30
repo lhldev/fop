@@ -8,6 +8,7 @@ services:
       - "127.0.0.1:8080:8080"
     volumes:
       - .:/app
+      - ./data:/app/data
     environment:
       - ILMU_API_KEY=${ILMU_API_KEY:-}
       - ILMU_MODEL=${ILMU_MODEL:-ilmu/ilmu-glm-5.3}

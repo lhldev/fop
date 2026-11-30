@@ -7,7 +7,7 @@
 |---|---|
 | **Course & Track** | WIX1002 Fundamentals of Programming — Track 8 (Fintech & Personal Finance) |
 | **Backend System of Record** | Pure Java 21 (`com.sun.net.httpserver.HttpServer`, zero external JARs, zero `java.util.*` collections) |
-| **AI & Agent Runtime** | `@earendil-works/pi-coding-agent` (`pi-config/`) + `ilmu/ilmu-glm-5.3` + Direct MCP (`mcp/rag-server.js`) + `pi-web-access` |
+| **AI & Agent Runtime** | `@earendil-works/pi-coding-agent` (`pi-config/`) + `ilmu/ilmu-glm-5.3` + direct bank, analyzer and RAG MCP tools + `pi-web-access` |
 | **Sovereign LLM** | **ILMU-GLM-5.3**, built by YTL AI Labs in partnership with Z.ai on sovereign Malaysian infrastructure and adopted first at Universiti Malaya via the ILMUcode program |
 | **Offline Resilience** | Automatic fallback via `KnowledgeRagService` (pure-Java keyword RAG over `knowledge/*.md`; `mcp/rag-server.js` is a thin HTTP bridge) |
 
@@ -18,7 +18,7 @@
 `fop` is a self-hosted Malaysian personal finance and RAG harness built around strict WIX1002 FOP academic constraints:
 
 - **Pure Java 21 Backend (`src/main/java/my/um/fop/`):** Multi-threaded `com.sun.net.httpserver.HttpServer` with zero external JAR dependencies and zero Java Collections Framework classes. JSON serialization (`my.um.fop.util.Json`) uses plain arrays (`T[]` + `int count`) and manual string builders.
-  - `my.um.fop.Main`: Entry point wiring `KnowledgeRagService`, `PiHarnessService`, `AiChatHandler`, `KnowledgeHandler`, and `HealthHandler`.
+  - `my.um.fop.Main`: Starts the HTTP server with a shared financial ledger, knowledge retrieval, Pi chat, and health handlers.
   - `my.um.fop.service.KnowledgeRagService`: Java keyword-overlap RAG over `knowledge/*.md` (`searchKnowledge`, `getDocument`, `getFallbackAnswer`, `getFallbackCitations`). `mcp/rag-server.js` is only a thin HTTP bridge to this service.
   - `my.um.fop.http.AiChatHandler`: Serves `POST/GET /api/ai/chat`.
   - `my.um.fop.http.KnowledgeHandler`: Serves `GET /api/knowledge/search` and `GET /api/knowledge/document` (JSON results/citations, or `404`/`400` on a missing document or empty query).
@@ -26,7 +26,7 @@
 - **Wrapped Pi Agent Runtime (`my.um.fop.ai.PiHarnessService`):** Invokes `@earendil-works/pi-coding-agent` via `ProcessBuilder("pi", "--print", "--no-session", "--agent-dir", agentDir, "--model", model, "--", " " + prompt)` with non-blocking stdout/stderr stream draining and bounded timeouts.
 - **Sovereign Malaysian Model & Agent Config (`pi-config/`):**
   - `pi-config/models.json`: Routes `ilmu/ilmu-glm-5.3` and `ilmu/ilmu-glm-5.3-flash` through `https://api.ilmu.ai/v1`.
-  - `pi-config/mcp.json`: Registers the `malaysian-finance-rag` stdio MCP server (`mcp/rag-server.js`) with `"exposure": "direct"`.
+  - `pi-config/mcp.json`: Registers the bank, financial analyzer, and RAG stdio servers with `"exposure": "direct"`.
   - `pi-config/settings.json` & `pi-config/web-search.json`: Configures `npm:pi-web-access@0.48.0` in retrieval-only mode (`PI_WEB_ACCESS_RETRIEVAL_ONLY=1`).
 - **Automatic Java Fallback (`KnowledgeRagService`):** Whenever `ILMU_API_KEY` is unset, `pi` is absent on a bare-JDK host, or the live API encounters quota/rate-limit/timeout errors, `PiHarnessService` automatically delegates to `KnowledgeRagService`, which searches `knowledge/*.md` in pure Java (tokenized integer keyword overlap) and returns a cited answer plus `SOURCE|TITLE|URL` citations. Live and offline mode rank identically.
 
@@ -123,6 +123,38 @@ Registered under server `malaysian-finance-rag` in `pi-config/mcp.json` with `"e
 All three tools return the Java backend's JSON verbatim (pretty-printed); a backend error or an unreachable backend is surfaced as an MCP tool result with `isError: true`.
 
 ---
+
+### 5.3 Financial MCP tools
+
+Pi discovers seven tools from `malaysian-bank` and four from `financial-analyzer`. Both call `FinanceHandler` in the running Java server. A browser can use the same endpoints directly. The ledger starts empty on a fresh installation. Create an account before recording a transaction.
+
+| Tool | Java request | Arguments |
+|---|---|---|
+| `list_accounts` | GET /api/accounts | None |
+| `create_account` | POST /api/accounts | `id`, `type` (SAVINGS, STUDENT_EWALLET, STABLECOIN), `name`, `balance`, optional `extraField` |
+| `delete_account` | DELETE /api/accounts/{id} | `id` |
+| `list_transactions` | GET /api/transactions | Optional query fields `accountId`, `category`, `type`, `q`, `sortBy`, `order` |
+| `create_transaction` | POST /api/transactions | `type` (EXPENSE or INCOME), `accountId`, `category`, `amount`, `date`, optional `id`, `description`, `extraField`, `allowOverBudget` |
+| `transfer_funds` | POST /api/transactions with `type=TRANSFER` | `accountId`, `targetAccountId`, `amount`, `date`, optional `id`, `description` |
+| `sync_duitnow_feed` | POST /api/transactions/sync-duitnow | `accountId`. Java supplies the mock feed and deduplicates repeated imports. |
+| `get_analytics_summary` | GET /api/analytics/summary | None |
+| `list_budgets` | GET /api/budgets | None |
+| `upsert_budget` | POST /api/budgets or PUT /api/budgets/{id} | `category`, `month`, `monthlyLimit`, integer `alertThresholdPct`. Omit `id` to create with a Java-generated ID, supply an existing `id` to update. |
+| `delete_budget` | DELETE /api/budgets/{id} | `id` |
+
+Money fields are decimal strings, dates use YYYY-MM-DD, and budget months use YYYY-MM. Successful calls return the Java JSON. Rejected calls preserve the HTTP status and Java error body. The adapters send each mutation once. Java owns balances, validation, persistence and calculations.
+
+Run `node --test src/test/mcp/finance.test.js` from the repo root to exercise both servers over stdio with a local HTTP fixture. This test needs Node 22 or later. For integration with Java the default backend is `http://127.0.0.1:8080`. Set `FOP_API_BASE_URL` in the MCP process environment to use another backend origin.
+
+**Verify the real backend.** Run `node --test src/test/mcp/finance-java.test.js` with Node 22+ and JDK 21+ on PATH. It compiles Java, starts the server on a free port with temporary data, calls all 11 MCP tools and restarts the JVM. For example, an expense of RM12.50 against a new RM100 e-wallet yields RM87.50 in `GET /api/accounts` and RM12.50 of category spending in `GET /api/analytics/summary`.
+
+**Simulation rules.** Amounts use MYR with up to two decimal places. The per-transaction cap is RM1,000,000. Savings accounts may set a minimum reserve in `extraField` (default RM0). Stablecoin accounts pay a simulated flat RM1 on outgoing expenses and transfers. Other accounts have zero fees. Budget spending and cashflow use transaction face amounts. Fees affect balances, and transfers are excluded from income and expenses. Mock feed sync adds one RM25 allowance dated 2026-11-01 per account and recognizes it on subsequent imports.
+
+**Summary response.** `categorySpending` gives each category and its total spent. `monthlyCashflow` gives each month, income and expense. `budgetBurnRates` includes the limit, spending, percentage, alert threshold and over-budget flag. `accountDistribution` groups account balances and counts by type. `flaggedAnomalies` includes expenses above twice their category average, expenses in a month at or above its budget alert threshold, and historical flags loaded from disk.
+
+**Persistence and reversals.** Java saves UTF-8 snapshots in `FOP_DATA_DIR`. A commit marker allows startup to finish an interrupted multi-file save; reloading the transaction history preserves the stored balances. `GET /api/system/persistence-status` returns record counts, paths, timestamps and errors. `POST /api/system/reload` validates the files and reports corrupt records with HTTP 422. `DELETE /api/transactions/{id}` reverses both sides of a transfer or the full effect of an income/expense before removing it. An account with transaction history must keep its ID until the referencing transactions are reversed.
+
+A saved ledger has three files. If one is missing or unreadable during reload, Java blocks further edits. Restore the files and call `POST /api/system/reload` to resume. A fresh installation can start with an empty data directory.
 
 ## 6. Environment Variables
 

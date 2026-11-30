@@ -1,5 +1,17 @@
 {
   "mcpServers": {
+    "malaysian-bank": {
+      "command": "node",
+      "args": ["mcp/bank-server.js"],
+      "exposure": "direct",
+      "description": "Manage Java ledger accounts, transactions, transfers and mock DuitNow feed imports"
+    },
+    "financial-analyzer": {
+      "command": "node",
+      "args": ["mcp/analyzer-server.js"],
+      "exposure": "direct",
+      "description": "Request Java financial calculations and manage monthly category budgets"
+    },
     "malaysian-finance-rag": {
       "command": "node",
       "args": ["mcp/rag-server.js"],
