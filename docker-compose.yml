@@ -12,7 +12,6 @@ services:
       - ILMU_API_KEY=${ILMU_API_KEY:-}
       - ILMU_MODEL=${ILMU_MODEL:-ilmu/ilmu-glm-5.3}
       - PI_CODING_AGENT_DIR=${PI_CODING_AGENT_DIR:-pi-config}
-      - FOP_BACKEND_URL=${FOP_BACKEND_URL:-http://127.0.0.1:8080}
       - FOP_DATA_DIR=${FOP_DATA_DIR:-data}
       - FOP_KNOWLEDGE_DIR=${FOP_KNOWLEDGE_DIR:-knowledge}
     command:
