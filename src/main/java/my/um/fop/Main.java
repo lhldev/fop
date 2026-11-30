@@ -2,10 +2,13 @@ package my.um.fop;
 
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
+import java.io.File;
 import java.net.InetSocketAddress;
 import my.um.fop.ai.PiHarnessService;
 import my.um.fop.http.AiChatHandler;
 import my.um.fop.http.HealthHandler;
+import my.um.fop.http.FinanceHandler;
+import my.um.fop.service.LedgerService;
 import my.um.fop.http.KnowledgeHandler;
 import my.um.fop.service.KnowledgeRagService;
 
@@ -25,8 +28,8 @@ public class Main {
             return;
         }
 
-        startServer(harnessService, knowledgeRagService);
-        System.out.println("FOP Java Backend started");
+        HttpServer server = startServer(harnessService, knowledgeRagService);
+        System.out.println("FOP Java Backend started on port " + server.getAddress().getPort());
         System.out.println("  POST /api/ai/chat            -> PiHarnessService (ilmu/ilmu-glm-5.3 + MCP + pi-web-access)");
         System.out.println("  GET  /api/knowledge/search   -> KnowledgeRagService (Java keyword RAG over knowledge/*.md)");
         System.out.println("  GET  /api/knowledge/document -> KnowledgeRagService (Java keyword RAG over knowledge/*.md)");
@@ -42,8 +45,14 @@ public class Main {
     public static HttpServer startServer(
         final PiHarnessService harnessService, final KnowledgeRagService knowledgeRagService)
         throws IOException {
-        HttpServer server = HttpServer.create(new InetSocketAddress("0.0.0.0", 8080), 0);
+        String dataDirectory = PiHarnessService.resolveSetting("FOP_DATA_DIR", "data");
+        FinanceHandler finance = new FinanceHandler(new LedgerService(new File(dataDirectory)));
+        HttpServer server = HttpServer.create(new InetSocketAddress("0.0.0.0", Integer.getInteger("fop.port", 8080)), 0);
         server.setExecutor(r -> new Thread(r).start());
+        for (String route : new String[] {"accounts", "transactions", "budgets", "analytics/summary",
+                "system/persistence-status", "system/reload"}) {
+            server.createContext("/api/" + route, finance);
+        }
 
         AiChatHandler chatHandler = new AiChatHandler(harnessService);
         server.createContext("/api/ai/chat", chatHandler);

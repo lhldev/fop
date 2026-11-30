@@ -22,6 +22,7 @@ import my.um.fop.util.Json;
 public class TestRunner {
     public static void main(String[] args) throws Exception {
         testJsonUtilities();
+        FinanceTests.run();
         testKnowledgeRagService();
         testPiHarnessConfigurationAndFallback();
         testHttpEndpoints();

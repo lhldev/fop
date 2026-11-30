@@ -1,0 +1,95 @@
+package my.um.fop;
+
+import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import my.um.fop.exception.BudgetLimitExceededException;
+import my.um.fop.exception.InsufficientBalanceException;
+import my.um.fop.model.Account;
+import my.um.fop.model.Budget;
+import my.um.fop.model.Transaction;
+import my.um.fop.repository.LedgerState;
+import my.um.fop.repository.LedgerStore;
+import my.um.fop.service.AnalyticsService;
+
+/** Plain-JDK checks for polymorphic reversal, array operations, and recoverable multi-file commits. */
+final class FinanceTests {
+    private FinanceTests() {}
+
+    static void run() throws IOException {
+        LedgerState state = new LedgerState();
+        Account coin = Account.create("STABLECOIN", "coin", "Demo", "100.00", "");
+        Account wallet = Account.create("STUDENT_EWALLET", "wallet", "Demo", "0.00", "");
+        state.addAccount(coin);
+        state.addAccount(wallet);
+        for (int i = 0; i < 5; i++) state.addAccount(Account.create("SAVINGS", "extra-" + i, "Extra", "0.00", ""));
+        state.accounts.remove("extra-2");
+        assert state.accounts.size() == 6 && "extra-3".equals(state.accounts.at(4).id);
+        Transaction transfer = Transaction.create("TRANSFER", "t", coin, "Transfer", "10.00", "2026-11-30", "", false, wallet.id);
+        transfer.applyToAccount(coin, wallet);
+        assert "89.00".equals(coin.balance().toPlainString()) && "10.00".equals(wallet.balance().toPlainString());
+        Transaction spent = Transaction.create("EXPENSE", "e", wallet, "Food", "3.00", "2026-11-30", "", false, "");
+        spent.applyToAccount(wallet, null);
+        try {
+            transfer.reverseFromAccount(coin, wallet);
+            throw new AssertionError("Reversal below minimum should fail.");
+        } catch (InsufficientBalanceException expected) {
+            assert "89.00".equals(coin.balance().toPlainString()) && "7.00".equals(wallet.balance().toPlainString());
+        }
+        spent.reverseFromAccount(wallet, null);
+        transfer.reverseFromAccount(coin, wallet);
+        assert "100.00".equals(coin.balance().toPlainString()) && "0.00".equals(wallet.balance().toPlainString());
+        for (int i = 1; i <= 4; i++) {
+            Transaction tx = Transaction.create("EXPENSE", "food-" + i, coin, "Food", i == 4 ? "10.00" : "1.00",
+                "2026-11-30", "", false, "");
+            tx.applyToAccount(coin, null);
+            state.addTransaction(tx);
+        }
+        AnalyticsService analytics = new AnalyticsService(state);
+        assert analytics.flagged(state.transactions.at(3)) && !analytics.flagged(state.transactions.at(0));
+        try {
+            new Budget("b", "Food", "15", "101", "2026-11");
+            throw new AssertionError("Invalid threshold accepted.");
+        } catch (BudgetLimitExceededException expected) {
+            assert expected.status == 422;
+        }
+        checkRecovery(state);
+    }
+
+    private static void checkRecovery(LedgerState state) throws IOException {
+        File dir = Files.createTempDirectory("fop-finance-store-").toFile();
+        LedgerStore store = new LedgerStore(dir);
+        File accounts = new File(dir, "accounts.txt");
+        File budgets = new File(dir, "budgets.txt");
+        try {
+            store.save(state);
+            // Simulate process termination after the other two staged files were already published.
+            Files.move(accounts.toPath(), new File(dir, "accounts.txt.tmp").toPath());
+            Files.writeString(accounts.toPath(), "STUDENT_EWALLET|stale|Old|0.00|\n", StandardCharsets.UTF_8);
+            Files.createFile(new File(dir, ".finance-pending").toPath());
+            LedgerState recovered = new LedgerStore(dir).load();
+            assert recovered.accounts.size() == 6 && recovered.transactions.size() == 4;
+            assert "83.00".equals(recovered.accounts.require("coin").balance().toPlainString());
+            assert !store.needsRecovery();
+
+            // A staging failure before the commit marker must preserve the previous account snapshot.
+            Files.delete(budgets.toPath());
+            Files.createDirectory(budgets.toPath());
+            recovered.accounts.remove("extra-0");
+            try {
+                store.save(recovered);
+                throw new AssertionError("Expected a failed save.");
+            } catch (IOException expected) {
+                assert store.status(state, null).contains("Expected a data file");
+                assert !store.needsRecovery();
+            }
+            Files.delete(budgets.toPath());
+            assert store.load().accounts.size() == 6;
+        } finally {
+            File[] files = dir.listFiles();
+            if (files != null) for (File f : files) Files.delete(f.toPath());
+            Files.delete(dir.toPath());
+        }
+    }
+}
