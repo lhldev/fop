@@ -2,13 +2,10 @@ services:
   fop:
     build:
       context: .
-      dockerfile_inline: |
-        FROM eclipse-temurin:21-jdk
-        COPY --from=node:22-slim /usr/local /usr/local
-        RUN npm install -g @earendil-works/pi-coding-agent
+      dockerfile: Dockerfile
     working_dir: /app
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     volumes:
       - .:/app
     environment:
