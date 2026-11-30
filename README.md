@@ -17,7 +17,7 @@
 
 `fop` is a self-hosted Malaysian personal finance and RAG harness built around strict WIX1002 FOP academic constraints:
 
-- **Pure Java 21 Backend (`src/main/java/my/um/fop/`):** Multi-threaded `com.sun.net.httpserver.HttpServer` (`0.0.0.0:8080`) with zero external JAR dependencies and zero Java Collections Framework classes. All in-memory structures, tokenization, file sorting, and JSON serialization (`my.um.fop.util.Json`) use plain arrays (`T[]` + `int count`) with manual `* 2` resize loops, manual insertion sort, and 2-arg `line.split("\\|", -1)`.
+- **Pure Java 21 Backend (`src/main/java/my/um/fop/`):** Multi-threaded `com.sun.net.httpserver.HttpServer` (`127.0.0.1:8080`) with zero external JAR dependencies and zero Java Collections Framework classes. All in-memory structures, tokenization, file sorting, and JSON serialization (`my.um.fop.util.Json`) use plain arrays (`T[]` + `int count`) with manual `* 2` resize loops, manual insertion sort, and 2-arg `line.split("\\|", -1)`.
 - **Wrapped Pi Agent Runtime (`my.um.fop.ai.PiHarnessService`):** Invokes `@earendil-works/pi-coding-agent` via `ProcessBuilder("pi", "--print", "--no-session", "--agent-dir", agentDir, "--model", model, "--", " " + prompt)` with non-blocking stdout/stderr stream draining and bounded timeouts.
 - **Sovereign Malaysian Model & Agent Config (`pi-config/`):**
   - `pi-config/models.json`: Routes `ilmu/ilmu-glm-5.3` and `ilmu/ilmu-glm-5.3-flash` through `https://api.ilmu.ai/v1`.
