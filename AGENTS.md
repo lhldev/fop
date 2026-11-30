@@ -45,7 +45,7 @@ fop/
 ├── src/
 │   ├── main/
 │   │   ├── java/my/um/fop/
-│   │   │   ├── Main.java            # Entry point: loads data/*.txt, starts multi-threaded HttpServer on 0.0.0.0:8080
+│   │   │   ├── Main.java            # Entry point: loads data/*.txt, starts multi-threaded local HttpServer on 127.0.0.1:8080
 │   │   │   ├── model/               # Domain classes + abstract inheritance hierarchies
 │   │   │   ├── repository/          # Plain-array (T[] + int count) + synchronized .txt file I/O repositories
 │   │   │   ├── service/             # Business rules, polymorphic transaction application, analytics & validation
@@ -235,7 +235,7 @@ Instead of custom LLM HTTP clients or MCP protocol loops, `PiHarnessService` inv
 ## 5. HTTP API & Two-Tab GUI Contract
 
 ### 5.1 HTTP/JSON Endpoints (Report Section 3.5)
-`HttpServer` binds `0.0.0.0:8080` and returns UTF-8 JSON (`Content-Type: application/json; charset=utf-8`). Caught custom exceptions return `{ "error": "<ExceptionSimpleName>", "message": "...", "timestamp": "<ISO-8601>" }`.
+`HttpServer` binds `127.0.0.1:8080` (loopback only) and returns UTF-8 JSON (`Content-Type: application/json; charset=utf-8`). Caught custom exceptions return `{ "error": "<ExceptionSimpleName>", "message": "...", "timestamp": "<ISO-8601>" }`.
 
 | Method & Path | Purpose & Java Backend Behavior |
 |---|---|
