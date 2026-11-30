@@ -41,7 +41,9 @@ public class AiAdviceHandler implements HttpHandler {
 
         String rawQuery = exchange.getRequestURI().getRawQuery();
         String prompt = extractQueryParam(rawQuery, "prompt");
-        String mode = extractQueryParam(rawQuery, "mode");
+        if (prompt == null || prompt.trim().isEmpty()) {
+            prompt = extractQueryParam(rawQuery, "query");
+        }
 
         if ("POST".equalsIgnoreCase(method)) {
             String body = readRequestBody(exchange);
@@ -49,19 +51,15 @@ public class AiAdviceHandler implements HttpHandler {
             if (bodyPrompt == null || bodyPrompt.trim().isEmpty()) {
                 bodyPrompt = Json.extractString(body, "query");
             }
-            String bodyMode = Json.extractString(body, "mode");
             if (bodyPrompt != null && !bodyPrompt.trim().isEmpty()) {
                 prompt = bodyPrompt;
             } else if ((prompt == null || prompt.trim().isEmpty()) && !body.trim().isEmpty()
                 && !body.trim().startsWith("{")) {
                 prompt = body.trim();
             }
-            if (bodyMode != null && !bodyMode.trim().isEmpty()) {
-                mode = bodyMode;
-            }
         }
 
-        PiHarnessService.AiAdviceResult result = harnessService.ask(prompt, mode);
+        PiHarnessService.AiAdviceResult result = harnessService.ask(prompt);
         sendJson(exchange, 200, result.toJson());
     }
 

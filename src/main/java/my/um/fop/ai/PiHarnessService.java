@@ -24,13 +24,24 @@ public class PiHarnessService {
     private static final long DEFAULT_TIMEOUT_SECONDS = 90L;
 
     private final long timeoutSeconds;
+    private final String apiKeyOverride;
 
     public PiHarnessService() {
-        this(DEFAULT_TIMEOUT_SECONDS);
+        this(DEFAULT_TIMEOUT_SECONDS, null);
     }
 
     public PiHarnessService(long timeoutSeconds) {
+        this(timeoutSeconds, null);
+    }
+
+    public PiHarnessService(long timeoutSeconds, String apiKeyOverride) {
         this.timeoutSeconds = timeoutSeconds > 0 ? timeoutSeconds : DEFAULT_TIMEOUT_SECONDS;
+        this.apiKeyOverride = apiKeyOverride;
+    }
+
+    public boolean isApiKeyConfigured() {
+        String apiKey = apiKeyOverride != null ? apiKeyOverride.trim() : resolveSetting("ILMU_API_KEY", "");
+        return !apiKey.isEmpty();
     }
 
     public static final class AiAdviceResult {
@@ -123,7 +134,7 @@ public class PiHarnessService {
         }
     }
 
-    public AiAdviceResult ask(String rawPrompt, String requestedModeOverride) {
+    public AiAdviceResult ask(String rawPrompt) {
         String prompt = rawPrompt == null ? "" : rawPrompt.trim();
         if (prompt.isEmpty()) {
             prompt = "Give a short overview of Malaysian student budgeting rules and PIDM protection.";
@@ -131,17 +142,10 @@ public class PiHarnessService {
 
         String agentDir = resolveSetting("PI_CODING_AGENT_DIR", "pi-config");
         String model = resolveSetting("ILMU_MODEL", "ilmu/ilmu-glm-5.3");
-        String configuredMode = requestedModeOverride != null && !requestedModeOverride.trim().isEmpty()
-            ? requestedModeOverride.trim().toLowerCase(Locale.ROOT)
-            : resolveSetting("ILMU_MODE", "auto").toLowerCase(Locale.ROOT);
-        String apiKey = resolveSetting("ILMU_API_KEY", "");
+        String apiKey = apiKeyOverride != null ? apiKeyOverride.trim() : resolveSetting("ILMU_API_KEY", "");
         boolean webAccess = isWebAccessConfigured(agentDir);
 
-        if ("offline".equals(configuredMode)) {
-            return runDeterministicFallback(prompt, model, agentDir, webAccess, "ILMU_MODE=offline");
-        }
-
-        if (apiKey.isEmpty() && !"live".equals(configuredMode)) {
+        if (apiKey.isEmpty()) {
             return runDeterministicFallback(prompt, model, agentDir, webAccess, "ILMU_API_KEY is not set");
         }
 

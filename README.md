@@ -1,2 +1,220 @@
-# fop
-Fintech Harness
+# fop — Self-Hosted Malaysian Fintech & Personal Finance Harness
+
+**Universiti Malaya — WIX1002 Fundamentals of Programming (FOP)**
+**Track 8:** Fintech & Personal Finance — *Student Budget & Expense Tracker*
+
+| Field | Value |
+|---|---|
+| **Course & Track** | WIX1002 Fundamentals of Programming — Track 8 (Fintech & Personal Finance) |
+| **Backend System of Record** | Pure Java 21 (`com.sun.net.httpserver.HttpServer`, zero external JARs, zero `java.util.*` collections) |
+| **AI & Agent Runtime** | `@earendil-works/pi-coding-agent` (`pi-config/`) + `ilmu/ilmu-glm-5.3` + Direct MCP (`mcp/rag-server.js`) + `pi-web-access` |
+| **Sovereign LLM** | **ILMU-GLM-5.3**, built by YTL AI Labs in partnership with Z.ai on sovereign Malaysian infrastructure and adopted first at Universiti Malaya via the ILMUcode program |
+| **Offline Resilience** | Automatic pure-Java deterministic RAG fallback over `knowledge/*.md` (plain `T[]` arrays + `int count`) |
+
+---
+
+## 1. Architecture Overview
+
+`fop` is a self-hosted Malaysian personal finance and RAG harness built around strict WIX1002 FOP academic constraints:
+
+- **Pure Java 21 Backend (`src/main/java/my/um/fop/`):** Multi-threaded `com.sun.net.httpserver.HttpServer` (`0.0.0.0:8080`) with zero external JAR dependencies and zero Java Collections Framework classes. All in-memory structures, tokenization, file sorting, and JSON serialization (`my.um.fop.util.Json`) use plain arrays (`T[]` + `int count`) with manual `* 2` resize loops, manual insertion sort, and 2-arg `line.split("\\|", -1)`.
+- **Wrapped Pi Agent Runtime (`my.um.fop.ai.PiHarnessService`):** Invokes `@earendil-works/pi-coding-agent` via `ProcessBuilder("pi", "--print", "--no-session", "--agent-dir", agentDir, "--model", model, "--", " " + prompt)` with non-blocking stdout/stderr stream draining and bounded timeouts.
+- **Sovereign Malaysian Model & Agent Config (`pi-config/`):**
+  - `pi-config/models.json`: Routes `ilmu/ilmu-glm-5.3` and `ilmu/ilmu-glm-5.3-flash` through `https://api.ilmu.ai/v1`.
+  - `pi-config/mcp.json`: Registers the `malaysian-finance-rag` stdio MCP server (`mcp/rag-server.js`) with `"exposure": "direct"`.
+  - `pi-config/settings.json` & `pi-config/web-search.json`: Configures `npm:pi-web-access@0.48.0` in retrieval-only mode (`PI_WEB_ACCESS_RETRIEVAL_ONLY=1`).
+- **Automatic Deterministic Java Fallback:** Whenever `ILMU_API_KEY` is unset, `pi` is absent on a bare-JDK host, or the live API encounters quota/rate-limit/timeout errors, `PiHarnessService` automatically falls back to a built-in pure-Java keyword-RAG engine over `knowledge/*.md`.
+
+---
+
+## 2. Quick Start — Option A (Docker Compose — Full Live AI + MCP Stack)
+
+`Dockerfile` and `docker-compose.yml` bundle JDK 21, Node 22, and `@earendil-works/pi-coding-agent`, compile `src/main/java`, and start the backend on port `8080`. Leaving `ILMU_API_KEY` blank in `.env` works out of the box via automatic deterministic fallback.
+
+```bash
+cp -n .env.example .env              # Optional: set ILMU_API_KEY=sk-... in .env for live ILMU-GLM-5.3
+docker compose up --build -d         # Build and start the unified stack on http://localhost:8080
+```
+
+---
+
+## 3. Quick Start — Option B (Bare JDK 21 — Zero-Docker)
+
+For markers or developers running the extracted archive directly on a host with JDK 21 installed (automatically uses deterministic RAG fallback if `pi` or `ILMU_API_KEY` is not present):
+
+```bash
+mkdir -p out out-test && javac -encoding UTF-8 -Xlint:all -d out $(find src/main/java -name "*.java")
+javac -encoding UTF-8 -cp out -d out-test $(find src/test/java -name "*.java") && java -Dfile.encoding=UTF-8 -ea -cp out:out-test:src/main/resources my.um.fop.TestRunner
+java -Dfile.encoding=UTF-8 -cp out:src/main/resources my.um.fop.Main
+```
+
+---
+
+## 4. Automatic Deterministic Fallback (No Explicit Mode Flag)
+
+Callers never need to pass a `mode` parameter. `PiHarnessService` attempts live execution (`"Pi Harness + ILMU-GLM-5.3 RAG (Live)"`) when `ILMU_API_KEY` is configured and automatically switches to `"Deterministic RAG Fallback (Offline)"` with a diagnostic `fallbackReason` on any of the following runtime triggers:
+
+| Runtime Condition | Resulting `mode` | Populated `fallbackReason` |
+|---|---|---|
+| `ILMU_API_KEY` is unset or blank in environment / `.env` | `"Deterministic RAG Fallback (Offline)"` | `"ILMU_API_KEY is not set"` |
+| `pi` CLI binary is not installed on bare-JDK host (`IOException`) | `"Deterministic RAG Fallback (Offline)"` | `"Pi CLI unavailable on host: ..."` |
+| Live API quota, billing, auth, or rate-limit error (`HTTP 429` `billing.token_quota_exhausted`, `HTTP 402`, `authentication_error`, `incorrect api key`) | `"Deterministic RAG Fallback (Offline)"` | `"Live API error or quota exhausted (...)"` |
+| Subprocess exceeds timeout (`>90s` default), exits non-zero, or returns empty stdout | `"Deterministic RAG Fallback (Offline)"` | `"Pi process timed out after 90s"` / `"Pi exited with code N"` / `"Pi returned empty output"` |
+
+---
+
+## 5. HTTP API & CLI Contract
+
+### 5.1 HTTP Endpoints (`127.0.0.1:8080`)
+
+| Method & Path | Description |
+|---|---|
+| `POST /api/ai/advice` | Accepts `{"prompt":"..."}` (or `{"query":"..."}`) and returns AI advice, mode badge, `knowledge/*.md` citations, and `fallbackReason`. |
+| `GET /api/ai/advice?prompt=...` | Query-string variant of `/api/ai/advice` for browser or `curl` inspection. |
+| `GET /api/health` (and `GET /`) | Returns service health, `agentDir`, `model`, `webAccessExtension`, `fallbackPolicy`, and `apiKeyConfigured`. |
+
+**Example `GET /api/health` Response:**
+
+```json
+{
+  "status": "ok",
+  "service": "fop-java-pi-backend",
+  "agentDir": "pi-config",
+  "model": "ilmu/ilmu-glm-5.3",
+  "fallbackPolicy": "automatic",
+  "apiKeyConfigured": false,
+  "webAccessExtension": true
+}
+```
+
+**Example `POST /api/ai/advice` Response:**
+
+```json
+{
+  "mode": "Deterministic RAG Fallback (Offline)",
+  "model": "ilmu/ilmu-glm-5.3",
+  "agentDir": "pi-config",
+  "webAccessEnabled": true,
+  "answer": "[Deterministic Malaysian Finance RAG Answer]\n1. [PIDM-ASNB] 1. PIDM Deposit Insurance System (DIS):\n...",
+  "citations": [
+    "PIDM-ASNB | PIDM RM 250,000 Deposit Insurance & ASNB (ASB/ASM) Unit Trust Savings Guide (Perlindungan Deposit & Dividen ASNB Baki Terendah Bulanan) (https://www.pidm.gov.my/general/how-we-protect-you/dis)",
+    "KWSP-PTPTN | EPF (KWSP) 3-Account Restructuring, i-Saraan & PTPTN Student Loan Repayment Guide (https://www.kwsp.gov.my/)"
+  ],
+  "fallbackReason": "ILMU_API_KEY is not set"
+}
+```
+
+### 5.2 Direct MCP Tools (`mcp/rag-server.js`)
+
+Registered under server `malaysian-finance-rag` in `pi-config/mcp.json` with `"exposure": "direct"`:
+
+| MCP Tool (`mcp__malaysian-finance-rag__<tool>`) | Parameters | Purpose |
+|---|---|---|
+| `search_knowledge` | `query` (required), `limit` / `topK` (default `5`, max `20`), `sourceFilter` (optional) | Hybrid field-weighted BM25 retrieval (`title` 2.5x, `source` 1.8x, `body` 1.0x) with bilingual EN/BM synonym expansion (`KWSP` $\leftrightarrow$ `EPF`, `pelepasan cukai` $\leftrightarrow$ `tax relief`) and statutory RM figure normalization (`RM 250,000` $\leftrightarrow$ `250k`). |
+| `get_document` | `filename` / `document` (required), `section` (optional index or heading) | Retrieves a full markdown document or specific section from `FOP_KNOWLEDGE_DIR` with parsed `SOURCE\|TITLE\|URL\|UPDATED_DATE` metadata. |
+| `hello_world` | `name` (optional) | Connectivity & diagnostics check reporting available `.md` documents, section chunk counts, and indexed BM25 term counts. |
+
+---
+
+## 6. Environment Variables
+
+Resolved from OS environment variables, JVM system properties (`-DKEY=VALUE`), or `.env` in the working directory:
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `ILMU_API_KEY` | `""` *(blank)* | API key for `https://api.ilmu.ai/v1`. When blank or unset, `PiHarnessService` automatically uses the deterministic Java RAG fallback. |
+| `ILMU_MODEL` | `ilmu/ilmu-glm-5.3` | Model identifier passed to `pi --model`. |
+| `PI_CODING_AGENT_DIR` | `pi-config` | Agent configuration directory passed to `pi --agent-dir` (`models.json`, `mcp.json`, `settings.json`, `web-search.json`). |
+| `FOP_KNOWLEDGE_DIR` | `knowledge` | Relative directory containing the pipe-header Malaysian finance `.md` corpus. |
+| `FOP_DATA_DIR` | `data` | Relative directory for pipe-delimited `.txt` persistence files (`accounts.txt`, `transactions.txt`, `budgets.txt`). |
+| `FOP_BACKEND_URL` | `http://127.0.0.1:8080` | Base URL used by local clients and MCP tools to reach the Java `HttpServer`. |
+| `FOP_PORT` | `8080` | TCP port bound by `my.um.fop.Main`. |
+
+---
+
+## 7. Pipe-Delimited File Formats (`knowledge/*.md` & `data/*.txt`)
+
+All pipe-delimited headers and records are parsed in Java using 2-arg `line.split("\\|", -1)` to preserve empty trailing columns.
+
+### 7.1 Malaysian Finance RAG Corpus (`knowledge/*.md`)
+
+Line 1 of every file in `knowledge/` uses a 4-column pipe-delimited citation header (`SOURCE|TITLE|URL|UPDATED_DATE`):
+
+| File Name | Header Format | Example Line 1 (`knowledge/pidm_asnb_savings.md`) |
+|---|---|---|
+| `knowledge/*.md` (`bnm_consumer_protection.md`, `duitnow_fpx_ewallet.md`, `epf_kwsp_ptptn_student.md`, `lhdn_tax_reliefs.md`, `pidm_asnb_savings.md`, `student_budgeting_rules.md`) | `SOURCE\|TITLE\|URL\|UPDATED_DATE` (4 cols) | `PIDM-ASNB\|PIDM RM 250,000 Deposit Insurance & ASNB (ASB/ASM) Unit Trust Savings Guide (Perlindungan Deposit & Dividen ASNB Baki Terendah Bulanan)\|https://www.pidm.gov.my/general/how-we-protect-you/dis\|2026-11-29` |
+
+### 7.2 Persistence Data Files (`data/*.txt` — Report Section 2.4 Specification)
+
+| File Name | Format (Columns) | Example Line |
+|---|---|---|
+| `data/accounts.txt` (5 cols) | `ACCOUNT_TYPE\|ID\|NAME\|BALANCE_MYR\|EXTRA_FIELD` | `SAVINGS\|ACC-001\|Maybank Student Savings\|1250.00\|20.00` |
+| `data/transactions.txt` (9 cols) | `TX_TYPE\|ID\|ACCOUNT_ID\|CATEGORY\|AMOUNT_MYR\|DATE_ISO\|DESCRIPTION\|FLAGGED\|EXTRA_FIELD` | `EXPENSE\|TX-101\|ACC-001\|Food & Dining\|12.50\|2026-03-15\|Nasi Kandar Pelita\|false\|DuitNow QR` |
+| `data/budgets.txt` (6 cols) | `BUDGET\|ID\|CATEGORY\|MONTHLY_LIMIT_MYR\|ALERT_THRESHOLD_PCT\|MONTH_YYYY_MM` | `BUDGET\|BDG-01\|Food & Dining\|450.00\|80\|2026-03` |
+
+---
+
+## 8. Verification & FOP Compliance Gates
+
+### 8.1 Compile & Run Unit / Integration Tests (`TestRunner`)
+
+```bash
+mkdir -p out out-test && javac -encoding UTF-8 -Xlint:all -d out $(find src/main/java -name "*.java")
+javac -encoding UTF-8 -cp out -d out-test $(find src/test/java -name "*.java") && java -Dfile.encoding=UTF-8 -ea -cp out:out-test:src/main/resources my.um.fop.TestRunner
+```
+
+### 8.2 String/Comment-Stripped Zero-Collections & JDK Trap Audit (Must Return 0 Violations)
+
+Verifies that no `.java` file uses `java.util.*` collections/streams/iterators, `var`, `java.util.Arrays`, `System.arraycopy`, `Headers` collection methods, `new BigDecimal(double)`, or default-charset `FileReader`/`FileWriter`/`PrintWriter`:
+
+```bash
+test -n "$(find src -name '*.java' 2>/dev/null)" && \
+python3 -c '
+import pathlib, re, sys
+STRIP_RE = re.compile(
+    r"\"\"\"[\s\S]*?\"\"\"|\"(?:\\.|[^\"\\])*\"|\x27(?:\\.|[^\x27\\])*\x27|//[^\n]*|/\*[\s\S]*?\*/"
+)
+ALLOW_UTIL_RE = re.compile(
+    r"import\s+(?:static\s+)?java\.util\.(?!(?:Scanner|UUID|Locale|Objects|concurrent\.(?:TimeUnit|Executor|Executors|ExecutorService)|regex\.(?:Pattern|Matcher))\s*;)"
+)
+BANNED_RE = re.compile(
+    r"\b(?:"
+    r"ArrayList|LinkedList|Vector|Stack|HashSet|TreeSet|LinkedHashSet|EnumSet|SortedSet|NavigableSet|"
+    r"HashMap|TreeMap|LinkedHashMap|IdentityHashMap|WeakHashMap|EnumMap|SortedMap|NavigableMap|"
+    r"ArrayDeque|PriorityQueue|Hashtable|Properties|Enumeration|Dictionary|BitSet|"
+    r"ConcurrentHashMap|CopyOnWriteArrayList|CopyOnWriteArraySet|BlockingQueue|BlockingDeque|"
+    r"Collections|Collection|List|Map|Set|Queue|Deque|Iterator|ListIterator|Spliterator|Iterable|"
+    r"Comparator|Optional|Stream|IntStream|LongStream|DoubleStream|StreamSupport|Collectors|"
+    r"var|Gson|JsonObject|JsonArray|TypeToken|TypeReference|FileReader|FileWriter"
+    r")\b"
+    r"|java\.util\.\*"
+    r"|java\.util\.(?:stream|function|Arrays)\b"
+    r"|\bArrays\s*\."
+    r"|\bSystem\.arraycopy\s*\("
+    r"|\.(?:stream|parallelStream|toList|iterator|listIterator|spliterator|forEach|lines|entrySet|keySet)\s*\("
+    r"|\bFiles\.(?:readAllLines|lines|newDirectoryStream|list|walk|find)\s*\("
+    r"|\bget(?:Request|Response)Headers\(\)\.(?:get\b|values\s*\(|entrySet\s*\(|keySet\s*\(|size\s*\(|put\s*\(|putAll\s*\()"
+    r"|\bnew\s+BigDecimal\s*\(\s*\d"
+    r"|\bnew\s+PrintWriter\s*\([^,\n)]+\)"
+)
+bad = []
+for p in sorted(pathlib.Path("src").rglob("*.java")):
+    code = STRIP_RE.sub(
+        lambda m: ("\"\"" if m.group(0)[0] in "\"\x27" else "") + "\n" * m.group(0).count("\n"),
+        p.read_text(encoding="utf-8")
+    )
+    for idx, line in enumerate(code.splitlines(), 1):
+        for rx in (ALLOW_UTIL_RE, BANNED_RE):
+            for m in rx.finditer(line):
+                bad.append(f"{p}:{idx}: forbidden construct `{m.group(0)}` -> {line.strip()}")
+if bad:
+    print("\n".join(bad), file=sys.stderr)
+    sys.exit(1)
+'
+```
+
+### 8.3 Secret Leak Audit (Must Return 0 Matches)
+
+```bash
+! rg -n 'sk-[A-Za-z0-9]{16,}' src/ mcp/ pi-config/ knowledge/ README.md AGENTS.md docker-compose.yml .env.example 2>/dev/null
+```

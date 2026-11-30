@@ -19,7 +19,7 @@ public class Main {
 
         // Support one-shot CLI query: java ... my.um.fop.Main --ask "prompt"
         if (args != null && args.length >= 2 && "--ask".equals(args[0])) {
-            PiHarnessService.AiAdviceResult result = harnessService.ask(args[1], null);
+            PiHarnessService.AiAdviceResult result = harnessService.ask(args[1]);
             System.out.println(result.toJson());
             return;
         }
@@ -43,7 +43,6 @@ public class Main {
             public void handle(HttpExchange exchange) throws IOException {
                 String agentDir = PiHarnessService.resolveSetting("PI_CODING_AGENT_DIR", "pi-config");
                 String model = PiHarnessService.resolveSetting("ILMU_MODEL", "ilmu/ilmu-glm-5.3");
-                String mode = PiHarnessService.resolveSetting("ILMU_MODE", "auto");
                 boolean webAccess = PiHarnessService.isWebAccessConfigured(agentDir);
 
                 StringBuilder json = new StringBuilder(256);
@@ -52,7 +51,8 @@ public class Main {
                 json.append("\"service\":\"fop-java-pi-backend\",");
                 json.append("\"agentDir\":").append(Json.quote(agentDir)).append(",");
                 json.append("\"model\":").append(Json.quote(model)).append(",");
-                json.append("\"configuredMode\":").append(Json.quote(mode)).append(",");
+                json.append("\"fallbackPolicy\":\"automatic\",");
+                json.append("\"apiKeyConfigured\":").append(harnessService.isApiKeyConfigured()).append(",");
                 json.append("\"webAccessExtension\":").append(webAccess);
                 json.append("}");
                 AiAdviceHandler.sendJson(exchange, 200, json.toString());
