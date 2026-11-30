@@ -23,7 +23,8 @@ fop/
 ├── AGENTS.md                        # Authoritative engineering & FOP rubric specification
 ├── CLAUDE.md                        # Agent entry pointer to AGENTS.md
 ├── README.md                        # Run instructions (Docker Compose + 2-line bare-JDK fallback) & .txt format table
-├── docker-compose.yml               # Builds (inline JDK 21 + Node 22 + Pi) and runs the unified stack on port 8080
+├── Dockerfile                       # Unified runtime image (JDK 21 + Node 22 + @earendil-works/pi-coding-agent)
+├── docker-compose.yml               # Builds Dockerfile and runs the unified stack on port 8080
 ├── .env.example                     # Template for ILMU_API_KEY, ILMU_MODEL, ILMU_MODE (committed)
 ├── .env                             # Local secrets (gitignored — NEVER commit)
 ├── pi-config/                       # Pi agent directory (PI_CODING_AGENT_DIR, default: pi-config)
@@ -252,14 +253,14 @@ Instead of custom LLM HTTP clients or MCP protocol loops, `PiHarnessService` inv
 | **5. Requirements Checklist** | 8-row checklist (`Done?` + `Evidence`): Java backend, GUI connected, Plain arrays w/ counters, Inheritance & polymorphism, Custom exceptions, File I/O save/reload, AI feature, All planned features working | Verified by §8 Pre-Completion Gates |
 | **6–9. Closing** | **6.** Challenges Faced; **7.** Conclusion; **8.** Individual Contribution; **9.** References (APA style) | Project docs & commit history |
 
-- **Three Mandatory Deliverables (Part A §§5–6):** (1) `GroupNo_TrackNo_ProjectName.zip` (e.g., `G05_T8_BudgetTracker.zip`) containing all sources, `docker-compose.yml`, `pi-config/`, `mcp/`, `data/*.txt`, `knowledge/*.md`, and `README.md`; (2) completed report (`.docx`/`.pdf`); (3) 5–7 minute video presentation covering all 7 bullets in Part A §6.
+- **Three Mandatory Deliverables (Part A §§5–6):** (1) `GroupNo_TrackNo_ProjectName.zip` (e.g., `G05_T8_BudgetTracker.zip`) containing all sources, `Dockerfile`, `docker-compose.yml`, `pi-config/`, `mcp/`, `data/*.txt`, `knowledge/*.md`, and `README.md`; (2) completed report (`.docx`/`.pdf`); (3) 5–7 minute video presentation covering all 7 bullets in Part A §6.
 
 ---
 
 ## 7. Build, Run & Verification Commands
 
 ### Primary Workflow: Docker Compose (Single Source of Runtime Truth)
-`docker-compose.yml` uses `dockerfile_inline` to bundle JDK 21, Node 22, and `@earendil-works/pi-coding-agent` without a separate `Dockerfile`, mounts `.:/app`, compiles `src/main/java` with `javac`, and starts the backend on port 8080 (while `TestRunner` and §8 static audits run locally or in CI/CD):
+`Dockerfile` and `docker-compose.yml` bundle JDK 21, Node 22, and `@earendil-works/pi-coding-agent`, mount `.:/app`, compile `src/main/java` with `javac`, and start the backend on port 8080 (while `TestRunner` and §8 static audits run locally or in CI/CD):
 
 ```bash
 cp -n .env.example .env              # Set ILMU_API_KEY=sk-... (or leave blank for deterministic fallback)
