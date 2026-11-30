@@ -5,6 +5,7 @@ import com.sun.net.httpserver.HttpHandler;
 import java.io.IOException;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.Instant;
 import java.time.DateTimeException;
 import my.um.fop.exception.FinanceException;
@@ -15,7 +16,12 @@ import static my.um.fop.util.Json.quote;
 /** HTTP boundary for the bank and analyzer tools. All finance routes share one ledger. */
 public final class FinanceHandler implements HttpHandler {
     private final LedgerService ledger;
-    public FinanceHandler(LedgerService ledger) { this.ledger = ledger; }
+    private final byte[] officerAuthorization;
+
+    public FinanceHandler(LedgerService ledger, String officerToken) {
+        this.ledger = ledger;
+        officerAuthorization = officerToken == null ? null : ("Bearer " + officerToken).getBytes(StandardCharsets.UTF_8);
+    }
 
     @Override public void handle(HttpExchange exchange) throws IOException {
         String body;
@@ -89,8 +95,15 @@ public final class FinanceHandler implements HttpHandler {
             case "loans" -> {
                 if (id == null && method.equals("GET")) return ledger.list("loans");
                 if (id == null && method.equals("POST")) return ledger.edit("applyLoan", null, input(exchange));
-                if (id != null && "approve".equals(action) && method.equals("POST")) return ledger.edit("approveLoan", id, input(exchange));
-                if (id != null && "reject".equals(action) && method.equals("POST")) return ledger.edit("rejectLoan", id, null);
+                if (id != null && method.equals("POST") && ("approve".equals(action) || "reject".equals(action))) {
+                    String authorization = exchange.getRequestHeaders().getFirst("Authorization");
+                    if (officerAuthorization == null || authorization == null ||
+                            !MessageDigest.isEqual(officerAuthorization, authorization.getBytes(StandardCharsets.UTF_8))) {
+                        throw new FinanceException(403, "Bank officer authorization required.");
+                    }
+                    if ("approve".equals(action)) return ledger.edit("approveLoan", id, input(exchange));
+                    return ledger.edit("rejectLoan", id, null);
+                }
                 if (id != null && "pay".equals(action) && method.equals("POST")) return ledger.edit("payLoan", id, input(exchange));
                 if (id != null && action == null && method.equals("GET")) return ledger.find("loans", id);
             }

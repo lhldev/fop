@@ -4,6 +4,8 @@ import java.io.File;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.LocalDate;
 import java.util.Locale;
 import java.util.UUID;
@@ -23,6 +25,8 @@ import static my.um.fop.util.Json.quote;
 
 /** Shared by the MCP callbacks and browser. Each mutation publishes a complete, persisted snapshot. */
 public final class LedgerService {
+    private static final String LOAN_DISBURSEMENT = "Loan Disbursement";
+    private static final String LOAN_REPAYMENT = "Loan Repayment";
     private final LedgerStore store;
     private LedgerState state = new LedgerState();
     private Exception loadError;
@@ -107,7 +111,7 @@ public final class LedgerService {
         }
         File reports = new File(store.directory(), "reports");
         if (!reports.isDirectory() && !reports.mkdirs()) throw new IOException("Cannot create " + reports);
-        File report = new File(reports, "statement_" + account.id.replaceAll("[^A-Za-z0-9._-]", "_") + "_" + period + ".txt");
+        File report = new File(reports, "statement_" + statementAccountKey(account.id) + "_" + period + ".txt");
         String text = buildReport(account, period, lines, count, totalIn, totalOut);
         try (java.io.FileOutputStream stream = new java.io.FileOutputStream(report);
              java.io.OutputStreamWriter out = new java.io.OutputStreamWriter(stream, StandardCharsets.UTF_8)) {
@@ -124,6 +128,20 @@ public final class LedgerService {
             json.append(lines[i].toJson());
         }
         return json.append("]}").toString();
+    }
+
+    private static String statementAccountKey(String accountId) {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(accountId.getBytes(StandardCharsets.UTF_8));
+            StringBuilder hex = new StringBuilder(digest.length * 2);
+            for (byte value : digest) {
+                hex.append(Character.forDigit((value & 0xff) >>> 4, 16));
+                hex.append(Character.forDigit(value & 0xf, 16));
+            }
+            return hex.toString();
+        } catch (NoSuchAlgorithmException ex) {
+            throw new IllegalStateException("Java must support SHA-256.", ex);
+        }
     }
 
     private static String buildReport(Account account, String month, Transaction[] lines, int count,
@@ -195,6 +213,12 @@ public final class LedgerService {
             }
             case "deleteAccount" -> {
                 draft.accounts.require(id);
+                for (int i = 0; i < draft.loans.size(); i++) {
+                    Loan loan = draft.loans.at(i);
+                    if (id.equals(loan.accountId) && (loan.isPending() || loan.isActive())) {
+                        throw new FinanceException(409, "Account is used by an open loan.");
+                    }
+                }
                 for (int i = 0; i < draft.transactions.size(); i++) {
                     Transaction tx = draft.transactions.at(i);
                     if (id.equals(tx.accountId) || id.equals(tx.targetAccountId())) throw new FinanceException(409, "Account is used by a transaction.");
@@ -214,6 +238,11 @@ public final class LedgerService {
             }
             case "deleteTransaction" -> {
                 Transaction tx = draft.transactions.require(id);
+                if (draft.loans.indexOf(tx.extraField) >= 0 &&
+                        ((tx.isIncome() && LOAN_DISBURSEMENT.equals(tx.category)) ||
+                         (tx.isExpense() && LOAN_REPAYMENT.equals(tx.category)))) {
+                    throw new FinanceException(409, "Loan disbursements and repayments cannot be deleted.");
+                }
                 tx.reverseFromAccount(draft.accounts.require(tx.accountId), destination(draft, tx));
                 draft.transactions.remove(id);
                 result = deleted(id);
@@ -294,10 +323,11 @@ public final class LedgerService {
             }
             case "approveLoan" -> {
                 Loan loan = draft.loans.require(id);
-                loan.approve(LocalDate.now());
+                LocalDate today = LocalDate.now();
+                loan.approve(today);
                 Account account = draft.accounts.require(loan.accountId);
-                Transaction tx = Transaction.create("INCOME", idOrNew(fields.get("id")), account, "Loan Disbursement", loan.principal.toPlainString(),
-                    LocalDate.now().toString(), "Loan disbursement " + loan.id, false, loan.id);
+                Transaction tx = Transaction.create("INCOME", idOrNew(fields.get("id")), account, LOAN_DISBURSEMENT,
+                    loan.principal.toPlainString(), today.toString(), "Loan disbursement " + loan.id, false, loan.id);
                 post(draft, tx, false);
                 result = loan.toJson();
             }
@@ -313,7 +343,7 @@ public final class LedgerService {
                 Account account = draft.accounts.require(payerId);
                 BigDecimal requested = FinanceFields.money(fields.get("amount"));
                 BigDecimal pay = requested.compareTo(loan.outstanding) <= 0 ? requested : loan.outstanding;
-                Transaction tx = Transaction.create("EXPENSE", idOrNew(fields.get("id")), account, "Loan Repayment", pay.toPlainString(),
+                Transaction tx = Transaction.create("EXPENSE", idOrNew(fields.get("id")), account, LOAN_REPAYMENT, pay.toPlainString(),
                     dateOrToday(fields.get("date")), "Loan repayment " + loan.id, false, loan.id);
                 post(draft, tx, false);
                 loan.pay(pay);

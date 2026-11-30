@@ -20,7 +20,7 @@ public final class LedgerState {
         LedgerState copy = new LedgerState();
         for (int i = 0; i < accounts.size(); i++) {
             Account a = accounts.at(i);
-            copy.accounts.add(Account.create(a.getRecordType(), a.id, a.name, a.balance().toPlainString(), a.extraField));
+            copy.accounts.add(Account.restore(a.getRecordType(), a.id, a.name, a.balance().toPlainString(), a.extraField));
         }
         for (int i = 0; i < transactions.size(); i++) copy.transactions.add(transactions.at(i));
         for (int i = 0; i < budgets.size(); i++) copy.budgets.add(budgets.at(i));

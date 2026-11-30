@@ -72,12 +72,6 @@ serve("malaysian-bank", [
     accountId: id, loanType: choices("PERSONAL", "STUDY", "CAR"), principal: money, termMonths: { type: "integer" },
   }, ["accountId", "loanType", "principal", "termMonths"],
     body => ({ method: "POST", path: "/api/loans", body })),
-  tool("approve_loan", "Approve a PENDING loan as a bank officer; the principal is credited to the loan account.", {
-    id,
-  }, ["id"], ({ id }) => ({ method: "POST", path: "/api/loans/" + encodeURIComponent(id) + "/approve", body: {} })),
-  tool("reject_loan", "Reject a PENDING loan as a bank officer; no money moves.", {
-    id,
-  }, ["id"], ({ id }) => ({ method: "POST", path: "/api/loans/" + encodeURIComponent(id) + "/reject", body: {} })),
   tool("pay_loan", "Repay MYR toward the specified loan from the specified account.", {
     id, accountId: id, amount: money, date,
   }, ["id", "amount"],

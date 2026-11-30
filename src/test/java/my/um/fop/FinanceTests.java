@@ -66,6 +66,12 @@ final class FinanceTests {
         File budgets = new File(dir, "budgets.txt");
         try {
             assert store.load().accounts.size() == 0;
+            for (String name : new String[] {"accounts.txt", "transactions.txt", "budgets.txt"}) {
+                Files.createFile(new File(dir, name + ".tmp").toPath());
+            }
+            Files.createFile(new File(dir, ".finance-pending").toPath());
+            assert store.load().accounts.size() == 0;
+            assert !store.needsRecovery() && !new File(dir, ".finance-v2").exists();
             store.save(state);
             // Simulate process termination after the other two staged files were already published.
             Files.move(accounts.toPath(), new File(dir, "accounts.txt.tmp").toPath());

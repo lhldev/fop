@@ -4,6 +4,7 @@ import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.io.File;
 import java.net.InetSocketAddress;
+import java.util.UUID;
 import my.um.fop.ai.PiHarnessService;
 import my.um.fop.http.AiChatHandler;
 import my.um.fop.http.HealthHandler;
@@ -28,8 +29,10 @@ public class Main {
             return;
         }
 
-        HttpServer server = startServer(harnessService, knowledgeRagService);
+        String officerToken = UUID.randomUUID().toString();
+        HttpServer server = startServer(harnessService, knowledgeRagService, officerToken);
         System.out.println("FOP Java Backend started on port " + server.getAddress().getPort());
+        System.out.println("  Bank officer token for this run: " + officerToken);
         System.out.println("  POST /api/ai/chat            -> PiHarnessService (ilmu/ilmu-glm-5.3 + MCP + pi-web-access)");
         System.out.println("  GET  /api/knowledge/search   -> KnowledgeRagService (Java keyword RAG over knowledge/*.md)");
         System.out.println("  GET  /api/knowledge/document -> KnowledgeRagService (Java keyword RAG over knowledge/*.md)");
@@ -48,9 +51,15 @@ public class Main {
     public static HttpServer startServer(
         final PiHarnessService harnessService, final KnowledgeRagService knowledgeRagService)
         throws IOException {
+        return startServer(harnessService, knowledgeRagService, null);
+    }
+
+    private static HttpServer startServer(PiHarnessService harnessService, KnowledgeRagService knowledgeRagService,
+                                          String officerToken) throws IOException {
         String dataDirectory = PiHarnessService.resolveSetting("FOP_DATA_DIR", "data");
-        FinanceHandler finance = new FinanceHandler(new LedgerService(new File(dataDirectory)));
-        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", Integer.getInteger("fop.port", 8080)), 0);
+        String bindAddress = PiHarnessService.resolveSetting("FOP_BIND_ADDRESS", "127.0.0.1");
+        FinanceHandler finance = new FinanceHandler(new LedgerService(new File(dataDirectory)), officerToken);
+        HttpServer server = HttpServer.create(new InetSocketAddress(bindAddress, Integer.getInteger("fop.port", 8080)), 0);
         server.setExecutor(r -> new Thread(r).start());
         for (String route : new String[] {"accounts", "transactions", "budgets", "analytics/summary",
                 "system/persistence-status", "system/reload", "payments", "payees", "loans"}) {
