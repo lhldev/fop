@@ -39,8 +39,8 @@ serve("malaysian-bank", [
     accountId: id, amount: money, description: string, date,
   }, ["accountId", "amount"],
     ({ accountId, ...body }) => ({ method: "POST", path: "/api/accounts/" + encodeURIComponent(accountId) + "/deposit", body })),
-  tool("withdraw", "Withdraw MYR from the specified ledger account.", {
-    accountId: id, amount: money, description: string, date,
+  tool("withdraw", "Withdraw MYR from the specified ledger account. Use allowOverBudget only for an explicitly requested override.", {
+    accountId: id, amount: money, description: string, date, allowOverBudget: { type: "boolean" },
   }, ["accountId", "amount"],
     ({ accountId, ...body }) => ({ method: "POST", path: "/api/accounts/" + encodeURIComponent(accountId) + "/withdraw", body })),
   tool("get_transaction", "Fetch a single ledger transaction by its id.", { id }, ["id"],
@@ -49,9 +49,9 @@ serve("malaysian-bank", [
     accountId: id, month: { type: "string", description: "Statement month in YYYY-MM format." },
   }, ["accountId", "month"],
     ({ accountId, month }) => ({ method: "GET", path: "/api/accounts/" + encodeURIComponent(accountId) + "/statement", query: { month } })),
-  tool("pay_bill", "Pay a MYR utility or telco bill from the specified ledger account.", {
+  tool("pay_bill", "Pay a MYR utility or telco bill from the specified ledger account. Use allowOverBudget only for an explicitly requested override.", {
     accountId: id, biller: choices("TNB", "AIR_SELANGOR", "UNIFI", "MAXIS", "CELCOM", "DIGI", "ASTRO"),
-    billAccountNo: string, amount: money, date,
+    billAccountNo: string, amount: money, date, allowOverBudget: { type: "boolean" },
   }, ["accountId", "biller", "billAccountNo", "amount"],
     body => ({ method: "POST", path: "/api/payments/bill", body })),
   tool("list_payees", "List the saved payees that can receive DuitNow transfers.", {}, [],
@@ -61,8 +61,8 @@ serve("malaysian-bank", [
   }, ["name", "proxyType", "proxyValue"], body => ({ method: "POST", path: "/api/payees", body })),
   tool("delete_payee", "Delete the specified saved payee.", { id }, ["id"],
     ({ id }) => ({ method: "DELETE", path: "/api/payees/" + encodeURIComponent(id) })),
-  tool("duitnow_transfer", "Send MYR from an account to a saved payee over DuitNow; add the payee first.", {
-    accountId: id, payeeId: id, amount: money, description: string, date,
+  tool("duitnow_transfer", "Send MYR from an account to a saved payee over DuitNow; add the payee first. Use allowOverBudget only for an explicitly requested override.", {
+    accountId: id, payeeId: id, amount: money, description: string, date, allowOverBudget: { type: "boolean" },
   }, ["accountId", "payeeId", "amount"], body => ({ method: "POST", path: "/api/payments/duitnow", body })),
   tool("list_loans", "List all loans and their MYR outstanding amounts.", {}, [],
     () => ({ method: "GET", path: "/api/loans" })),

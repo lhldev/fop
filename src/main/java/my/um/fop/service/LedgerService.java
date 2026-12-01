@@ -279,7 +279,7 @@ public final class LedgerService {
                 Transaction tx = Transaction.create("deposit".equals(operation) ? "INCOME" : "EXPENSE", idOrNew(fields.get("id")), account, category,
                     fields.get("amount"), dateOrToday(fields.get("date")),
                     fields.get("description") == null ? category : fields.get("description"), false, null);
-                post(draft, tx, false);
+                post(draft, tx, "withdraw".equals(operation) && fields.allowOverBudget());
                 result = pair(tx, account);
             }
             case "payBill" -> {
@@ -290,7 +290,7 @@ public final class LedgerService {
                 Account account = draft.accounts.require(fields.get("accountId"));
                 Transaction tx = Transaction.create("EXPENSE", idOrNew(fields.get("id")), account, "Bills", fields.get("amount"),
                     dateOrToday(fields.get("date")), biller + " bill", false, accountNo.trim());
-                post(draft, tx, false);
+                post(draft, tx, fields.allowOverBudget());
                 result = pair(tx, account);
             }
             case "addPayee" -> {
@@ -310,7 +310,7 @@ public final class LedgerService {
                 String description = fields.get("description") == null ? "DuitNow to " + payee.name : fields.get("description");
                 Transaction tx = Transaction.create("EXPENSE", idOrNew(fields.get("id")), account, "DuitNow Transfer", fields.get("amount"),
                     dateOrToday(fields.get("date")), description, false, payee.proxyType + ":" + payee.proxyValue);
-                post(draft, tx, false);
+                post(draft, tx, fields.allowOverBudget());
                 result = pair(tx, account, payee);
             }
             case "applyLoan" -> {
@@ -318,6 +318,12 @@ public final class LedgerService {
                 Loan loan = new Loan(idOrNew(fields.get("id")), account.id, fields.get("loanType"),
                     fields.get("principal"), fields.get("termMonths"));
                 if (draft.loans.indexOf(loan.id) >= 0) throw new FinanceException(409, "Loan already exists: " + loan.id);
+                BigDecimal pendingTotal = BigDecimal.ZERO;
+                for (int i = 0; i < draft.loans.size(); i++) {
+                    Loan other = draft.loans.at(i);
+                    if (other.accountId.equals(account.id) && other.isPending()) pendingTotal = pendingTotal.add(other.principal);
+                }
+                account.validateCredit(pendingTotal.add(loan.principal));
                 draft.loans.add(loan);
                 result = loan.toJson();
             }
@@ -345,7 +351,7 @@ public final class LedgerService {
                 BigDecimal pay = requested.compareTo(loan.outstanding) <= 0 ? requested : loan.outstanding;
                 Transaction tx = Transaction.create("EXPENSE", idOrNew(fields.get("id")), account, LOAN_REPAYMENT, pay.toPlainString(),
                     dateOrToday(fields.get("date")), "Loan repayment " + loan.id, false, loan.id);
-                post(draft, tx, false);
+                post(draft, tx, true);
                 loan.pay(pay);
                 result = "{\"loan\":" + loan.toJson() + ",\"transaction\":" + tx.toJson() + ",\"paid\":" + quote(pay.toPlainString()) + "}";
             }

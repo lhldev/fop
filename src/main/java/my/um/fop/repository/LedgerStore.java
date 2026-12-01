@@ -16,6 +16,7 @@ import static my.um.fop.util.Json.quote;
 public final class LedgerStore {
     private static final String[] FILES = {"accounts.txt", "transactions.txt", "budgets.txt", "loans.txt", "payees.txt"};
     private static final int LEGACY_TABLE_COUNT = 3;
+    private static final String DEFERRED_COMMIT = "Commit recorded; finishing on next request: ";
     private final File directory;
     private final File pending;
     private final File bankFormat;
@@ -38,6 +39,7 @@ public final class LedgerStore {
     public synchronized LedgerState load() throws IOException {
         if (directory.exists() && !directory.isDirectory()) throw new IOException("Expected data directory: " + directory);
         finishPending();
+        if (lastSaveError != null && lastSaveError.startsWith(DEFERRED_COMMIT)) lastSaveError = null;
         LedgerState loaded = new LedgerState();
         // A three-table snapshot is valid until the first bank snapshot is saved or adopted.
         int tableCount = requiredTableCount(false);
@@ -113,10 +115,16 @@ public final class LedgerStore {
                 throw new IOException("Cannot stage ledger format: " + stagedBankFormat);
             }
             if (!pending.createNewFile()) throw new IOException("Cannot mark ledger commit.");
-            finishPending();
+            // The marker makes the commit durable; a failed finish is retried by recovery, so the caller must not see a failure.
+            String finishError = null;
+            try {
+                finishPending();
+            } catch (IOException ex) {
+                finishError = DEFERRED_COMMIT + ex.getMessage();
+            }
             snapshotExpected = true;
             lastSave = Instant.now().toString();
-            lastSaveError = null;
+            lastSaveError = finishError;
         } catch (IOException | CorruptedDataFileException ex) {
             lastSaveError = ex.getMessage();
             throw ex;
