@@ -3,6 +3,7 @@ package my.um.fop.model;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.util.Locale;
 import static my.um.fop.util.Json.quote;
 
 /** Flat-interest loan on an account. Applications start PENDING; approval credits the principal as income. */
@@ -109,7 +110,7 @@ public final class Loan implements FinanceRecord {
     }
 
     private static String type(String loanType) {
-        String t = loanType == null ? "" : loanType.trim().toUpperCase();
+        String t = loanType == null ? "" : loanType.trim().toUpperCase(Locale.ROOT);
         if (!"PERSONAL".equals(t) && !"STUDY".equals(t) && !"CAR".equals(t)) {
             throw new IllegalArgumentException("Unknown loan type: " + loanType);
         }
