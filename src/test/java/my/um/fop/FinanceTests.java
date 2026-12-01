@@ -4,9 +4,13 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.time.YearMonth;
+import java.util.Locale;
 import my.um.fop.exception.BudgetLimitExceededException;
 import my.um.fop.exception.CorruptedDataFileException;
+import my.um.fop.exception.FinanceException;
 import my.um.fop.exception.InsufficientBalanceException;
+import my.um.fop.exception.InvalidTransactionAmountException;
 import my.um.fop.model.Account;
 import my.um.fop.model.Budget;
 import my.um.fop.model.Transaction;
@@ -14,6 +18,7 @@ import my.um.fop.repository.LedgerState;
 import my.um.fop.repository.LedgerStore;
 import my.um.fop.service.AnalyticsService;
 import my.um.fop.service.LedgerService;
+import my.um.fop.util.FinanceInput;
 
 /** Plain-JDK checks for polymorphic reversal, array operations, and recoverable multi-file commits. */
 final class FinanceTests {
@@ -57,6 +62,224 @@ final class FinanceTests {
             assert expected.status == 422;
         }
         checkRecovery(state);
+        checkLoanCap();
+        checkBudgetOverrides();
+        checkDeferredCommit();
+        checkMonthlyInterest();
+        checkStatementBalances();
+        checkReservedCategories();
+        checkDepositAccount();
+        checkFixedLocale();
+    }
+
+    private static void deleteTree(File dir) throws IOException {
+        File[] files = dir.listFiles();
+        if (files != null) for (File f : files) {
+            if (f.isDirectory()) deleteTree(f);
+            else Files.delete(f.toPath());
+        }
+        Files.delete(dir.toPath());
+    }
+
+    private static void account(LedgerService ledger, String type, String id, String balance) throws IOException {
+        ledger.edit("createAccount", null, new FinanceInput(
+            "{\"type\":\"" + type + "\",\"id\":\"" + id + "\",\"name\":\"Demo\",\"balance\":\"" + balance + "\",\"extraField\":\"\"}"));
+    }
+
+    private static void checkMonthlyInterest() throws IOException {
+        File dir = Files.createTempDirectory("fop-finance-interest-").toFile();
+        try {
+            LedgerService ledger = new LedgerService(dir);
+            account(ledger, "SAVINGS", "s", "1200.00");
+            account(ledger, "STUDENT_EWALLET", "w", "100.00");
+            account(ledger, "SAVINGS", "z", "0.00");
+            String first = ledger.edit("monthlyInterest", null, new FinanceInput("{\"month\":\"2026-10\"}"));
+            assert first.contains("\"credited\":1") && first.contains("\"amount\":\"2.50\"") && first.contains("2026-10-31");
+            assert ledger.find("accounts", "s").contains("1202.50");
+            assert ledger.edit("monthlyInterest", null, new FinanceInput("{\"month\":\"2026-10\"}")).contains("\"credited\":0");
+            try {
+                ledger.edit("monthlyInterest", null, new FinanceInput("{\"month\":\"2026-13\"}"));
+                throw new AssertionError("A bad month must be rejected.");
+            } catch (IllegalArgumentException expected) {
+                assert expected.getMessage().contains("YYYY-MM");
+            }
+            try {
+                ledger.edit("monthlyInterest", null, new FinanceInput(
+                    "{\"month\":\"" + YearMonth.now().plusMonths(1) + "\"}"));
+                throw new AssertionError("A future month must be rejected.");
+            } catch (IllegalArgumentException expected) {
+                assert expected.getMessage().contains("future");
+            }
+            account(ledger, "SAVINGS", "p", "1200.00");
+            ledger.edit("createTransaction", null, new FinanceInput(
+                "{\"id\":\"INT-p-2026-09\",\"type\":\"EXPENSE\",\"accountId\":\"p\",\"category\":\"Food\",\"amount\":\"1.00\",\"date\":\"2026-09-05\",\"allowOverBudget\":true}"));
+            try {
+                ledger.edit("monthlyInterest", null, new FinanceInput("{\"month\":\"2026-09\"}"));
+                throw new AssertionError("A clashing interest ID must be rejected.");
+            } catch (FinanceException expected) {
+                assert expected.status == 409;
+            }
+        } finally {
+            deleteTree(dir);
+        }
+    }
+
+    private static void checkStatementBalances() throws IOException {
+        File dir = Files.createTempDirectory("fop-finance-statement-").toFile();
+        try {
+            LedgerService ledger = new LedgerService(dir);
+            account(ledger, "SAVINGS", "a", "100.00");
+            ledger.edit("createTransaction", null, new FinanceInput(
+                "{\"type\":\"INCOME\",\"accountId\":\"a\",\"category\":\"Allowance\",\"amount\":\"50.00\",\"date\":\"2026-10-10\"}"));
+            ledger.edit("createTransaction", null, new FinanceInput(
+                "{\"type\":\"EXPENSE\",\"accountId\":\"a\",\"category\":\"Food\",\"amount\":\"20.00\",\"date\":\"2026-11-05\",\"allowOverBudget\":true}"));
+            String statement = ledger.statement("a", "2026-10");
+            assert statement.contains("\"openingBalance\":\"100.00\"") && statement.contains("\"closingBalance\":\"150.00\"")
+                && statement.contains("\"currentBalance\":\"130.00\"");
+        } finally {
+            deleteTree(dir);
+        }
+    }
+
+    private static void checkReservedCategories() throws IOException {
+        File dir = Files.createTempDirectory("fop-finance-reserved-").toFile();
+        try {
+            LedgerService ledger = new LedgerService(dir);
+            account(ledger, "SAVINGS", "a", "100.00");
+            try {
+                ledger.edit("createTransaction", null, new FinanceInput(
+                    "{\"type\":\"INCOME\",\"accountId\":\"a\",\"category\":\"loan disbursement\",\"amount\":\"50.00\",\"date\":\"2026-10-10\"}"));
+                throw new AssertionError("A reserved category must be rejected.");
+            } catch (IllegalArgumentException expected) {
+                assert expected.getMessage().contains("reserved");
+            }
+        } finally {
+            deleteTree(dir);
+        }
+    }
+
+    private static void checkDepositAccount() throws IOException {
+        File dir = Files.createTempDirectory("fop-finance-deposit-").toFile();
+        try {
+            LedgerService ledger = new LedgerService(dir);
+            account(ledger, "SAVINGS", "a", "100.00");
+            account(ledger, "SAVINGS", "b", "100.00");
+            try {
+                ledger.edit("deposit", "a", new FinanceInput("{\"accountId\":\"b\",\"amount\":\"5.00\"}"));
+                throw new AssertionError("A body account that differs from the URL must be rejected.");
+            } catch (IllegalArgumentException expected) {
+                assert ledger.find("accounts", "b").contains("100.00");
+            }
+            ledger.edit("deposit", "a", new FinanceInput("{\"accountId\":\"a\",\"amount\":\"5.00\"}"));
+            ledger.edit("deposit", "a", new FinanceInput("{\"amount\":\"5.00\"}"));
+            assert ledger.find("accounts", "a").contains("110.00") && ledger.find("accounts", "b").contains("100.00");
+        } finally {
+            deleteTree(dir);
+        }
+    }
+
+    private static void checkFixedLocale() throws IOException {
+        File dir = Files.createTempDirectory("fop-finance-locale-").toFile();
+        Locale previous = Locale.getDefault();
+        try {
+            LedgerService ledger = new LedgerService(dir);
+            account(ledger, "SAVINGS", "a", "100.00");
+            Locale.setDefault(Locale.forLanguageTag("tr-TR"));
+            String paid = ledger.edit("payBill", null, new FinanceInput(
+                "{\"accountId\":\"a\",\"biller\":\"air_selangor\",\"billAccountNo\":\"123456\",\"amount\":\"10.00\",\"date\":\"2026-11-15\",\"allowOverBudget\":true}"));
+            assert paid.contains("AIR_SELANGOR");
+        } finally {
+            Locale.setDefault(previous);
+            deleteTree(dir);
+        }
+    }
+
+    private static void checkLoanCap() throws IOException {
+        File dir = Files.createTempDirectory("fop-finance-loan-cap-").toFile();
+        try {
+            LedgerService ledger = new LedgerService(dir);
+            ledger.edit("createAccount", null, new FinanceInput(
+                "{\"type\":\"STUDENT_EWALLET\",\"id\":\"w1\",\"name\":\"Demo\",\"balance\":\"1100.00\",\"extraField\":\"\"}"));
+            ledger.edit("createAccount", null, new FinanceInput(
+                "{\"type\":\"STUDENT_EWALLET\",\"id\":\"w2\",\"name\":\"Demo\",\"balance\":\"1000.00\",\"extraField\":\"\"}"));
+            try {
+                ledger.edit("applyLoan", null, new FinanceInput(
+                    "{\"id\":\"loan-over\",\"accountId\":\"w1\",\"loanType\":\"STUDY\",\"principal\":\"500.00\",\"termMonths\":\"12\"}"));
+                throw new AssertionError("A loan beyond the wallet maximum must be rejected.");
+            } catch (InvalidTransactionAmountException expected) {
+                assert "[]".equals(ledger.list("loans"));
+            }
+            String applied = ledger.edit("applyLoan", null, new FinanceInput(
+                "{\"id\":\"loan-ok\",\"accountId\":\"w2\",\"loanType\":\"STUDY\",\"principal\":\"500.00\",\"termMonths\":\"12\"}"));
+            assert applied.contains("loan-ok") && ledger.list("loans").contains("loan-ok");
+
+            // Pending loans on one account count together toward its maximum.
+            ledger.edit("createAccount", null, new FinanceInput(
+                "{\"type\":\"STUDENT_EWALLET\",\"id\":\"w3\",\"name\":\"Demo\",\"balance\":\"900.00\",\"extraField\":\"\"}"));
+            ledger.edit("applyLoan", null, new FinanceInput(
+                "{\"id\":\"loan-w3a\",\"accountId\":\"w3\",\"loanType\":\"STUDY\",\"principal\":\"500.00\",\"termMonths\":\"12\"}"));
+            try {
+                ledger.edit("applyLoan", null, new FinanceInput(
+                    "{\"id\":\"loan-w3b\",\"accountId\":\"w3\",\"loanType\":\"STUDY\",\"principal\":\"500.00\",\"termMonths\":\"12\"}"));
+                throw new AssertionError("Pending loans together beyond the wallet maximum must be rejected.");
+            } catch (InvalidTransactionAmountException expected) {
+                assert !ledger.list("loans").contains("loan-w3b");
+            }
+        } finally {
+            deleteTree(dir);
+        }
+    }
+
+    private static void checkDeferredCommit() throws IOException {
+        File dir = Files.createTempDirectory("fop-finance-deferred-").toFile();
+        File format = new File(dir, ".finance-v2");
+        try {
+            LedgerService ledger = new LedgerService(dir);
+            ledger.edit("createAccount", null, new FinanceInput(
+                "{\"type\":\"SAVINGS\",\"id\":\"s1\",\"name\":\"Demo\",\"balance\":\"10.00\",\"extraField\":\"\"}"));
+            // A directory in place of the format marker lets staging succeed but makes finishing the commit fail.
+            Files.delete(format.toPath());
+            Files.createDirectory(format.toPath());
+            String created = ledger.edit("createAccount", null, new FinanceInput(
+                "{\"type\":\"SAVINGS\",\"id\":\"s2\",\"name\":\"Demo\",\"balance\":\"20.00\",\"extraField\":\"\"}"));
+            assert created.contains("s2");
+            assert ledger.status().contains("Commit recorded");
+            Files.delete(format.toPath());
+            assert ledger.list("accounts").contains("s2");
+            assert !ledger.status().contains("Commit recorded");
+        } finally {
+            deleteTree(dir);
+        }
+    }
+
+    private static void checkBudgetOverrides() throws IOException {
+        File dir = Files.createTempDirectory("fop-finance-override-").toFile();
+        try {
+            LedgerService ledger = new LedgerService(dir);
+            ledger.edit("createAccount", null, new FinanceInput(
+                "{\"type\":\"SAVINGS\",\"id\":\"s1\",\"name\":\"Demo\",\"balance\":\"500.00\",\"extraField\":\"\"}"));
+            ledger.edit("createBudget", null, new FinanceInput(
+                "{\"id\":\"b-bills\",\"category\":\"Bills\",\"monthlyLimit\":\"50.00\",\"alertThresholdPct\":\"80\",\"month\":\"2026-11\"}"));
+            String bill = "{\"accountId\":\"s1\",\"biller\":\"TNB\",\"billAccountNo\":\"123456\",\"amount\":\"80.00\",\"date\":\"2026-11-15\"";
+            try {
+                ledger.edit("payBill", null, new FinanceInput(bill + "}"));
+                throw new AssertionError("A bill over the budget must be rejected without an override.");
+            } catch (BudgetLimitExceededException expected) {
+                assert expected.status == 422;
+            }
+            assert ledger.edit("payBill", null, new FinanceInput(bill + ",\"allowOverBudget\":true}")).contains("TNB");
+
+            // Repayments are never budget-checked, even when the current month's repayment budget is tiny.
+            ledger.edit("createBudget", null, new FinanceInput(
+                "{\"id\":\"b-loan\",\"category\":\"Loan Repayment\",\"monthlyLimit\":\"1.00\",\"alertThresholdPct\":\"80\",\"month\":\""
+                    + YearMonth.now() + "\"}"));
+            ledger.edit("applyLoan", null, new FinanceInput(
+                "{\"id\":\"loan-p\",\"accountId\":\"s1\",\"loanType\":\"PERSONAL\",\"principal\":\"500.00\",\"termMonths\":\"12\"}"));
+            ledger.edit("approveLoan", "loan-p", new FinanceInput("{}"));
+            assert ledger.edit("payLoan", "loan-p", new FinanceInput("{\"amount\":\"10.00\"}")).contains("loan-p");
+        } finally {
+            deleteTree(dir);
+        }
     }
 
     private static void checkRecovery(LedgerState state) throws IOException {
