@@ -3,10 +3,12 @@ package my.um.fop.service;
 import java.io.File;
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.Locale;
 import java.util.UUID;
 import my.um.fop.exception.BudgetLimitExceededException;
@@ -27,6 +29,8 @@ import static my.um.fop.util.Json.quote;
 public final class LedgerService {
     private static final String LOAN_DISBURSEMENT = "Loan Disbursement";
     private static final String LOAN_REPAYMENT = "Loan Repayment";
+    private static final String SAVINGS_INTEREST = "Savings Interest";
+    private static final BigDecimal SAVINGS_RATE_PCT = new BigDecimal("2.50");
     private final LedgerStore store;
     private LedgerState state = new LedgerState();
     private Exception loadError;
@@ -109,10 +113,20 @@ public final class LedgerService {
             if (incoming) totalIn = totalIn.add(tx.amount);
             else totalOut = totalOut.add(tx.amount).add(tx.calculateFee());
         }
+        LocalDate lastDay = YearMonth.parse(period).atEndOfMonth();
+        BigDecimal closing = account.balance();
+        for (int i = 0; i < state.transactions.size(); i++) {
+            Transaction tx = state.transactions.at(i);
+            if ((tx.accountId.equals(account.id) || account.id.equals(tx.targetAccountId())) && tx.date.isAfter(lastDay)) {
+                closing = closing.subtract(effectOn(tx, account.id));
+            }
+        }
+        BigDecimal opening = closing;
+        for (int i = 0; i < count; i++) opening = opening.subtract(effectOn(lines[i], account.id));
         File reports = new File(store.directory(), "reports");
         if (!reports.isDirectory() && !reports.mkdirs()) throw new IOException("Cannot create " + reports);
         File report = new File(reports, "statement_" + statementAccountKey(account.id) + "_" + period + ".txt");
-        String text = buildReport(account, period, lines, count, totalIn, totalOut);
+        String text = buildReport(account, period, lines, count, totalIn, totalOut, opening, closing);
         try (java.io.FileOutputStream stream = new java.io.FileOutputStream(report);
              java.io.OutputStreamWriter out = new java.io.OutputStreamWriter(stream, StandardCharsets.UTF_8)) {
             out.write(text);
@@ -121,6 +135,8 @@ public final class LedgerService {
             .append(",\"month\":").append(quote(period)).append(",\"count\":").append(count)
             .append(",\"totalIn\":").append(quote(totalIn.toPlainString()))
             .append(",\"totalOut\":").append(quote(totalOut.toPlainString()))
+            .append(",\"openingBalance\":").append(quote(opening.toPlainString()))
+            .append(",\"closingBalance\":").append(quote(closing.toPlainString()))
             .append(",\"currentBalance\":").append(quote(account.balance().toPlainString()))
             .append(",\"reportFile\":").append(quote(report.getPath())).append(",\"transactions\":[");
         for (int i = 0; i < count; i++) {
@@ -145,7 +161,7 @@ public final class LedgerService {
     }
 
     private static String buildReport(Account account, String month, Transaction[] lines, int count,
-                                      BigDecimal totalIn, BigDecimal totalOut) {
+                                      BigDecimal totalIn, BigDecimal totalOut, BigDecimal opening, BigDecimal closing) {
         StringBuilder text = new StringBuilder();
         text.append("FOP Account Statement\r\n\r\n");
         text.append("Account:  ").append(account.id).append(" (").append(account.getRecordType()).append(")\r\n");
@@ -159,8 +175,17 @@ public final class LedgerService {
         }
         text.append("\r\nTotal in:   ").append(totalIn.toPlainString()).append(" MYR\r\n");
         text.append("Total out:  ").append(totalOut.toPlainString()).append(" MYR\r\n");
-        text.append("Balance:    ").append(account.balance().toPlainString()).append(" MYR\r\n");
+        text.append("Opening:    ").append(opening.toPlainString()).append(" MYR\r\n");
+        text.append("Closing:    ").append(closing.toPlainString()).append(" MYR\r\n");
         return text.toString();
+    }
+
+    /** Signed effect of one transaction on the given account's balance. */
+    private static BigDecimal effectOn(Transaction tx, String accountId) {
+        if (accountId.equals(tx.targetAccountId())) return tx.amount;
+        if (!accountId.equals(tx.accountId)) return BigDecimal.ZERO;
+        if (tx.isIncome()) return tx.amount;
+        return tx.amount.add(tx.calculateFee()).negate();
     }
 
     public synchronized String transactions(String account, String category, String type, String query, String sortBy, String order)
@@ -230,8 +255,13 @@ public final class LedgerService {
                 String type = fields.get("type");
                 boolean transfer = "TRANSFER".equals(type);
                 String category = fields.get("category");
+                if (transfer && category == null) category = "Transfer";
+                if (category != null && (category.trim().equalsIgnoreCase(LOAN_DISBURSEMENT) || category.trim().equalsIgnoreCase(LOAN_REPAYMENT)
+                        || category.trim().equalsIgnoreCase(SAVINGS_INTEREST))) {
+                    throw new IllegalArgumentException("Category " + category + " is reserved for bank operations.");
+                }
                 Transaction tx = Transaction.create(type, idOrNew(fields.get("id")), draft.accounts.require(fields.get("accountId")),
-                    transfer && category == null ? "Transfer" : category, fields.get("amount"), fields.get("date"), fields.get("description"),
+                    category, fields.get("amount"), fields.get("date"), fields.get("description"),
                     false, transfer ? FinanceFields.id(fields.get("targetAccountId")) : fields.get("extraField"));
                 post(draft, tx, fields.allowOverBudget());
                 result = tx.toJson(new AnalyticsService(draft).flagged(tx));
@@ -274,13 +304,44 @@ public final class LedgerService {
                 result = deleted(id);
             }
             case "deposit", "withdraw" -> {
-                Account account = draft.accounts.require(fields.get("accountId") == null ? id : fields.get("accountId"));
+                String bodyAccount = fields.get("accountId");
+                if (bodyAccount != null && !bodyAccount.equals(id)) {
+                    throw new IllegalArgumentException("accountId in the body must match the URL.");
+                }
+                Account account = draft.accounts.require(id);
                 String category = "deposit".equals(operation) ? "Cash Deposit" : "Cash Withdrawal";
                 Transaction tx = Transaction.create("deposit".equals(operation) ? "INCOME" : "EXPENSE", idOrNew(fields.get("id")), account, category,
                     fields.get("amount"), dateOrToday(fields.get("date")),
                     fields.get("description") == null ? category : fields.get("description"), false, null);
                 post(draft, tx, "withdraw".equals(operation) && fields.allowOverBudget());
                 result = pair(tx, account);
+            }
+            case "monthlyInterest" -> {
+                String month = FinanceFields.required(fields.get("month"), "month");
+                if (!month.matches("[0-9]{4}-(0[1-9]|1[0-2])")) throw new IllegalArgumentException("Month must be YYYY-MM.");
+                if (YearMonth.parse(month).isAfter(YearMonth.now())) throw new IllegalArgumentException("Interest cannot be credited for a future month.");
+                String creditDate = YearMonth.parse(month).atEndOfMonth().toString();
+                StringBuilder credited = new StringBuilder();
+                int creditedCount = 0;
+                for (int i = 0; i < draft.accounts.size(); i++) {
+                    Account account = draft.accounts.at(i);
+                    if (!"SAVINGS".equals(account.getRecordType()) || account.balance().signum() <= 0) continue;
+                    BigDecimal interest = account.balance().multiply(SAVINGS_RATE_PCT)
+                        .divide(new BigDecimal("1200"), 2, RoundingMode.HALF_UP);
+                    if (interest.signum() <= 0) continue;
+                    String txId = "INT-" + account.id + "-" + month;
+                    if (draft.transactions.indexOf(txId) >= 0) {
+                        if (SAVINGS_INTEREST.equals(draft.transactions.require(txId).category)) continue;
+                        throw new FinanceException(409, "Transaction ID " + txId + " is already used by another transaction.");
+                    }
+                    Transaction tx = Transaction.create("INCOME", FinanceFields.id(txId), account, SAVINGS_INTEREST,
+                        interest.toPlainString(), creditDate, "Monthly savings interest " + month, false, null);
+                    post(draft, tx, false);
+                    if (creditedCount > 0) credited.append(',');
+                    credited.append(tx.toJson());
+                    creditedCount++;
+                }
+                result = "{\"month\":" + quote(month) + ",\"credited\":" + creditedCount + ",\"transactions\":[" + credited + "]}";
             }
             case "payBill" -> {
                 String biller = biller(fields.get("biller"));
@@ -366,7 +427,7 @@ public final class LedgerService {
 
     /** The billers the mock bank accepts payments for. */
     private static String biller(String biller) {
-        String code = biller == null ? "" : biller.trim().toUpperCase();
+        String code = biller == null ? "" : biller.trim().toUpperCase(Locale.ROOT);
         return switch (code) {
             case "TNB", "AIR_SELANGOR", "UNIFI", "MAXIS", "CELCOM", "DIGI", "ASTRO" -> code;
             default -> throw new IllegalArgumentException("Unknown biller: " + biller);

@@ -5,8 +5,10 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.time.YearMonth;
+import java.util.Locale;
 import my.um.fop.exception.BudgetLimitExceededException;
 import my.um.fop.exception.CorruptedDataFileException;
+import my.um.fop.exception.FinanceException;
 import my.um.fop.exception.InsufficientBalanceException;
 import my.um.fop.exception.InvalidTransactionAmountException;
 import my.um.fop.model.Account;
@@ -63,12 +65,133 @@ final class FinanceTests {
         checkLoanCap();
         checkBudgetOverrides();
         checkDeferredCommit();
+        checkMonthlyInterest();
+        checkStatementBalances();
+        checkReservedCategories();
+        checkDepositAccount();
+        checkFixedLocale();
     }
 
     private static void deleteTree(File dir) throws IOException {
         File[] files = dir.listFiles();
-        if (files != null) for (File f : files) Files.delete(f.toPath());
+        if (files != null) for (File f : files) {
+            if (f.isDirectory()) deleteTree(f);
+            else Files.delete(f.toPath());
+        }
         Files.delete(dir.toPath());
+    }
+
+    private static void account(LedgerService ledger, String type, String id, String balance) throws IOException {
+        ledger.edit("createAccount", null, new FinanceInput(
+            "{\"type\":\"" + type + "\",\"id\":\"" + id + "\",\"name\":\"Demo\",\"balance\":\"" + balance + "\",\"extraField\":\"\"}"));
+    }
+
+    private static void checkMonthlyInterest() throws IOException {
+        File dir = Files.createTempDirectory("fop-finance-interest-").toFile();
+        try {
+            LedgerService ledger = new LedgerService(dir);
+            account(ledger, "SAVINGS", "s", "1200.00");
+            account(ledger, "STUDENT_EWALLET", "w", "100.00");
+            account(ledger, "SAVINGS", "z", "0.00");
+            String first = ledger.edit("monthlyInterest", null, new FinanceInput("{\"month\":\"2026-10\"}"));
+            assert first.contains("\"credited\":1") && first.contains("\"amount\":\"2.50\"") && first.contains("2026-10-31");
+            assert ledger.find("accounts", "s").contains("1202.50");
+            assert ledger.edit("monthlyInterest", null, new FinanceInput("{\"month\":\"2026-10\"}")).contains("\"credited\":0");
+            try {
+                ledger.edit("monthlyInterest", null, new FinanceInput("{\"month\":\"2026-13\"}"));
+                throw new AssertionError("A bad month must be rejected.");
+            } catch (IllegalArgumentException expected) {
+                assert expected.getMessage().contains("YYYY-MM");
+            }
+            try {
+                ledger.edit("monthlyInterest", null, new FinanceInput(
+                    "{\"month\":\"" + YearMonth.now().plusMonths(1) + "\"}"));
+                throw new AssertionError("A future month must be rejected.");
+            } catch (IllegalArgumentException expected) {
+                assert expected.getMessage().contains("future");
+            }
+            account(ledger, "SAVINGS", "p", "1200.00");
+            ledger.edit("createTransaction", null, new FinanceInput(
+                "{\"id\":\"INT-p-2026-09\",\"type\":\"EXPENSE\",\"accountId\":\"p\",\"category\":\"Food\",\"amount\":\"1.00\",\"date\":\"2026-09-05\",\"allowOverBudget\":true}"));
+            try {
+                ledger.edit("monthlyInterest", null, new FinanceInput("{\"month\":\"2026-09\"}"));
+                throw new AssertionError("A clashing interest ID must be rejected.");
+            } catch (FinanceException expected) {
+                assert expected.status == 409;
+            }
+        } finally {
+            deleteTree(dir);
+        }
+    }
+
+    private static void checkStatementBalances() throws IOException {
+        File dir = Files.createTempDirectory("fop-finance-statement-").toFile();
+        try {
+            LedgerService ledger = new LedgerService(dir);
+            account(ledger, "SAVINGS", "a", "100.00");
+            ledger.edit("createTransaction", null, new FinanceInput(
+                "{\"type\":\"INCOME\",\"accountId\":\"a\",\"category\":\"Allowance\",\"amount\":\"50.00\",\"date\":\"2026-10-10\"}"));
+            ledger.edit("createTransaction", null, new FinanceInput(
+                "{\"type\":\"EXPENSE\",\"accountId\":\"a\",\"category\":\"Food\",\"amount\":\"20.00\",\"date\":\"2026-11-05\",\"allowOverBudget\":true}"));
+            String statement = ledger.statement("a", "2026-10");
+            assert statement.contains("\"openingBalance\":\"100.00\"") && statement.contains("\"closingBalance\":\"150.00\"")
+                && statement.contains("\"currentBalance\":\"130.00\"");
+        } finally {
+            deleteTree(dir);
+        }
+    }
+
+    private static void checkReservedCategories() throws IOException {
+        File dir = Files.createTempDirectory("fop-finance-reserved-").toFile();
+        try {
+            LedgerService ledger = new LedgerService(dir);
+            account(ledger, "SAVINGS", "a", "100.00");
+            try {
+                ledger.edit("createTransaction", null, new FinanceInput(
+                    "{\"type\":\"INCOME\",\"accountId\":\"a\",\"category\":\"loan disbursement\",\"amount\":\"50.00\",\"date\":\"2026-10-10\"}"));
+                throw new AssertionError("A reserved category must be rejected.");
+            } catch (IllegalArgumentException expected) {
+                assert expected.getMessage().contains("reserved");
+            }
+        } finally {
+            deleteTree(dir);
+        }
+    }
+
+    private static void checkDepositAccount() throws IOException {
+        File dir = Files.createTempDirectory("fop-finance-deposit-").toFile();
+        try {
+            LedgerService ledger = new LedgerService(dir);
+            account(ledger, "SAVINGS", "a", "100.00");
+            account(ledger, "SAVINGS", "b", "100.00");
+            try {
+                ledger.edit("deposit", "a", new FinanceInput("{\"accountId\":\"b\",\"amount\":\"5.00\"}"));
+                throw new AssertionError("A body account that differs from the URL must be rejected.");
+            } catch (IllegalArgumentException expected) {
+                assert ledger.find("accounts", "b").contains("100.00");
+            }
+            ledger.edit("deposit", "a", new FinanceInput("{\"accountId\":\"a\",\"amount\":\"5.00\"}"));
+            ledger.edit("deposit", "a", new FinanceInput("{\"amount\":\"5.00\"}"));
+            assert ledger.find("accounts", "a").contains("110.00") && ledger.find("accounts", "b").contains("100.00");
+        } finally {
+            deleteTree(dir);
+        }
+    }
+
+    private static void checkFixedLocale() throws IOException {
+        File dir = Files.createTempDirectory("fop-finance-locale-").toFile();
+        Locale previous = Locale.getDefault();
+        try {
+            LedgerService ledger = new LedgerService(dir);
+            account(ledger, "SAVINGS", "a", "100.00");
+            Locale.setDefault(Locale.forLanguageTag("tr-TR"));
+            String paid = ledger.edit("payBill", null, new FinanceInput(
+                "{\"accountId\":\"a\",\"biller\":\"air_selangor\",\"billAccountNo\":\"123456\",\"amount\":\"10.00\",\"date\":\"2026-11-15\",\"allowOverBudget\":true}"));
+            assert paid.contains("AIR_SELANGOR");
+        } finally {
+            Locale.setDefault(previous);
+            deleteTree(dir);
+        }
     }
 
     private static void checkLoanCap() throws IOException {
