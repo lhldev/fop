@@ -96,20 +96,30 @@ public final class FinanceHandler implements HttpHandler {
                 if (id == null && method.equals("GET")) return ledger.list("loans");
                 if (id == null && method.equals("POST")) return ledger.edit("applyLoan", null, input(exchange));
                 if (id != null && method.equals("POST") && ("approve".equals(action) || "reject".equals(action))) {
-                    String authorization = exchange.getRequestHeaders().getFirst("Authorization");
-                    if (officerAuthorization == null || authorization == null ||
-                            !MessageDigest.isEqual(officerAuthorization, authorization.getBytes(StandardCharsets.UTF_8))) {
-                        throw new FinanceException(403, "Bank officer authorization required.");
-                    }
+                    requireOfficer(exchange);
                     if ("approve".equals(action)) return ledger.edit("approveLoan", id, input(exchange));
                     return ledger.edit("rejectLoan", id, null);
                 }
                 if (id != null && "pay".equals(action) && method.equals("POST")) return ledger.edit("payLoan", id, input(exchange));
                 if (id != null && action == null && method.equals("GET")) return ledger.find("loans", id);
             }
+            case "interest" -> {
+                if (id == null && method.equals("POST")) {
+                    requireOfficer(exchange);
+                    return ledger.edit("monthlyInterest", null, input(exchange));
+                }
+            }
             default -> throw new FinanceException(404, "Unknown financial endpoint.");
         }
         throw new FinanceException(405, "Unsupported method for " + path);
+    }
+
+    private void requireOfficer(HttpExchange exchange) {
+        String authorization = exchange.getRequestHeaders().getFirst("Authorization");
+        if (officerAuthorization == null || authorization == null ||
+                !MessageDigest.isEqual(officerAuthorization, authorization.getBytes(StandardCharsets.UTF_8))) {
+            throw new FinanceException(403, "Bank officer authorization required.");
+        }
     }
 
     private static FinanceInput input(HttpExchange exchange) throws IOException {

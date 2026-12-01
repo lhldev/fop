@@ -39,6 +39,7 @@ public class Main {
         System.out.println("  GET  /api/health             -> Backend & Pi agent configuration status");
         System.out.println("  /api/accounts, /api/transactions, /api/budgets -> ledger CRUD (accounts also: deposit, withdraw, statement)");
         System.out.println("  /api/payments, /api/payees, /api/loans       -> bills, DuitNow payees, loan apply/approve/pay");
+        System.out.println("  POST /api/interest          -> monthly savings interest (officer token)");
         System.out.println("  GET  /api/analytics/summary  -> AnalyticsService aggregation for the visualizer");
     }
 
@@ -62,7 +63,7 @@ public class Main {
         HttpServer server = HttpServer.create(new InetSocketAddress(bindAddress, Integer.getInteger("fop.port", 8080)), 0);
         server.setExecutor(r -> new Thread(r).start());
         for (String route : new String[] {"accounts", "transactions", "budgets", "analytics/summary",
-                "system/persistence-status", "system/reload", "payments", "payees", "loans"}) {
+                "system/persistence-status", "system/reload", "payments", "payees", "loans", "interest"}) {
             server.createContext("/api/" + route, finance);
         }
 

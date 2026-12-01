@@ -1,5 +1,6 @@
 package my.um.fop.model;
 
+import java.util.Locale;
 import static my.um.fop.util.Json.quote;
 
 /** DuitNow payee reachable through a MOBILE, NRIC or ACCOUNT proxy. */
@@ -26,7 +27,7 @@ public final class Payee implements FinanceRecord {
     }
 
     private static String proxy(String type) {
-        String t = type == null ? "" : type.trim().toUpperCase();
+        String t = type == null ? "" : type.trim().toUpperCase(Locale.ROOT);
         if (!"MOBILE".equals(t) && !"NRIC".equals(t) && !"ACCOUNT".equals(t)) {
             throw new IllegalArgumentException("Unknown proxy type: " + type);
         }
