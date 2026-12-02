@@ -21,6 +21,95 @@ const fmtRM = (n) => "RM " + Number(n).toLocaleString("en-MY", {
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g,
   (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
+/* ---------------- markdown renderer (zero-dependency, safe) ----------------
+   Supports: ## headings, **bold**, *italic*, `code`, ``` code blocks,
+   - / 1. lists, > quotes, [links](url), tables, --- rules, line breaks.
+   HTML is escaped FIRST, so AI output can never inject scripts. */
+function renderMarkdown(src) {
+  const lines = String(src == null ? "" : src).split(/\r?\n/);
+  let html = "";
+  let inCode = false, codeBuf = [];
+  let listType = null, listBuf = [];
+  let tableRows = [];
+
+  const flushList = () => {
+    if (listType) { html += `<${listType}>` + listBuf.join("") + `</${listType}>`; listType = null; listBuf = []; }
+  };
+  const flushTable = () => {
+    if (tableRows.length) {
+      const head = tableRows[0], body = tableRows.slice(2); // skip separator row
+      html += "<table class='md-table'><thead><tr>" +
+        head.map((c) => `<th>${c}</th>`).join("") + "</tr></thead><tbody>" +
+        body.map((r) => "<tr>" + r.map((c) => `<td>${c}</td>`).join("") + "</tr>").join("") +
+        "</tbody></table>";
+      tableRows = [];
+    }
+  };
+
+  // inline markdown on already-escaped text
+  const inline = (text) => {
+    let t = esc(text);
+    t = t.replace(/`([^`\n]+)`/g, "<code>$1</code>");                          // `code`
+    t = t.replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>");                 // **bold**
+    t = t.replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s).,!?:;]|$)/g, "$1<em>$2</em>"); // *italic*
+    t = t.replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g,                      // [text](url)
+      '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+    return t;
+  };
+
+  for (const raw of lines) {
+    const line = raw.trimEnd();
+
+    // fenced code blocks toggle
+    const fence = line.match(/^```/);
+    if (fence) {
+      if (!inCode) { flushList(); flushTable(); inCode = true; codeBuf = []; }
+      else { html += "<pre class='md-pre'><code>" + esc(codeBuf.join("\n")) + "</code></pre>"; inCode = false; }
+      continue;
+    }
+    if (inCode) { codeBuf.push(raw); continue; }
+
+    // table row
+    if (/^\|.*\|$/.test(line.trim())) {
+      const cells = line.trim().slice(1, -1).split("|").map((c) => inline(c.trim()));
+      tableRows.push(cells);
+      continue;
+    }
+    flushTable();
+
+    if (!line.trim()) { flushList(); continue; }
+
+    // headings
+    const h = line.match(/^(#{1,4})\s+(.*)$/);
+    if (h) { flushList(); const lvl = h[1].length + 1; html += `<h${lvl} class='md-h'>${inline(h[2])}</h${lvl}>`; continue; }
+
+    // horizontal rule
+    if (/^(---+|\*\*\*+|___+)\s*$/.test(line)) { flushList(); html += "<hr class='md-hr'>"; continue; }
+
+    // blockquote
+    const q = line.match(/^>\s?(.*)$/);
+    if (q) { flushList(); html += `<blockquote class='md-quote'>${inline(q[1])}</blockquote>`; continue; }
+
+    // lists
+    const ul = line.match(/^[-*+]\s+(.*)$/);
+    const ol = line.match(/^(\d+)[.)]\s+(.*)$/);
+    if (ul || ol) {
+      const type = ul ? "ul" : "ol";
+      if (listType !== type) { flushList(); listType = type; }
+      listBuf.push(`<li>${inline(ul ? ul[1] : ol[2])}</li>`);
+      continue;
+    }
+    flushList();
+
+    // paragraph line
+    html += `<p>${inline(line)}</p>`;
+  }
+  if (inCode) html += "<pre class='md-pre'><code>" + esc(codeBuf.join("\n")) + "</code></pre>";
+  flushList();
+  flushTable();
+  return html;
+}
+
 /* ---------------- API layer ---------------- */
 async function api(method, path, body) {
   let res;
@@ -175,9 +264,10 @@ async function sendChat(prompt) {
     const r = await api("POST", "/api/ai/chat", { message: prompt });
     const live = /live/i.test(r.mode || "");
     setModeBadge(r.mode, live);
-    think.querySelector(".msg-body").innerHTML = (r.answer || "(empty answer)") +
+    think.querySelector(".msg-body").innerHTML = renderMarkdown(r.answer || "(empty answer)") +
       (r.savingsTips && r.savingsTips.length
-        ? `<p>💡 ${r.savingsTips.map(esc).join("<br>💡 ")}</p>` : "");
+        ? renderMarkdown("💡 **Savings tips**\n" + r.savingsTips.map((t) => "- " + t).join("\n"))
+        : "");
     if (r.meta) think.querySelector(".msg-body").appendChild(el("p", null, r.meta));
     renderCitations(r.citations);
     renderToolActions(r.toolActions || r.actions);
