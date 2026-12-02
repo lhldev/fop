@@ -54,7 +54,7 @@
           </div>
           <div id="chat-log" class="chat-log" aria-live="polite">
             <div class="chat-msg assistant">
-              <div class="msg-body"><p>Selamat datang! Ask me anything about your finances — e.g. <em>“How much did I spend on food this month?”</em> or <em>“Audit my budget and flag anomalies.”</em> In live mode I can call MCP tools (list accounts, create transactions, sync the DuitNow feed) and cite the Malaysian finance knowledge base.</p></div>
+              <div class="msg-body"><p>**Selamat datang!** Ask me anything about your finances — e.g. *"How much did I spend on food this month?"* or *"Audit my budget and flag anomalies."*</p><p>In live mode I can call **MCP tools** (list accounts, create transactions, sync the DuitNow feed) and cite the Malaysian finance `knowledge/` base.</p></div>
             </div>
           </div>
           <form id="ai-chat-form" class="chat-input-row" autocomplete="off">
@@ -253,5 +253,18 @@
 </footer>
 
 <script src="app.js"></script>
+<script>
+  // render the static welcome message through the markdown renderer on load
+  document.addEventListener("DOMContentLoaded", function () {
+    var bodies = document.querySelectorAll("#chat-log .chat-msg.assistant .msg-body");
+    for (var i = 0; i < bodies.length; i++) {
+      // reconstruct raw markdown lines from the <p> content
+      var raw = [];
+      var ps = bodies[i].querySelectorAll("p");
+      for (var j = 0; j < ps.length; j++) raw.push(ps[j].textContent);
+      bodies[i].innerHTML = renderMarkdown(raw.join("\n\n"));
+    }
+  });
+</script>
 </body>
 </html>
