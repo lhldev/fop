@@ -4,7 +4,9 @@ import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.io.File;
 import java.net.InetSocketAddress;
+import java.util.Scanner;
 import java.util.UUID;
+import my.um.fop.cli.BankMenu;
 import my.um.fop.ai.PiHarnessService;
 import my.um.fop.http.AiChatHandler;
 import my.um.fop.http.HealthHandler;
@@ -17,6 +19,7 @@ import my.um.fop.service.KnowledgeRagService;
 /**
  * Entry point for the FOP Malaysian Fintech & Personal Finance Harness backend.
  * Starts a multi-threaded HttpServer connected to PiHarnessService and KnowledgeRagService.
+ * With {@code --bank-menu} it also runs the Scanner text menu in the same JVM, sharing one LedgerService with the server.
  */
 public class Main {
     public static void main(String[] args) throws IOException {
@@ -30,10 +33,24 @@ public class Main {
             return;
         }
 
-        String officerToken = UUID.randomUUID().toString();
-        HttpServer server = startServer(harnessService, knowledgeRagService, officerToken);
+        String configuredToken = PiHarnessService.resolveSetting("FOP_OFFICER_TOKEN", null);
+        String officerToken = configuredToken != null ? configuredToken : UUID.randomUUID().toString();
+        boolean bankMenu = args != null && args.length >= 1 && "--bank-menu".equals(args[0]);
+        LedgerService menuLedger = null;
+        HttpServer server;
+        if (bankMenu) {
+            String dataDirectory = PiHarnessService.resolveSetting("FOP_DATA_DIR", "data");
+            menuLedger = new LedgerService(new File(dataDirectory));
+            server = startServer(harnessService, knowledgeRagService, officerToken, menuLedger);
+        } else {
+            server = startServer(harnessService, knowledgeRagService, officerToken);
+        }
         System.out.println("FOP Java Backend started on port " + server.getAddress().getPort());
-        System.out.println("  Bank officer token for this run: " + officerToken);
+        if (configuredToken == null) {
+            System.out.println("  Bank officer token for this run: " + officerToken);
+        } else {
+            System.out.println("  Bank officer token: set from FOP_OFFICER_TOKEN");
+        }
         System.out.println("  POST /api/ai/chat            -> PiHarnessService (ilmu/ilmu-glm-5.3 + MCP + pi-web-access)");
         System.out.println("  GET  /api/knowledge/search   -> KnowledgeRagService (Java keyword RAG over knowledge/*.md)");
         System.out.println("  GET  /api/knowledge/document -> KnowledgeRagService (Java keyword RAG over knowledge/*.md)");
@@ -42,6 +59,13 @@ public class Main {
         System.out.println("  /api/payments, /api/payees, /api/loans       -> bills, DuitNow payees, loan apply/approve/pay");
         System.out.println("  POST /api/interest          -> monthly savings interest (officer token)");
         System.out.println("  GET  /api/analytics/summary  -> AnalyticsService aggregation for the visualizer");
+        if (bankMenu) {
+            try {
+                new BankMenu(new Scanner(System.in), menuLedger, officerToken).run();
+            } finally {
+                server.stop(0);
+            }
+        }
     }
 
     public static HttpServer startServer(final PiHarnessService harnessService) throws IOException {
@@ -59,8 +83,14 @@ public class Main {
     private static HttpServer startServer(PiHarnessService harnessService, KnowledgeRagService knowledgeRagService,
                                           String officerToken) throws IOException {
         String dataDirectory = PiHarnessService.resolveSetting("FOP_DATA_DIR", "data");
+        return startServer(harnessService, knowledgeRagService, officerToken, new LedgerService(new File(dataDirectory)));
+    }
+
+    /** Starts the server on an existing ledger, so the text menu and HTTP clients share the same state. */
+    private static HttpServer startServer(PiHarnessService harnessService, KnowledgeRagService knowledgeRagService,
+                                          String officerToken, LedgerService ledger) throws IOException {
         String bindAddress = PiHarnessService.resolveSetting("FOP_BIND_ADDRESS", "127.0.0.1");
-        FinanceHandler finance = new FinanceHandler(new LedgerService(new File(dataDirectory)), officerToken);
+        FinanceHandler finance = new FinanceHandler(ledger, officerToken);
         HttpServer server = HttpServer.create(new InetSocketAddress(bindAddress, Integer.getInteger("fop.port", 8080)), 0);
         server.setExecutor(r -> new Thread(r).start());
         for (String route : new String[] {"accounts", "transactions", "budgets", "analytics/summary",
