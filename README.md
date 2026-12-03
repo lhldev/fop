@@ -55,6 +55,18 @@ java -Dfile.encoding=UTF-8 -cp out:src/main/resources my.um.fop.Main
 
 ---
 
+### Text menu (Scanner)
+Run the same build with `--bank-menu`. It starts the HTTP server and a console menu on the same
+ledger, so the GUI and the menu always show the same data. Choose Customer or Bank officer; the
+officer menu asks for the bank officer token. Set it with `FOP_OFFICER_TOKEN` (environment
+variable or `.env`); when it is unset, a random token is generated and printed at startup. The web
+GUI's Approve/Reject and interest buttons use the same token.
+```bash
+java -Dfile.encoding=UTF-8 -cp out:src/main/resources my.um.fop.Main --bank-menu
+```
+
+---
+
 ## 4. Automatic Deterministic Fallback (No Explicit Mode Flag)
 
 Callers never need to pass a `mode` parameter. `PiHarnessService` attempts live execution (`"Pi Harness + ILMU-GLM-5.3 RAG (Live)"`) when `ILMU_API_KEY` is configured and automatically switches to `"Deterministic RAG Fallback (Offline)"` with a diagnostic `fallbackReason` on any of the following runtime triggers:
@@ -200,6 +212,11 @@ Line 1 of every file in `knowledge/` uses a 4-column pipe-delimited citation hea
 | `data/accounts.txt` (5 cols) | `ACCOUNT_TYPE\|ID\|NAME\|BALANCE_MYR\|EXTRA_FIELD` | `SAVINGS\|ACC-001\|Maybank Student Savings\|1250.00\|20.00` |
 | `data/transactions.txt` (9 cols) | `TX_TYPE\|ID\|ACCOUNT_ID\|CATEGORY\|AMOUNT_MYR\|DATE_ISO\|DESCRIPTION\|FLAGGED\|EXTRA_FIELD` | `EXPENSE\|TX-101\|ACC-001\|Food & Dining\|12.50\|2026-03-15\|Nasi Kandar Pelita\|false\|DuitNow QR` |
 | `data/budgets.txt` (6 cols) | `BUDGET\|ID\|CATEGORY\|MONTHLY_LIMIT_MYR\|ALERT_THRESHOLD_PCT\|MONTH_YYYY_MM` | `BUDGET\|BDG-01\|Food & Dining\|450.00\|80\|2026-03` |
+| `data/loans.txt` (10 cols) | `LOAN\|ID\|ACCOUNT_ID\|LOAN_TYPE\|PRINCIPAL_MYR\|ANNUAL_RATE_PCT\|TERM_MONTHS\|OUTSTANDING_MYR\|START_DATE\|STATUS` | `LOAN\|L001\|A001\|STUDY\|3000.00\|1.00\|24\|2850.00\|2026-12-03\|ACTIVE` |
+| `data/payees.txt` (6 cols) | `PAYEE\|ID\|NAME\|PROXY_TYPE\|PROXY_VALUE\|BANK_NAME` | `PAYEE\|P001\|Ali bin Abu\|MOBILE\|0123456789\|Maybank` |
+| `data/reports/statement_<key>_<YYYY-MM>.txt` | Plain-text monthly statement written by `GET /api/accounts/{id}/statement?month=YYYY-MM` and by the text menu. `<key>` is the SHA-256 hex of the account ID. Lines: header, account, holder, month, one row per transaction (`Date Type Amount Description`), then Total in / Total out / Opening / Closing. | `2026-11-01  INCOME     450.00      Cafe part-time pay` |
+
+Additional format rules: `LOAN_TYPE` is `PERSONAL` (6.50%), `STUDY` (1.00%) or `CAR` (3.20%), and the rate column must match the type. `STATUS` is `PENDING`, `ACTIVE`, `REJECTED` or `PAID`, with `START_DATE` left blank until approval. `PROXY_TYPE` is `MOBILE` (01 + 8-9 digits), `NRIC` (12 digits) or `ACCOUNT` (8-16 digits). Empty marker files in `data/` also track the format: `.finance-v2` marks the five-file format, while `.finance-pending` marks a save that is finished on the next start.
 
 ---
 
