@@ -2,6 +2,10 @@ package my.um.fop.model;
 
 import java.math.BigDecimal;
 
+/**
+ * A stablecoin wallet. Charges a flat RM1.00 fee on every outgoing transaction and requires a
+ * minimum balance of zero, so the whole balance is always spendable.
+ */
 public final class StablecoinAccount extends Account {
     public StablecoinAccount(String id, String name, BigDecimal balance, String extra) {
         super(id, name, balance, extra);

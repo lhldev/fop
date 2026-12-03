@@ -3,6 +3,10 @@ package my.um.fop.model;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 
+/**
+ * Money coming in: credits the amount (fees are zero) to the primary account and never touches a
+ * secondary account. Reversing debits the same amount back out.
+ */
 public final class IncomeTransaction extends Transaction {
     IncomeTransaction(String id, Account source, String category, BigDecimal amount, LocalDate date,
                        String description, boolean flagged, String extra) {

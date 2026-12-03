@@ -3,6 +3,10 @@ package my.um.fop.model;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 
+/**
+ * An outgoing payment: debits amount plus the account outgoing fee from the primary account and
+ * never touches a secondary account. Reversing credits the same total back to the account.
+ */
 public final class ExpenseTransaction extends Transaction {
     ExpenseTransaction(String id, Account source, String category, BigDecimal amount, LocalDate date,
                        String description, boolean flagged, String extra) {

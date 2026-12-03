@@ -2,6 +2,10 @@ package my.um.fop.model;
 
 import java.math.BigDecimal;
 
+/**
+ * A bank savings account. Its minimum balance is the reserve stored in extraField (0 when blank),
+ * the reserve may not be negative, and outgoing transactions carry no fee.
+ */
 public final class SavingsAccount extends Account {
     public SavingsAccount(String id, String name, BigDecimal balance, String extra) {
         super(id, name, balance, extra);

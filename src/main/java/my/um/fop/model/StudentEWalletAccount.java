@@ -2,6 +2,10 @@ package my.um.fop.model;
 
 import java.math.BigDecimal;
 
+/**
+ * A student e-wallet. Balances are capped at RM1500.00 (existing higher balances may be spent down
+ * via restore), the minimum balance is zero, and outgoing transactions carry no fee.
+ */
 public final class StudentEWalletAccount extends Account {
     private static final BigDecimal MAXIMUM_BALANCE = new BigDecimal("1500.00");
 
