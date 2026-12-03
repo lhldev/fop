@@ -120,6 +120,181 @@ public final class Json {
         return null;
     }
 
+    /**
+     * Extracts a top-level raw JSON value (object, array, string literal, or primitive)
+     * for the given key at brace depth 1. Returns null if not found.
+     */
+    public static String extractTopLevelRawValue(String json, String key) {
+        if (json == null || key == null || key.isEmpty()) {
+            return null;
+        }
+        int len = json.length();
+        int i = skipWhitespace(json, 0);
+        if (i >= len || json.charAt(i) != '{') {
+            return null;
+        }
+        i++;
+        int depth = 1;
+        while (i < len && depth > 0) {
+            char c = json.charAt(i);
+            if (Character.isWhitespace(c) || c == ',') {
+                i++;
+                continue;
+            }
+            if (c == '}') {
+                depth--;
+                i++;
+                continue;
+            }
+            if (c == '{' || c == '[') {
+                depth++;
+                i++;
+                continue;
+            }
+            if (c == ']') {
+                depth--;
+                i++;
+                continue;
+            }
+            if (c == '"') {
+                int strEnd = findStringEnd(json, i + 1);
+                String strVal = readJsonString(json, i + 1);
+                int afterStr = skipWhitespace(json, strEnd + 1);
+                if (depth == 1 && afterStr < len && json.charAt(afterStr) == ':') {
+                    int valStart = skipWhitespace(json, afterStr + 1);
+                    int valEnd = findValueEnd(json, valStart);
+                    if (key.equals(strVal)) {
+                        return valStart < valEnd ? json.substring(valStart, valEnd) : null;
+                    }
+                    i = valEnd;
+                    continue;
+                }
+                i = strEnd + 1;
+                continue;
+            }
+            i++;
+        }
+        return null;
+    }
+
+    /**
+     * Extracts a top-level string value (decoded) or primitive token at brace depth 1.
+     */
+    public static String extractTopLevelString(String json, String key) {
+        String raw = extractTopLevelRawValue(json, key);
+        if (raw == null || "null".equals(raw)) {
+            return null;
+        }
+        if (raw.length() >= 2 && raw.charAt(0) == '"' && raw.charAt(raw.length() - 1) == '"') {
+            return readJsonString(raw, 1);
+        }
+        return raw;
+    }
+
+    /**
+     * Splits a JSON array string "[item1, item2, ...]" into raw element strings
+     * using a plain String[] with manual resizing.
+     */
+    public static String[] splitJsonArray(String arrayJson) {
+        if (arrayJson == null) {
+            return new String[0];
+        }
+        int len = arrayJson.length();
+        int i = skipWhitespace(arrayJson, 0);
+        if (i >= len || arrayJson.charAt(i) != '[') {
+            return new String[0];
+        }
+        i++;
+        String[] items = new String[4];
+        int count = 0;
+        while (i < len) {
+            i = skipWhitespace(arrayJson, i);
+            if (i >= len || arrayJson.charAt(i) == ']') {
+                break;
+            }
+            if (arrayJson.charAt(i) == ',') {
+                i++;
+                continue;
+            }
+            int valEnd = findValueEnd(arrayJson, i);
+            if (valEnd <= i) {
+                break;
+            }
+            String elem = arrayJson.substring(i, valEnd).trim();
+            if (count == items.length) {
+                String[] grown = new String[items.length * 2];
+                for (int k = 0; k < count; k++) {
+                    grown[k] = items[k];
+                }
+                items = grown;
+            }
+            items[count++] = elem;
+            i = valEnd;
+        }
+        String[] exact = new String[count];
+        for (int k = 0; k < count; k++) {
+            exact[k] = items[k];
+        }
+        return exact;
+    }
+
+    private static int findStringEnd(String s, int startAfterQuote) {
+        int i = startAfterQuote;
+        while (i < s.length()) {
+            char c = s.charAt(i);
+            if (c == '\\') {
+                i += 2;
+                continue;
+            }
+            if (c == '"') {
+                return i;
+            }
+            i++;
+        }
+        return s.length() - 1;
+    }
+
+    private static int findValueEnd(String s, int start) {
+        if (start >= s.length()) {
+            return start;
+        }
+        char first = s.charAt(start);
+        if (first == '"') {
+            int endQuote = findStringEnd(s, start + 1);
+            return endQuote + 1 < s.length() ? endQuote + 1 : s.length();
+        }
+        if (first == '{' || first == '[') {
+            int depth = 0;
+            int i = start;
+            while (i < s.length()) {
+                char c = s.charAt(i);
+                if (c == '"') {
+                    i = findStringEnd(s, i + 1) + 1;
+                    continue;
+                }
+                if (c == '{' || c == '[') {
+                    depth++;
+                } else if (c == '}' || c == ']') {
+                    depth--;
+                    if (depth == 0) {
+                        return i + 1;
+                    }
+                }
+                i++;
+            }
+            return s.length();
+        }
+        int end = start;
+        while (end < s.length()) {
+            char c = s.charAt(end);
+            if (c == ',' || c == '}' || c == ']' || Character.isWhitespace(c)) {
+                break;
+            }
+            end++;
+        }
+        return end;
+    }
+
     private static int skipWhitespace(String s, int index) {
         int i = index;
         while (i < s.length() && Character.isWhitespace(s.charAt(i))) {
