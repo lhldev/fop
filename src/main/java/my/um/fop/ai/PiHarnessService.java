@@ -25,6 +25,8 @@ public class PiHarnessService {
 
     private static final int MAX_OUTPUT_CHARS = 262144;
     private static final int MAX_TOOL_RESULT_CHARS = 1500;
+    private static final int MAX_HISTORY_CHARS = 12000;
+    private static final int MAX_TURN_CHARS = 2000;
     private static final long DEFAULT_TIMEOUT_SECONDS = 90L;
 
     private final long timeoutSeconds;
@@ -210,19 +212,45 @@ public class PiHarnessService {
         }
     }
 
+    public static final class ChatTurn {
+        private final String role;
+        private final String content;
+
+        public ChatTurn(String role, String content) {
+            this.role = role != null ? role.trim() : "user";
+            this.content = content != null ? content.trim() : "";
+        }
+
+        public String getRole() {
+            return role;
+        }
+
+        public String getContent() {
+            return content;
+        }
+    }
+
     public interface StreamListener {
         void onEvent(String eventType, String jsonData);
     }
 
     public AiChatResult chat(String rawPrompt) {
-        return chatInternal(rawPrompt, null);
+        return chatInternal(rawPrompt, null, 0, null);
+    }
+
+    public AiChatResult chat(String rawPrompt, ChatTurn[] history, int historyCount) {
+        return chatInternal(rawPrompt, history, historyCount, null);
     }
 
     public AiChatResult chatStream(String rawPrompt, StreamListener listener) {
-        return chatInternal(rawPrompt, listener);
+        return chatInternal(rawPrompt, null, 0, listener);
     }
 
-    private AiChatResult chatInternal(String rawPrompt, StreamListener listener) {
+    public AiChatResult chatStream(String rawPrompt, ChatTurn[] history, int historyCount, StreamListener listener) {
+        return chatInternal(rawPrompt, history, historyCount, listener);
+    }
+
+    private AiChatResult chatInternal(String rawPrompt, ChatTurn[] history, int historyCount, StreamListener listener) {
         String prompt = rawPrompt == null ? "" : rawPrompt.trim();
         if (prompt.isEmpty()) {
             prompt = "Give a short overview of Malaysian student budgeting rules and PIDM protection.";
@@ -240,12 +268,58 @@ public class PiHarnessService {
             return fallback;
         }
 
+        String contextualPrompt = buildContextualPrompt(prompt, history, historyCount);
         emitEvent(listener, "mode",
             "{\"mode\":" + Json.quote(MODE_LIVE) + ",\"model\":" + Json.quote(model) + ",\"agentDir\":"
                 + Json.quote(agentDir) + ",\"webAccessEnabled\":" + webAccess + "}");
-        AiChatResult result = runPiProcessOrFallback(prompt, agentDir, model, apiKey, webAccess, listener);
+        AiChatResult result =
+            runPiProcessOrFallback(prompt, contextualPrompt, agentDir, model, apiKey, webAccess, listener);
         emitDone(listener, result);
         return result;
+    }
+
+    public static String buildContextualPrompt(String currentPrompt, ChatTurn[] history, int historyCount) {
+        String prompt = currentPrompt == null ? "" : currentPrompt.trim();
+        if (history == null || historyCount <= 0) {
+            return prompt;
+        }
+        int limit = historyCount < history.length ? historyCount : history.length;
+        String[] formattedTurns = new String[limit];
+        int validCount = 0;
+        for (int i = 0; i < limit; i++) {
+            ChatTurn turn = history[i];
+            if (turn == null || turn.getContent().isEmpty()) {
+                continue;
+            }
+            String roleLabel = "assistant".equalsIgnoreCase(turn.getRole()) ? "Assistant" : "User";
+            String content = turn.getContent();
+            if (content.length() > MAX_TURN_CHARS) {
+                content = content.substring(0, MAX_TURN_CHARS) + "...";
+            }
+            formattedTurns[validCount++] = roleLabel + ": " + content;
+        }
+        if (validCount == 0) {
+            return prompt;
+        }
+
+        int startIdx = validCount;
+        int usedChars = 0;
+        for (int i = validCount - 1; i >= 0; i--) {
+            int nextLen = formattedTurns[i].length() + 1;
+            if (usedChars > 0 && usedChars + nextLen > MAX_HISTORY_CHARS) {
+                break;
+            }
+            usedChars += nextLen;
+            startIdx = i;
+        }
+
+        StringBuilder sb = new StringBuilder(usedChars + prompt.length() + 128);
+        sb.append("Previous conversation context:\n");
+        for (int i = startIdx; i < validCount; i++) {
+            sb.append(formattedTurns[i]).append('\n');
+        }
+        sb.append("\nCurrent user message:\n").append(prompt);
+        return sb.toString();
     }
 
     private static void emitEvent(StreamListener listener, String eventType, String jsonData) {
@@ -263,11 +337,11 @@ public class PiHarnessService {
     public ProcessBuilder createPiProcessBuilder(String prompt, String agentDir, String model, String apiKey) {
         String currentDate = LocalDate.now(ZoneId.of("Asia/Kuala_Lumpur")).toString();
         ProcessBuilder pb = new ProcessBuilder(
-            "pi", "--print", "--no-session", "--mode", "json", "--agent-dir", agentDir, "--model", model,
+            resolvePiCommand(), "--print", "--no-session", "--mode", "json", "--agent-dir", agentDir, "--model", model,
             "--no-builtin-tools", "--no-context-files", "--no-skills", "--no-prompt-templates", "--no-themes",
             "--no-approve", "--append-system-prompt",
             "Current date: " + currentDate + " (Asia/Kuala_Lumpur, MYR).", "--", " " + prompt);
-        pb.redirectErrorStream(false);
+        pb.redirectErrorStream(true);
 
         if (apiKey != null && !apiKey.isEmpty()) {
             pb.environment().put("ILMU_API_KEY", apiKey);
@@ -294,11 +368,51 @@ public class PiHarnessService {
         return pb;
     }
 
-    private AiChatResult runPiProcessOrFallback(
-        String prompt, String agentDir, String model, String apiKey, boolean webAccess, StreamListener listener) {
+    /**
+     * Resolves the Pi CLI command Java can actually launch. ProcessBuilder on Windows
+     * only appends ".exe" when resolving bare names, so npm's extensionless "pi" shim
+     * fails with CreateProcess error=2; the "pi.cmd" shim in the same directory works.
+     * Searches the augmented PATH (node_modules/.bin, ~/.pi/agent/bin, inherited PATH)
+     * and returns an absolute path when found, falling back to "pi" for Unix hosts.
+     */
+    static String resolvePiCommand() {
+        boolean windows = System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
+        String path = System.getenv("PATH");
+        String userHome = System.getProperty("user.home", "");
+        String extraPaths = "./node_modules/.bin";
+        if (!userHome.isEmpty()) {
+            extraPaths = extraPaths + File.pathSeparator + userHome + "/.pi/agent/bin";
+        }
+        String fullSearchPath = path == null || path.isEmpty()
+            ? extraPaths
+            : extraPaths + File.pathSeparator + path;
+
+        String[] segments = fullSearchPath.split(File.pathSeparator);
+        for (int i = 0; i < segments.length; i++) {
+            String dir = segments[i].trim();
+            if (dir.isEmpty()) {
+                continue;
+            }
+            if (windows) {
+                String candidate = dir + File.separator + "pi.cmd";
+                if (new File(candidate).isFile()) {
+                    return candidate;
+                }
+            } else {
+                String candidate = dir + File.separator + "pi";
+                if (new File(candidate).canExecute()) {
+                    return candidate;
+                }
+            }
+        }
+        return windows ? "pi.cmd" : "pi";
+    }
+
+    private AiChatResult runPiProcessOrFallback(String fallbackPrompt, String contextualPrompt, String agentDir,
+        String model, String apiKey, boolean webAccess, StreamListener listener) {
         Process process = null;
         try {
-            ProcessBuilder pb = createPiProcessBuilder(prompt, agentDir, model, apiKey);
+            ProcessBuilder pb = createPiProcessBuilder(contextualPrompt, agentDir, model, apiKey);
             process = pb.start();
             process.getOutputStream().close();
 
@@ -329,8 +443,8 @@ public class PiHarnessService {
                 process.destroyForcibly();
                 readerThread.join(1000L);
                 stderrThread.join(1000L);
-                return runDeterministicFallback(
-                    prompt, model, agentDir, webAccess, "Pi process timed out after " + timeoutSeconds + "s");
+                return runDeterministicFallback(fallbackPrompt, model, agentDir, webAccess,
+                    "Pi process timed out after " + timeoutSeconds + "s");
             }
 
             readerThread.join(2000L);
@@ -356,7 +470,7 @@ public class PiHarnessService {
                 } else if (finalAnswer.isEmpty()) {
                     reason = combinedErr.isEmpty() ? "Pi returned empty output" : summarizeFirstLine(combinedErr);
                 }
-                return runDeterministicFallback(prompt, model, agentDir, webAccess, reason);
+                return runDeterministicFallback(fallbackPrompt, model, agentDir, webAccess, reason);
             }
 
             String[] citations = new String[0];
@@ -364,13 +478,13 @@ public class PiHarnessService {
                 parsed.toolActions, parsed.toolActionCount);
         } catch (IOException ex) {
             return runDeterministicFallback(
-                prompt, model, agentDir, webAccess, "Pi CLI unavailable on host: " + ex.getMessage());
+                fallbackPrompt, model, agentDir, webAccess, "Pi CLI unavailable on host: " + ex.getMessage());
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
             if (process != null) {
                 process.destroyForcibly();
             }
-            return runDeterministicFallback(prompt, model, agentDir, webAccess, "Pi invocation interrupted");
+            return runDeterministicFallback(fallbackPrompt, model, agentDir, webAccess, "Pi invocation interrupted");
         }
     }
 

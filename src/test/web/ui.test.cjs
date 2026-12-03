@@ -1,0 +1,199 @@
+// Development-only regression: no browser dependencies are shipped with the app.
+const {chromium} = require(process.env.FOP_PLAYWRIGHT_MODULE || 'playwright');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const {spawn} = require('node:child_process');
+const root = path.resolve(__dirname, '../../..');
+const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'campus-ledger-ui-'));
+const month = new Date().toLocaleDateString('sv-SE').slice(0,7);
+const port = 18091;
+const url = 'http://127.0.0.1:' + port;
+let server, browser;
+const errors = [];
+fs.mkdirSync(path.join(root,'build'), {recursive:true});
+async function startServer() {
+  server = spawn('java', ['-Dfile.encoding=UTF-8', '-Dfop.port=' + port, '-cp',
+    path.resolve(root, process.env.FOP_TEST_CLASSES || 'out') + path.delimiter + path.join(root,'src/main/resources'), 'my.um.fop.Main'],
+    {cwd:temporary, env:{...process.env, FOP_DATA_DIR:temporary, FOP_KNOWLEDGE_DIR:path.join(root,'knowledge'), ILMU_API_KEY:''}, stdio:'ignore'});
+  for (let i=0; i<100; i++) {
+    try { if ((await fetch(url + '/api/health')).ok) return; } catch (_) {}
+    await new Promise(resolve => setTimeout(resolve,100));
+  }
+  throw new Error('Test Java server did not start.');
+}
+async function stopServer() {
+  if (server && server.exitCode === null) {
+    const exited = new Promise(resolve => server.once('exit',resolve));
+    server.kill();
+    await exited;
+  }
+}
+async function checkText(page, selector, text) {
+  await page.locator(selector).filter({hasText:text}).first().waitFor();
+}
+async function fillExpense(page, amount, description) {
+  await page.locator('#btn-add-expense').click();
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'receipt-amount');
+  await page.locator('#receipt-amount').fill(amount);
+  await page.locator('#tx-form [name=description]').fill(description);
+  await page.locator('#tx-form [name=category]').fill('Food');
+  assert.equal(await page.locator('#tx-form-account').inputValue(), 'demo-wallet');
+}
+(async () => {
+  try {
+    fs.writeFileSync(path.join(temporary,'accounts.txt'),'STUDENT_EWALLET|demo-wallet|Demo student wallet|100.00|\n');
+    fs.writeFileSync(path.join(temporary,'budgets.txt'),'BUDGET|demo-food|Food|50.00|80|' + month + '\n');
+    fs.writeFileSync(path.join(temporary,'transactions.txt'),'');
+    await startServer();
+    browser = await chromium.launch({headless:true, ...(process.env.FOP_BROWSER_PATH ? {executablePath:process.env.FOP_BROWSER_PATH} : {channel:'chrome'})});
+    const page = await browser.newPage({viewport:{width:1440,height:1000}});
+    page.on('pageerror', error => errors.push(error.message));
+    await page.goto(url);
+    await checkText(page,'#accounts-tbody','RM 100.00');
+    assert.equal(await page.locator('#tab-btn-viz').getAttribute('aria-selected'),'true');
+    await fillExpense(page,'12.50','Nasi lemak');
+    assert.equal(await page.locator('#transaction-options').isVisible(),false);
+    assert.equal(await page.locator('#tx-form [name=id]').getAttribute('type'),'hidden');
+    await page.locator('#receipt-amount').focus();
+    await page.locator('#receipt').screenshot({path:path.join(root,'build/expense-form-desktop.png')});
+    await page.setViewportSize({width:1280,height:600});
+    assert.equal(await page.evaluate(() => {
+      const footer = document.querySelector('#tx-form>.form-actions').getBoundingClientRect();
+      const body = document.querySelector('.receipt-body').getBoundingClientRect();
+      return footer.bottom <= innerHeight && body.bottom <= footer.top + 1;
+    }),true);
+    await page.setViewportSize({width:1440,height:1000});
+    let creations = 0;
+    page.on('request', request => { if (request.url().endsWith('/api/transactions') && request.method() === 'POST') creations++; });
+    await page.evaluate(() => { document.querySelector('#tx-form').requestSubmit(); document.querySelector('#tx-form').requestSubmit(); });
+    await page.locator('#receipt').waitFor({state:'hidden'});
+    await checkText(page,'#transactions-tbody','Nasi lemak');
+    await checkText(page,'#accounts-tbody','RM 87.50');
+    assert.equal(creations,1);
+    await checkText(page,'#gauges','25% used');
+    await page.locator('#btn-reload-data').click();
+    await checkText(page,'#accounts-tbody','RM 87.50');
+    await page.screenshot({path:path.join(root,'build/campus-ledger-desktop.png'),fullPage:true});
+    await fillExpense(page,'40.00','Budget check');
+    await page.locator('#save-expense').click();
+    await checkText(page,'#receipt-error','BudgetLimitExceededException · HTTP 422');
+    assert.equal(await page.locator('#receipt-amount').inputValue(),'40.00');
+    assert.equal(await page.locator('#tx-form [name=allowOverBudget]').isChecked(),false);
+    await page.locator('#tx-form [name=allowOverBudget]').check();
+    await page.locator('#save-expense').click();
+    await page.locator('#receipt').waitFor({state:'hidden'});
+    await checkText(page,'#gauges','105% used · Over budget');
+    await fillExpense(page,'100.00','Balance check');
+    await page.locator('#tx-form [name=allowOverBudget]').check();
+    await page.locator('#save-expense').click();
+    await checkText(page,'#receipt-error','InsufficientBalanceException');
+    assert.equal(await page.locator('#tx-form-account').getAttribute('aria-invalid'),'true');
+    await page.keyboard.press('Escape');
+    assert.equal(await page.evaluate(() => document.activeElement.id),'btn-add-expense');
+    await page.locator('#ledger-filters>summary').click();
+    await page.locator('#tx-filter-q').fill('hidden view');
+    await page.locator('#tx-filter-form button').click();
+    await checkText(page,'#transactions-tbody','No entries match');
+    await fillExpense(page,'1.00','Hidden entry');
+    await page.locator('#tx-form [name=allowOverBudget]').check();
+    await page.locator('#save-expense').click();
+    await page.locator('#save-feedback button').waitFor();
+    await page.locator('#save-feedback button').click();
+    await checkText(page,'#transactions-tbody','Hidden entry');
+    await page.locator('#tab-btn-ai').click();
+    await page.locator('#ai-chat-input').fill('How does PTPTN repayment work?');
+    await page.locator('#ai-chat-send').click();
+    await checkText(page,'#chat-log .citation-list','PTPTN');
+    await checkText(page,'#ai-mode-badge','Offline');
+    await page.reload();
+    assert.equal(await page.locator('#tab-btn-ai').getAttribute('aria-selected'),'true');
+    await page.locator('#tab-btn-ai').focus();
+    await page.keyboard.press('ArrowLeft');
+    assert.equal(await page.locator('#tab-btn-viz').getAttribute('aria-selected'),'true');
+    await page.setViewportSize({width:390,height:844});
+    await page.emulateMedia({reducedMotion:'reduce'});
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
+    await fillExpense(page,'1.00','Mobile lunch');
+    assert.equal(await page.evaluate(() => document.querySelector('#receipt').scrollWidth <= innerWidth),true);
+    await page.screenshot({path:path.join(root,'build/campus-ledger-mobile-receipt.png'),fullPage:true});
+    await page.locator('#receipt').screenshot({path:path.join(root,'build/expense-form-mobile.png')});
+    assert.equal(await page.evaluate(() => document.querySelector('#save-expense').getBoundingClientRect().bottom <= innerHeight),true);
+    await page.locator('#tx-form [name=allowOverBudget]').check();
+    await page.locator('#save-expense').click();
+    await page.locator('#receipt').waitFor({state:'hidden'});
+    await checkText(page,'#accounts-tbody','RM 45.50');
+    await page.screenshot({path:path.join(root,'build/campus-ledger-mobile.png'),fullPage:true});
+    // A failed analytics response clears stale charts and exposes a working retry.
+    await page.route('**/api/analytics/summary?*', route => route.fulfill({status:503,contentType:'application/json',body:'{"error":"Unavailable","message":"Test unavailable"}'}));
+    await page.evaluate(() => refreshAnalytics());
+    await checkText(page,'#spending-error','Spending unavailable');
+    await page.unroute('**/api/analytics/summary?*');
+    await page.locator('#retry-spending').click();
+    await page.locator('#spending-error').waitFor({state:'hidden'});
+    // Keep account, budget, income and transfer operations reachable through their sections.
+    await page.locator('#btn-add-account').click();
+    await page.locator('#account-form [name=id]').fill('second');
+    await page.locator('#account-form [name=type]').selectOption('STUDENT_EWALLET');
+    await page.locator('#account-form [name=name]').fill('Second wallet');
+    await page.locator('#account-form [name=balance]').fill('0.00');
+    await page.locator('#account-form button[type=submit]').click();
+    await checkText(page,'#accounts-tbody','Second wallet');
+    await page.locator('#btn-add-tx').click();
+    assert.equal(await page.locator('#transaction-options').isVisible(),true);
+    await page.locator('#receipt-amount').fill('2.00');
+    await page.locator('#tx-form [name=description]').fill('Transfer check');
+    await page.locator('#tx-form [name=category]').fill('Transfer');
+    await page.locator('#tx-form-account').selectOption('demo-wallet');
+    await page.locator('#tx-form-type').selectOption('TRANSFER');
+    await page.locator('#tx-form-secondary').selectOption('second');
+    await page.locator('#save-expense').click();
+    await page.locator('#receipt').waitFor({state:'hidden'});
+    await checkText(page,'#accounts-tbody','RM 43.50');
+    const transfer = (await (await fetch(url + '/api/transactions?q=Transfer%20check')).json())[0];
+    assert.equal(transfer.targetAccountId,'second');
+    await fetch(url + '/api/transactions/' + transfer.id, {method:'DELETE'});
+    await page.locator('#btn-add-tx').click();
+    await page.locator('#receipt-amount').fill('5.00');
+    await page.locator('#tx-form [name=description]').fill('Income check');
+    await page.locator('#tx-form [name=category]').fill('Allowance');
+    await page.locator('#tx-form-account').selectOption('demo-wallet');
+    await page.locator('#tx-form-type').selectOption('INCOME');
+    await page.locator('#save-expense').click();
+    await page.locator('#receipt').waitFor({state:'hidden'});
+    await checkText(page,'#accounts-tbody','RM 50.50');
+    const income = (await (await fetch(url + '/api/transactions?q=Income%20check')).json())[0];
+    await fetch(url + '/api/transactions/' + income.id, {method:'DELETE'});
+    await page.locator('#budgets-tbody').getByRole('button',{name:'Edit',exact:true}).click();
+    await page.locator('#budget-form [name=monthlyLimit]').fill('60.00');
+    await page.locator('#budget-form button[type=submit]').click();
+    await checkText(page,'#gauges','RM 60.00');
+    await page.locator('#btn-add-budget').click();
+    await page.locator('#budget-form [name=id]').fill('transport');
+    await page.locator('#budget-form [name=category]').fill('Transport');
+    await page.locator('#budget-form [name=monthlyLimit]').fill('20.00');
+    await page.locator('#budget-form [name=alertThresholdPct]').fill('80');
+    await page.locator('#budget-form [name=month]').fill(month);
+    await page.locator('#budget-form button[type=submit]').click();
+    await checkText(page,'#budgets-tbody','Transport');
+    page.on('dialog', dialog => dialog.accept());
+    await page.locator('#budgets-tbody tr').filter({hasText:'Transport'}).getByRole('button',{name:'Delete',exact:true}).click();
+    await page.locator('#budgets-tbody tr').filter({hasText:'Transport'}).waitFor({state:'hidden'});
+    await page.locator('#accounts-tbody tr').filter({hasText:'Second wallet'}).getByRole('button',{name:'Delete',exact:true}).click();
+    await page.locator('#accounts-tbody tr').filter({hasText:'Second wallet'}).waitFor({state:'hidden'});
+    await checkText(page,'#accounts-tbody','RM 45.50');
+    await stopServer();
+    await startServer();
+    const accounts = await (await fetch(url + '/api/accounts')).json();
+    assert.equal(accounts[0].balance,'45.50');
+    const summary = await (await fetch(url + '/api/analytics/summary?month=' + month)).json();
+    assert.equal(summary.budgetBurnRates[0].spent,'54.50');
+    assert.deepEqual(errors,[]);
+    console.log('PASS: desktop/mobile save, budget rejection/override, balance validation, focus, hidden-row recovery, offline citation, tab memory, retry and restart.');
+  } finally {
+    if (browser) await browser.close();
+    await stopServer();
+    fs.rmSync(temporary,{recursive:true,force:true});
+  }
+})().catch(error => { console.error(error); process.exitCode=1; });

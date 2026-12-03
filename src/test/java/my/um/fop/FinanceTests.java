@@ -70,6 +70,39 @@ final class FinanceTests {
         checkReservedCategories();
         checkDepositAccount();
         checkFixedLocale();
+        checkMonthView();
+    }
+
+    private static void checkMonthView() throws IOException {
+        File dir = Files.createTempDirectory("fop-month-view-").toFile();
+        try {
+            LedgerService ledger = new LedgerService(dir);
+            account(ledger, "STUDENT_EWALLET", "wallet", "100.00");
+            ledger.edit("createBudget", null, new FinanceInput(
+                "{\"id\":\"b\",\"category\":\"Food\",\"monthlyLimit\":\"50.00\",\"alertThresholdPct\":80,\"month\":\"2026-12\"}"));
+            ledger.edit("createTransaction", null, new FinanceInput(
+                "{\"id\":\"lunch\",\"type\":\"EXPENSE\",\"accountId\":\"wallet\",\"category\":\"Food\",\"amount\":\"12.50\",\"date\":\"2026-12-03\",\"description\":\"Nasi lemak\"}"));
+            ledger.edit("createTransaction", null, new FinanceInput(
+                "{\"id\":\"older\",\"type\":\"EXPENSE\",\"accountId\":\"wallet\",\"category\":\"Food\",\"amount\":\"5.00\",\"date\":\"2026-11-03\"}"));
+            String december = ledger.transactions("", "", "", "", "date", "desc", "2026-12");
+            assert december.contains("lunch") && !december.contains("older");
+            assert ledger.transactions("", "", "", "", "date", "desc").contains("older");
+            String summary = ledger.summary("2026-12");
+            assert summary.contains("\"spent\":\"12.50\"") && summary.contains("\"burnRatePct\":25.00");
+            assert summary.contains("\"netWorth\":\"82.50\"");
+            assert ledger.summary("2026-10").contains("\"spent\":\"0.00\"");
+            assert ledger.transactions("", "", "", "", "date", "desc", "2026-10").equals("[]");
+            ledger.reload();
+            assert ledger.summary("2026-12").equals(summary);
+            try {
+                ledger.summary("2026-13");
+                throw new AssertionError("Invalid month accepted.");
+            } catch (java.time.DateTimeException expected) {
+                assert expected.getMessage() != null;
+            }
+        } finally {
+            deleteTree(dir);
+        }
     }
 
     private static void deleteTree(File dir) throws IOException {

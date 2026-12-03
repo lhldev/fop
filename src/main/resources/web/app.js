@@ -18,6 +18,9 @@ const el = (tag, attrs, children) => {
 const fmtRM = (n) => "RM " + Number(n).toLocaleString("en-MY", {
   minimumFractionDigits: 2, maximumFractionDigits: 2
 });
+const fmtTime = (value) => value ? new Date(value).toLocaleString("en-MY", {
+  day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit"
+}) : "—";
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g,
   (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const currentMonthYM = () => {
@@ -151,15 +154,14 @@ async function api(method, path, body, extraHeaders) {
 }
 
 /* ---------------- exception banner ---------------- */
-let bannerTimer = null;
+
 function showExceptionBanner(className, status, message) {
   const banner = $("exception-banner");
   const code = className ? `<code>${esc(className)}</code>` : "";
   const st = status ? ` <code>HTTP ${status}</code>` : "";
   $("exception-banner-text").innerHTML = `${code}${st} — ${esc(message)}`;
   banner.classList.remove("hidden");
-  clearTimeout(bannerTimer);
-  bannerTimer = setTimeout(hideExceptionBanner, 12000);
+
 }
 function hideExceptionBanner() { $("exception-banner").classList.add("hidden"); }
 $("exception-banner-close").addEventListener("click", hideExceptionBanner);
@@ -170,18 +172,11 @@ async function refreshPersistence() {
   const t = $("persistence-status-text");
   try {
     const s = await api("GET", "/api/system/persistence-status");
-    const partList = [];
-    ["accounts", "transactions", "budgets", "loans", "payees"].forEach((k) => {
-      if (typeof s[k] === "number") partList.push(`${k}.txt: ${s[k]}`);
-    });
-    if (!partList.length && s.files) {
-      Object.values(s.files).forEach((f) => {
-        if (f && f.path) partList.push(`${f.path.split(/[\\/]/).pop()}: ${f.count} rec`);
-      });
-    }
-    const parts = partList.join(" · ");
-    const lastSaveText = s.lastSave || s.lastSaveTime || ("none yet (loaded " + (s.lastLoad || "—") + ")");
-    t.textContent = `Persistence: ${parts || "no files"} · last save ${lastSaveText}`
+    const parts = Object.values(s.files || s).map((f) => {
+      if (f && f.path) return `${f.path.split(/[\\/]/).pop()}: ${f.count} rec`;
+      return "";
+    }).filter(Boolean).join(" · ");
+    t.textContent = `Files: ${parts || `${s.accounts} accounts · ${s.transactions} transactions · ${s.budgets} budgets`} · Saved ${fmtTime(s.lastSaveTime || s.lastSave)} · Loaded ${fmtTime(s.lastLoad)}`
       + (s.lastSaveError ? ` · lastSaveError: ${s.lastSaveError}` : "");
     bar.classList.toggle("err", !!s.lastSaveError);
     bar.classList.toggle("ok", !s.lastSaveError);
@@ -201,12 +196,21 @@ $("btn-reload-data").addEventListener("click", async () => {
 /* ---------------- tabs ---------------- */
 document.querySelectorAll(".tab-btn").forEach((btn) => {
   btn.addEventListener("click", () => selectTab(btn.dataset.tab));
+  btn.addEventListener("keydown", (event) => {
+    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+    event.preventDefault();
+    const name = event.key === "Home" ? "viz" : event.key === "End" ? "ai" : btn.dataset.tab === "ai" ? "viz" : "ai";
+    selectTab(name);
+    $("tab-btn-" + name).focus();
+  });
 });
 function selectTab(name) {
+  try { sessionStorage.setItem("campus-tab", name); } catch (_) {}
   document.querySelectorAll(".tab-btn").forEach((b) => {
     const on = b.dataset.tab === name;
     b.classList.toggle("active", on);
     b.setAttribute("aria-selected", on ? "true" : "false");
+    b.tabIndex = on ? 0 : -1;
   });
   document.querySelectorAll(".tab-panel").forEach((p) => {
     p.classList.toggle("active", p.id === "tab-" + name);
@@ -218,6 +222,8 @@ function selectTab(name) {
    TAB 1 — AI Financial Harness
    ============================================================ */
 const chatLog = $("chat-log");
+const chatHistory = [];
+const MAX_CHAT_HISTORY = 24;
 
 function pushMsg(role, html, meta) {
   const wrap = el("div", { class: "chat-msg " + role });
@@ -254,18 +260,15 @@ function renderCitations(citations) {
   }
   citations.forEach((c) => {
     const li = document.createElement("li");
-    let src, title, url;
     if (typeof c === "string") {
-      const p = c.split("|");
-      src = p[0] || ""; title = p[1] || ""; url = p[2] || "";
-    } else {
-      src = c.source || c.file || "knowledge"; title = c.title || c.passage || ""; url = c.url || "";
+      li.textContent = c;
+      ul.appendChild(li);
+      return;
     }
-    const okUrl = url.indexOf("http://") === 0 || url.indexOf("https://") === 0;
     li.innerHTML =
-      `<span class="cite-src">${esc(src)}</span> — ` +
-      `<span class="cite-title">${esc(title)}</span>` +
-      (okUrl ? ` <a href="${esc(url)}" target="_blank" rel="noopener">↗</a>` : "");
+      `<span class="cite-src">${esc(c.source || c.file || "knowledge")}</span> — ` +
+      `<span class="cite-title">${esc(c.title || c.passage || "")}</span>` +
+      (c.url ? ` <a href="${esc(c.url)}" target="_blank" rel="noopener">↗</a>` : "");
     ul.appendChild(li);
   });
 }
@@ -315,6 +318,11 @@ function renderToolActions(actions) {
   }
   actions.forEach((a) => {
     const li = document.createElement("li");
+    if (typeof a === "string") {
+      li.textContent = a;
+      ul.appendChild(li);
+      return;
+    }
     const name = esc(a.tool || a.name || "mcp_tool");
     const statusVal = a.status || (a.isError ? "error" : "done");
     const isRunning = statusVal === "running";
@@ -333,6 +341,7 @@ function renderToolActions(actions) {
 async function sendChat(prompt) {
   const input = $("ai-chat-input");
   const send = $("ai-chat-send");
+  if (send.disabled) return;
   input.value = "";
   send.disabled = true;
   pushMsg("user", esc(prompt));
@@ -387,7 +396,7 @@ async function sendChat(prompt) {
     const res = await fetch(API_BASE + "/api/ai/chat/stream", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ prompt: prompt })
+      body: JSON.stringify({ prompt: prompt, history: chatHistory })
     });
     if (!res.ok) {
       const errText = await res.text();
@@ -467,10 +476,18 @@ async function sendChat(prompt) {
     msgBody.innerHTML = finalHtml;
     if (r.meta) msgBody.appendChild(el("p", null, r.meta));
     renderCitations(r.citations);
+    const sources = $("knowledge-citations").cloneNode(true);
+    sources.removeAttribute("id");
+    sources.setAttribute("aria-label", "Sources for this answer");
+    think.appendChild(sources);
     renderToolActions(finalTools);
     hideExceptionBanner();
-    await refreshAnalytics();  // Tab 2 auto-refresh after MCP mutations
-    await refreshAccounts();   // AI may have mutated accounts/transactions
+    chatHistory.push({ role: "user", content: prompt });
+    chatHistory.push({ role: "assistant", content: finalAnswer });
+    while (chatHistory.length > MAX_CHAT_HISTORY) {
+      chatHistory.shift();
+    }
+    await refreshAll();
   } catch (e) {
     msgBody.innerHTML = '<span class="msg-think">Request failed — see the error banner above.</span>';
   } finally {
@@ -489,8 +506,208 @@ document.querySelectorAll("#quick-chips .chip").forEach((c) => {
 });
 
 /* ============================================================
-   TAB 2 — Visualizer & Ledger Dashboard
+   Proactive assistant — inbox, unread badge, what-if previews
+   (thin client: all decisions and math live in the Java backend)
    ============================================================ */
+let assistantFeedCache = [];
+
+function updateUnreadBadge(unread) {
+  const badge = $("assistant-unread-badge");
+  badge.textContent = unread > 9 ? "9+" : String(unread);
+  badge.classList.toggle("hidden", !unread);
+  badge.setAttribute("aria-label", unread + " unread assistant messages");
+}
+
+function renderAssistantInbox(feed) {
+  assistantFeedCache = feed.messages || [];
+  const ul = $("assistant-inbox");
+  ul.innerHTML = "";
+  $("btn-mark-all-read").hidden = !(feed.unread > 0);
+  if (!assistantFeedCache.length) {
+    ul.appendChild(el("li", { class: "inbox-empty" }, "No notices yet — budget alerts and reviews appear here."));
+    return;
+  }
+  assistantFeedCache.forEach((m) => {
+    const li = document.createElement("li");
+    li.className = "inbox-item " + (m.kind || "").toLowerCase() + (m.read ? "" : " unread");
+    const head = el("div", { class: "inbox-item-head" });
+    head.appendChild(el("span", { class: "inbox-kind kind-" + (m.kind || "").toLowerCase() }, inboxKindLabel(m.kind)));
+    if (!m.read) head.appendChild(el("span", { class: "inbox-dot", "aria-hidden": "true" }, "●"));
+    head.appendChild(el("span", { class: "inbox-title" }, m.title || ""));
+    li.appendChild(head);
+    const body = el("div", { class: "inbox-body" });
+    body.textContent = m.body || "";
+    li.appendChild(body);
+
+    const actions = el("div", { class: "inbox-actions-row" });
+    if (m.transactionId) {
+      const view = el("button", { class: "btn btn-ghost btn-small" }, "View entry");
+      view.addEventListener("click", () => revealTransaction(m.transactionId));
+      actions.appendChild(view);
+    }
+    const d = m.data || {};
+    if (d.category && d.limit && !d.over) {
+      const whatIf = el("button", { class: "btn btn-ghost btn-small" }, "What if I spend more?");
+      whatIf.addEventListener("click", () => openPreview(m));
+      actions.appendChild(whatIf);
+    }
+    if (!m.read) {
+      const read = el("button", { class: "btn btn-ghost btn-small" }, "Mark read");
+      read.addEventListener("click", async () => {
+        try { await api("POST", "/api/assistant/messages/" + encodeURIComponent(m.id) + "/read"); await refreshAssistant(); } catch (_) {}
+      });
+      actions.appendChild(read);
+    }
+    const dismiss = el("button", { class: "btn btn-ghost btn-small" }, "Dismiss");
+    dismiss.addEventListener("click", async () => {
+      try { await api("POST", "/api/assistant/messages/" + encodeURIComponent(m.id) + "/dismiss"); await refreshAssistant(); } catch (_) {}
+    });
+    actions.appendChild(dismiss);
+    li.appendChild(actions);
+    ul.appendChild(li);
+  });
+}
+
+function inboxKindLabel(kind) {
+  switch (kind) {
+    case "BUDGET_ALERT": return "Budget";
+    case "OVER_BUDGET": return "Over budget";
+    case "UNUSUAL_EXPENSE": return "Unusual";
+    case "WEEKLY_REVIEW": return "Weekly";
+    case "MONTHLY_REVIEW": return "Monthly";
+    default: return "Notice";
+  }
+}
+
+async function refreshAssistant() {
+  try {
+    const feed = await api("GET", "/api/assistant/feed");
+    if (feed.lastSaveError) showExceptionBanner("AssistantPersistenceError", 500, feed.lastSaveError);
+    updateUnreadBadge(feed.unread || 0);
+    renderAssistantInbox(feed);
+    $("pref-weekly").checked = !!(feed.settings && feed.settings.weeklyReview);
+    $("pref-monthly").checked = !!(feed.settings && feed.settings.monthlyReview);
+  } catch (_) { /* backend offline; banner already shown */ }
+}
+
+/* Reviews settings (opt-in). Saving never calls the live model. */
+$("btn-assistant-settings").addEventListener("click", () => {
+  const form = $("assistant-settings-form");
+  form.classList.toggle("hidden");
+  if (!form.classList.contains("hidden")) $("pref-weekly").focus();
+});
+$("assistant-settings-form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const hint = $("assistant-settings-hint");
+  try {
+    await api("PUT", "/api/assistant/settings", {
+      weeklyReview: $("pref-weekly").checked, monthlyReview: $("pref-monthly").checked,
+    });
+    hint.textContent = "Saved. Reviews appear after each period closes.";
+    await refreshAssistant();
+  } catch (e) {
+    hint.textContent = "Could not save preferences.";
+  }
+});
+
+$("btn-mark-all-read").addEventListener("click", async () => {
+  try { await api("POST", "/api/assistant/read-all"); await refreshAssistant(); } catch (_) {}
+});
+
+/* Jump to a transaction even when current filters hide it. */
+async function revealTransaction(txId) {
+  $("tx-filter-form").reset();
+  try { const tx = await api("GET", "/api/transactions/" + encodeURIComponent(txId));
+    $("ledger-month").value = (tx.date || "").slice(0, 7);
+  } catch (_) { /* month select stays on current value */ }
+  $("tx-filter-q").value = txId;
+  txFilterState = { accountId: "", category: "", type: "", q: txId, sortBy: "date", order: "desc" };
+  updateMonthHeading();
+  selectTab("viz");
+  await refreshAll();
+  const row = document.querySelector('[data-transaction-id="' + CSS.escape(txId) + '"]');
+  if (row) {
+    row.classList.add("saved-row");
+    row.scrollIntoView({ block: "center" });
+    setTimeout(() => row.classList.remove("saved-row"), 4000);
+  }
+}
+
+/* What-if preview dialog */
+function openPreview(message) {
+  const d = message.data || {};
+  closePreview();
+  const card = document.createElement("div");
+  card.id = "preview-card";
+  card.className = "preview-card";
+  card.setAttribute("role", "dialog");
+  card.setAttribute("aria-label", "Preview a hypothetical expense");
+  const form = document.createElement("form");
+  form.id = "preview-form";
+  form.innerHTML =
+    '<h3>Preview a purchase — ' + esc(d.category || "category") + '</h3>' +
+    '<p class="form-hint">Hypothetical amount. This is a preview: nothing is recorded.</p>' +
+    '<label>Amount RM <input name="amount" type="number" inputmode="decimal" step="0.01" min="0.01" required placeholder="15.00" autofocus></label>' +
+    '<p id="preview-result" class="preview-result" role="status"></p>' +
+    '<div class="form-actions">' +
+    '<button type="submit" class="btn btn-small btn-primary">Preview</button>' +
+    '<button type="button" class="btn btn-small btn-ghost" id="preview-close">Close</button></div>';
+  form.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const amount = form.elements.amount.value;
+    const result = $("preview-result");
+    result.textContent = "Calculating…";
+    try {
+      const r = await api("POST", "/api/assistant/preview", { category: d.category, month: d.month, amount });
+      result.textContent = r.message || "Computed.";
+      result.classList.remove("preview-over");
+      result.classList.toggle("preview-over", !!r.overBudget);
+    } catch (e) {
+      result.textContent = "Could not preview: " + (e.message || "error");
+      result.classList.add("preview-over");
+    }
+  });
+  card.appendChild(form);
+  const inbox = $("assistant-inbox").closest(".assistant-inbox-card") || $("assistant-inbox");
+  inbox.closest(".card").appendChild(card);
+  $("preview-close").addEventListener("click", closePreview);
+  card.scrollIntoView({ block: "center" });
+  form.elements.amount.focus();
+}
+function closePreview() {
+  const existing = $("preview-card");
+  if (existing) existing.remove();
+}
+document.addEventListener("keydown", (ev) => {
+  if (ev.key === "Escape") closePreview();
+});
+
+/* Compact notice next to the saved transaction (stays on the Ledger tab). */
+async function pollForAssistantAlert(afterTxId) {
+  try {
+    const feed = await api("GET", "/api/assistant/feed");
+    updateUnreadBadge(feed.unread || 0);
+    renderAssistantInbox(feed);
+    const match = (feed.messages || []).find((m) => m.transactionId === afterTxId && !m.dismissed);
+    if (!match) return;
+    const notice = $("assistant-notice");
+    notice.innerHTML = "";
+    notice.classList.remove("hidden");
+    notice.appendChild(el("span", { class: "notice-icon" }, "🔔"));
+    notice.appendChild(document.createTextNode(" " + (match.title || "Assistant alert") + " " + (match.data && match.data.daily ? "RM" + match.data.remaining + " left · RM" + match.data.daily + "/day " : "")));
+    const open = el("button", { class: "btn btn-ghost btn-small" }, "Open");
+    open.addEventListener("click", () => {
+      selectTab("ai");
+      const row = document.querySelector(".inbox-item");
+      if (row) row.scrollIntoView({ block: "center" });
+    });
+    const dismiss = el("button", { class: "btn btn-ghost btn-small", "aria-label": "Dismiss notice" }, "Dismiss");
+    dismiss.addEventListener("click", () => notice.classList.add("hidden"));
+    notice.appendChild(open);
+    notice.appendChild(dismiss);
+    notice.setAttribute("aria-label", "Assistant alert: " + (match.title || ""));
+  } catch (_) { /* feed poll failures stay silent; the banner handles outages */ }
+}
 
 /* ---------- SVG chart helpers ---------- */
 const NS = "http://www.w3.org/2000/svg";
@@ -499,32 +716,32 @@ function svgNode(tag, attrs) {
   Object.entries(attrs).forEach(([k, v]) => n.setAttribute(k, v));
   return n;
 }
-const PALETTE = ["#2ea043", "#58a6ff", "#d29922", "#f85149", "#bc8cff", "#39c5cf", "#ff7b72", "#7ee787"];
+const PALETTE = ["#174e3c", "#628776", "#ad823c", "#a84638", "#897e9b", "#6a9596", "#bd8875", "#93aa77"];
 
 function clearSvg(svg) { while (svg.firstChild) svg.removeChild(svg.firstChild); }
 
 /* Horizontal bar chart: category spending */
 function drawCategoryChart(svg, categories) {
   clearSvg(svg);
-  const W = 340, H = 220, L = 70, R = 12, T = 10, B = 8;
+  const W = 340, H = 220, L = 70, R = 90, T = 10, B = 8;
   const items = (categories || []).slice(0, 8);
-  const max = Math.max(1, ...items.map((c) => +(c.spent ?? c.total) || 0));
+  const max = Math.max(1, ...items.map((c) => +c.spent || 0));
   const rowH = items.length ? (H - T - B) / items.length : 20;
   const barMax = W - L - R;
-  svg.appendChild(svgNode("text", { x: L, y: 14, fill: "#8b949e", "font-size": "10", "font-family": "monospace" })).textContent = "spend RM";
+  svg.appendChild(svgNode("text", { x: L, y: 14, fill: "#62685e", "font-size": "10", "font-family": "monospace" })).textContent = "spend RM";
   if (!items.length) {
-    svg.appendChild(svgNode("text", { x: W / 2, y: H / 2, fill: "#8b949e", "font-size": "12", "text-anchor": "middle" })).textContent = "No expense data";
+    svg.appendChild(svgNode("text", { x: W / 2, y: H / 2, fill: "#62685e", "font-size": "12", "text-anchor": "middle" })).textContent = "No expense data";
     return;
   }
   items.forEach((c, i) => {
     const y = T + i * rowH;
-    const w = Math.max(2, ((+(c.spent ?? c.total) || 0) / max) * barMax);
+    const w = Math.max(2, ((+c.spent || 0) / max) * barMax);
     svg.appendChild(svgNode("rect", { x: L, y: y + rowH * 0.18, width: w, height: rowH * 0.56, rx: 3, fill: PALETTE[i % PALETTE.length] }));
-    const label = svgNode("text", { x: L - 6, y: y + rowH * 0.62, fill: "#e6edf3", "font-size": "10", "text-anchor": "end", "font-family": "monospace" });
+    const label = svgNode("text", { x: L - 6, y: y + rowH * 0.62, fill: "#20251f", "font-size": "10", "text-anchor": "end", "font-family": "monospace" });
     label.textContent = (c.category || "?").slice(0, 10);
     svg.appendChild(label);
-    const val = svgNode("text", { x: L + w + 5, y: y + rowH * 0.62, fill: "#8b949e", "font-size": "9.5", "font-family": "monospace" });
-    val.textContent = fmtRM(+(c.spent ?? c.total) || 0);
+    const val = svgNode("text", { x: L + w + 5, y: y + rowH * 0.62, fill: "#62685e", "font-size": "9.5", "font-family": "monospace" });
+    val.textContent = fmtRM(+c.spent || 0);
     svg.appendChild(val);
   });
 }
@@ -539,13 +756,13 @@ function drawCashflowChart(svg, months) {
   // gridlines
   for (let g = 0; g <= 4; g++) {
     const y = T + plotH - (g / 4) * plotH;
-    svg.appendChild(svgNode("line", { x1: L, y1: y, x2: W - R, y2: y, stroke: "#2d3646", "stroke-width": "0.7" }));
-    const t = svgNode("text", { x: L - 5, y: y + 3, fill: "#8b949e", "font-size": "8.5", "text-anchor": "end", "font-family": "monospace" });
+    svg.appendChild(svgNode("line", { x1: L, y1: y, x2: W - R, y2: y, stroke: "#d7d4c8", "stroke-width": "0.7" }));
+    const t = svgNode("text", { x: L - 5, y: y + 3, fill: "#62685e", "font-size": "8.5", "text-anchor": "end", "font-family": "monospace" });
     t.textContent = Math.round((g / 4) * max);
     svg.appendChild(t);
   }
   if (!items.length) {
-    svg.appendChild(svgNode("text", { x: W / 2, y: H / 2, fill: "#8b949e", "font-size": "12", "text-anchor": "middle" })).textContent = "No monthly data";
+    svg.appendChild(svgNode("text", { x: W / 2, y: H / 2, fill: "#62685e", "font-size": "12", "text-anchor": "middle" })).textContent = "No monthly data";
     return;
   }
   const slot = plotW / items.length;
@@ -554,22 +771,23 @@ function drawCashflowChart(svg, months) {
     const bw = Math.min(16, slot * 0.32);
     const ih = ((+m.income || 0) / max) * plotH;
     const eh = ((+m.expense || 0) / max) * plotH;
-    svg.appendChild(svgNode("rect", { x: cx - bw - 2, y: T + plotH - ih, width: bw, height: ih, rx: 2, fill: "#3fb950" }));
-    svg.appendChild(svgNode("rect", { x: cx + 2, y: T + plotH - eh, width: bw, height: eh, rx: 2, fill: "#f85149" }));
-    const lab = svgNode("text", { x: cx, y: H - 8, fill: "#8b949e", "font-size": "9", "text-anchor": "middle", "font-family": "monospace" });
+    svg.appendChild(svgNode("rect", { x: cx - bw - 2, y: T + plotH - ih, width: bw, height: ih, rx: 2, fill: "#174e3c" }));
+    svg.appendChild(svgNode("rect", { x: cx + 2, y: T + plotH - eh, width: bw, height: eh, rx: 2, fill: "#a84638" }));
+    const lab = svgNode("text", { x: cx, y: H - 8, fill: "#62685e", "font-size": "9", "text-anchor": "middle", "font-family": "monospace" });
     lab.textContent = (m.month || "?").slice(2);
     svg.appendChild(lab);
   });
 }
 
 /* Donut chart: account distribution by polymorphic type */
-function drawAccountDonut(svg, accounts) {
+function drawAccountDonut(svg, accounts, netWorth) {
   clearSvg(svg);
+  $("chart-accounts-legend").innerHTML = "";
   const W = 340, H = 220, cx = W / 2 - 30, cy = H / 2, r = 78, inner = 46;
   const items = (accounts || []).filter((a) => (+a.balance || 0) > 0);
-  const total = items.reduce((s, a) => s + (+a.balance || 0), 0);
+  const total = Number(netWorth);
   if (!total) {
-    svg.appendChild(svgNode("text", { x: W / 2, y: H / 2, fill: "#8b949e", "font-size": "12", "text-anchor": "middle" })).textContent = "No account balances";
+    svg.appendChild(svgNode("text", { x: W / 2, y: H / 2, fill: "#62685e", "font-size": "12", "text-anchor": "middle" })).textContent = "No account balances";
     return;
   }
   let a0 = -Math.PI / 2;
@@ -581,14 +799,18 @@ function drawAccountDonut(svg, accounts) {
     const [x0o, y0o] = p(a0, r), [x1o, y1o] = p(a1, r);
     const [x1i, y1i] = p(a1, inner), [x0i, y0i] = p(a0, inner);
     const d = `M ${x0o} ${y0o} A ${r} ${r} 0 ${large} 1 ${x1o} ${y1o} L ${x1i} ${y1i} A ${inner} ${inner} 0 ${large} 0 ${x0i} ${y0i} Z`;
-    svg.appendChild(svgNode("path", { d, fill: PALETTE[i % PALETTE.length], stroke: "#1b2230", "stroke-width": "1.5" }));
+    if (frac === 1) {
+      svg.appendChild(svgNode("circle", { cx, cy, r: (r + inner) / 2, fill: "none", stroke: PALETTE[i % PALETTE.length], "stroke-width": r - inner }));
+    } else {
+      svg.appendChild(svgNode("path", { d, fill: PALETTE[i % PALETTE.length], stroke: "#fffdf8", "stroke-width": "1.5" }));
+    }
     a0 = a1;
   });
-  const c1 = svgNode("text", { x: cx, y: cy - 2, fill: "#e6edf3", "font-size": "13", "font-weight": "bold", "text-anchor": "middle", "font-family": "monospace" });
+  const c1 = svgNode("text", { x: cx, y: cy - 2, fill: "#20251f", "font-size": "13", "font-weight": "bold", "text-anchor": "middle", "font-family": "monospace" });
   c1.textContent = fmtRM(total);
   svg.appendChild(c1);
-  const c2 = svgNode("text", { x: cx, y: cy + 14, fill: "#8b949e", "font-size": "9.5", "text-anchor": "middle" });
-  c2.textContent = items.length + " accounts";
+  const c2 = svgNode("text", { x: cx, y: cy + 14, fill: "#62685e", "font-size": "9.5", "text-anchor": "middle" });
+  c2.textContent = "By account type";
   svg.appendChild(c2);
   // side labels
   const legend = $("chart-accounts-legend");
@@ -603,60 +825,38 @@ function drawAccountDonut(svg, accounts) {
 /* Burn-rate gauges: semicircle arcs, color changes at threshold & >100% */
 function drawGauges(container, budgets) {
   container.innerHTML = "";
-  const items = budgets || [];
-  if (!items.length) {
-    container.appendChild(el("div", { class: "gauge-pct" }, "No budgets configured — add one below."));
+  if (!budgets || !budgets.length) {
+    container.appendChild(el("p", { class: "form-hint" }, "No budgets for this month. Add a category budget below."));
     return;
   }
-  const W = 110, H = 78, cx = W / 2, cy = 62, r = 44;
-  items.slice(0, 8).forEach((b) => {
-    const spent = +b.spent || 0;
-    const limit = +b.monthlyLimit || +b.limit || 1;
-    const pct = Math.min(100, (spent / limit) * 100);
-    const rawPct = (spent / limit) * 100;
-    const state = rawPct > 100 ? "over" : rawPct >= (+b.alertThresholdPct || 80) ? "warn" : "";
-    const color = state === "over" ? "#f85149" : state === "warn" ? "#d29922" : "#2ea043";
-    const div = el("div", { class: "gauge " + state });
-    const svg = svgNodeNSHelper(W, H);
-    const arc = (frac, col, sw) => {
-      if (frac <= 0) return;
-      const a0 = Math.PI, a1 = Math.PI - frac * Math.PI;
-      const x0 = cx + r * Math.cos(a0), y0 = cy + r * Math.sin(a0);
-      const x1 = cx + r * Math.cos(a1), y1 = cy + r * Math.sin(a1);
-      svg.appendChild(svgNode("path", { d: `M ${x0} ${y0} A ${r} ${r} 0 0 1 ${x1} ${y1}`, stroke: col, "stroke-width": sw, fill: "none", "stroke-linecap": "round" }));
-    };
-    arc(1, "#2d3646", 9);            // track
-    arc(pct / 100, color, 9);        // value
-    // threshold tick
-    const th = Math.min(1, (+b.alertThresholdPct || 80) / 100);
-    if (th > 0 && th < 1) {
-      const ang = Math.PI - th * Math.PI;
-      const x1 = cx + (r - 8) * Math.cos(ang), y1 = cy + (r - 8) * Math.sin(ang);
-      const x2 = cx + (r + 8) * Math.cos(ang), y2 = cy + (r + 8) * Math.sin(ang);
-      svg.appendChild(svgNode("line", { x1, y1, x2, y2, stroke: "#e6edf3", "stroke-width": "1.5", "stroke-dasharray": "2,2" }));
-    }
-    const t = svgNode("text", { x: cx, y: cy - 14, fill: color, "font-size": "15", "font-weight": "bold", "text-anchor": "middle", "font-family": "monospace" });
-    t.textContent = Math.round(rawPct) + "%";
-    svg.appendChild(t);
-    div.appendChild(svg);
-    div.appendChild(el("div", { class: "gauge-label" }, (b.category || "?") + (b.month ? " · " + b.month : "")));
-    div.appendChild(el("div", { class: "gauge-pct" }, fmtRM(spent) + " / " + fmtRM(limit)));
-    container.appendChild(div);
+  budgets.forEach((b) => {
+    const state = b.overBudget ? "over" : b.burnRatePct >= b.alertThresholdPct ? "warn" : "";
+    const item = el("section", { class: "budget-line " + state });
+    item.innerHTML = '<h3>' + esc(b.category) + '</h3><p>' + fmtRM(b.spent) + ' of ' + fmtRM(b.monthlyLimit) + '</p>' +
+      '<svg viewBox="0 0 300 14" role="img" aria-label="' + esc(b.category) + ': ' + esc(b.burnRatePct) + '% used, alert at ' + esc(b.alertThresholdPct) + '%">' +
+      '<rect x="0" y="4" width="300" height="6" rx="3" fill="var(--border)"/>' +
+      '<rect x="0" y="4" width="' + Math.max(0, Math.min(100, Number(b.burnRatePct))) * 3 + '" height="6" rx="3" class="budget-fill"/>' +
+      '<line x1="' + Number(b.alertThresholdPct) * 3 + '" x2="' + Number(b.alertThresholdPct) * 3 + '" y1="0" y2="14" stroke="var(--text)"/></svg>' +
+      '<p class="budget-state">' + esc(b.burnRatePct) + '% used · ' + (b.overBudget ? 'Over budget' : state ? 'Alert threshold reached' : 'Within budget') + '</p>' +
+      '<p class="form-hint">Alert at ' + esc(b.alertThresholdPct) + '%</p>';
+    container.appendChild(item);
   });
 }
+
 function svgNodeNSHelper(w, h) { return svgNode("svg", { viewBox: `0 0 ${w} ${h}` }); }
 
 /* ---------- analytics refresh ---------- */
 async function refreshAnalytics() {
   try {
-    const s = await api("GET", "/api/analytics/summary");
-    const catData = s.categorySpending || s.categoryBreakdown || s.categories || [];
-    drawCategoryChart($("chart-category"), catData);
+    const s = await api("GET", "/api/analytics/summary?month=" + encodeURIComponent($("ledger-month").value));
+    $("spending-error").classList.add("hidden");
+    $("gauges").classList.remove("hidden");
+    drawCategoryChart($("chart-category"), s.categorySpending);
     drawCashflowChart($("chart-cashflow"), s.monthlyCashflow || s.months);
-    drawAccountDonut($("chart-accounts"), s.accountDistribution || s.accounts);
+    drawAccountDonut($("chart-accounts"), s.accountDistribution || s.accounts, s.netWorth);
     drawGauges($("gauges"), s.budgetBurnRates || s.budgets);
     // stat cards
-    const now = new Date(), ym = now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0");
+    const ym = $("ledger-month").value;
     const cur = (s.monthlyCashflow || s.months || []).find((m) => m.month === ym) || {};
     $("stat-net-worth").textContent = fmtRM(s.netWorth != null ? s.netWorth : (s.totalBalance != null ? s.totalBalance : 0));
     $("stat-income").textContent = fmtRM(cur.income || 0);
@@ -666,15 +866,26 @@ async function refreshAnalytics() {
     // category legend
     const legend = $("chart-category-legend");
     legend.innerHTML = "";
-    catData.slice(0, 8).forEach((c, i) => {
+    (s.categorySpending || []).slice(0, 8).forEach((c, i) => {
       const li = document.createElement("li");
-      li.innerHTML = `<span class="sw" style="background:${PALETTE[i % PALETTE.length]}"></span>${esc(c.category)} — ${fmtRM(c.spent ?? c.total)}`;
+      li.innerHTML = `<span class="sw" style="background:${PALETTE[i % PALETTE.length]}"></span>${esc(c.category)} — ${fmtRM(c.spent)}`;
       legend.appendChild(li);
     });
     // anomaly badges: mark flagged rows in the tx table
     window.__flaggedTxIds = new Set(anoms.map((a) => a.transactionId || a.id).filter(Boolean));
     return s;
-  } catch (e) { return null; }
+  } catch (e) {
+    $("spending-error").classList.remove("hidden");
+    $("gauges").classList.add("hidden");
+    $("stat-net-worth").textContent = "Unavailable";
+    $("stat-income").textContent = "Unavailable";
+    $("stat-expense").textContent = "Unavailable";
+    $("stat-anomalies").textContent = "—";
+    ["chart-category", "chart-cashflow", "chart-accounts"].forEach(id => clearSvg($(id)));
+    $("chart-category-legend").innerHTML = "";
+    $("chart-accounts-legend").innerHTML = "";
+    return null;
+  }
 }
 
 /* ---------- accounts CRUD ---------- */
@@ -684,13 +895,15 @@ async function refreshAccounts() {
     accountsCache = await api("GET", "/api/accounts");
     renderAccountsTable();
     syncAccountSelects();
-    await refreshTransactions(); // account names may be referenced
   } catch (e) { /* banner shown */ }
 }
 
 function renderAccountsTable() {
   const tb = $("accounts-tbody");
   tb.innerHTML = "";
+  $("first-account").classList.toggle("hidden", accountsCache.length > 0);
+  $("btn-add-expense").disabled = !accountsCache.length;
+  $("btn-add-tx").disabled = !accountsCache.length;
   if (!accountsCache.length) {
     tb.appendChild(el("tr", null, "")).appendChild(el("td", { colspan: "5", class: "empty-cell" }, "No accounts — add one."));
     return;
@@ -715,8 +928,12 @@ function renderAccountsTable() {
 
 function syncAccountSelects() {
   const opts = accountsCache.map((a) => `<option value="${esc(a.id)}">${esc(a.id)} — ${esc(a.name)}</option>`).join("");
-  $("tx-form-account").innerHTML = opts || `<option value="">(no accounts)</option>`;
-  $("tx-form-secondary").innerHTML = `<option value="">—</option>` + opts;
+  const accountChoice = $("tx-form-account").value;
+  const secondaryChoice = $("tx-form-secondary").value;
+  $("tx-form-account").innerHTML = (accountsCache.length === 1 ? "" : '<option value="">Choose an account</option>') + opts;
+  if (accountsCache.some(a => a.id === accountChoice)) $("tx-form-account").value = accountChoice;
+  $("tx-form-secondary").innerHTML = '<option value="">—</option>' + opts;
+  $("tx-form-secondary").value = secondaryChoice;
   // filter select keeps current choice
   const fs = $("tx-filter-account");
   const cur = fs.value;
@@ -737,23 +954,19 @@ function bindCrudForm(formId, titleId, openBtnId, cancelBtnId, submitFn) {
     $(titleId).textContent = $(titleId).textContent.replace(/^Edit .*/, (m) => m.replace(/^Edit/, "Add"));
     form.reset();
     const d = form.querySelector('input[name="date"]');
-    if (d && !d.value) d.value = new Date().toISOString().slice(0, 10);
+    if (d && !d.value) d.value = localToday();
   });
   $(cancelBtnId).addEventListener("click", () => form.classList.add("hidden"));
   form.addEventListener("submit", async (ev) => {
     ev.preventDefault();
     const data = Object.fromEntries(new FormData(form).entries());
     data.allowOverBudget = form.elements.allowOverBudget != null && form.elements.allowOverBudget.checked;
-    const submitBtn = form.querySelector('button[type="submit"]');
-    if (submitBtn) submitBtn.disabled = true;
     try {
       await submitFn(data);
       form.classList.add("hidden");
       hideExceptionBanner();
       await refreshAll();
-    } catch (e) { /* banner already shown by api() */ } finally {
-      if (submitBtn) submitBtn.disabled = false;
-    }
+    } catch (e) { /* banner already shown by api() */ }
   });
 }
 
@@ -776,8 +989,6 @@ bindCrudForm("account-form", "account-form-title", "btn-add-account", "account-f
     ev.preventDefault();
     const data = Object.fromEntries(new FormData(form).entries());
     const isEdit = form.dataset.mode === "edit" && !!form.dataset.editId;
-    const submitBtn = form.querySelector('button[type="submit"]');
-    if (submitBtn) submitBtn.disabled = true;
     try {
       if (isEdit) {
         await api("PUT", "/api/budgets/" + encodeURIComponent(form.dataset.editId), {
@@ -795,9 +1006,7 @@ bindCrudForm("account-form", "account-form-title", "btn-add-account", "account-f
       openBudgetCreate(); // restore defaults for the next open
       hideExceptionBanner();
       await refreshAll();
-    } catch (e) { /* banner already shown by api() */ } finally {
-      if (submitBtn) submitBtn.disabled = false;
-    }
+    } catch (e) { /* banner already shown by api() */ }
   });
 })();
 
@@ -808,14 +1017,89 @@ $("tx-form-type").addEventListener("change", () => {
   $("tx-form-secondary").required = isTransfer;
 });
 
-bindCrudForm("tx-form", "tx-form-title", "btn-add-tx", "tx-form-cancel",
-  (d) => api("POST", "/api/transactions", {
-    id: d.id, type: d.type, accountId: d.accountId,
-    targetAccountId: d.secondaryAccountId || null,
-    category: d.category || null, amount: d.amount,
-    date: d.date, description: d.description || "",
-    allowOverBudget: !!d.allowOverBudget,
-  }));
+const receipt = $("receipt");
+const receiptForm = $("tx-form");
+let receiptOpener = null;
+let savingExpense = false;
+let savedTransaction = null;
+let highlightedSavedId = null;
+function localToday() {
+  const now = new Date();
+  return now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2,"0") + "-" + String(now.getDate()).padStart(2,"0");
+}
+function openReceipt(event, advanced = false) {
+  receiptOpener = event.currentTarget;
+  receiptForm.reset();
+  receiptForm.elements.id.value = "T-" + crypto.randomUUID();
+  receiptForm.elements.date.value = localToday();
+  $("receipt-error").textContent = "";
+  receiptForm.querySelectorAll("[aria-invalid]").forEach(n => n.removeAttribute("aria-invalid"));
+  $("transaction-options").open = advanced;
+  $("transaction-options").hidden = !advanced;
+  $("tx-form-secondary-wrap").classList.add("hidden");
+  $("tx-form-secondary").required = false;
+  updateReceiptType();
+  receipt.prepend($("exception-banner"));
+  receipt.showModal();
+  $("receipt-amount").focus();
+}
+function updateReceiptType() {
+  const label = receiptForm.elements.type.value.toLowerCase();
+  $("tx-form-title").textContent = "Add " + label;
+  $("save-expense").textContent = "Save " + label;
+}
+$("tx-form-type").addEventListener("change", updateReceiptType);
+$("btn-add-expense").addEventListener("click", openReceipt);
+$("btn-add-tx").addEventListener("click", event => openReceipt(event, true));
+function closeReceipt() { if (!savingExpense) receipt.close(); }
+$("tx-form-cancel").addEventListener("click", closeReceipt);
+$("receipt-cancel").addEventListener("click", closeReceipt);
+receipt.addEventListener("cancel", event => { if (savingExpense) event.preventDefault(); });
+receipt.addEventListener("close", () => {
+  document.body.prepend($("exception-banner"));
+  if (receiptOpener) receiptOpener.focus();
+});
+receiptForm.addEventListener("submit", async event => {
+  event.preventDefault();
+  if (savingExpense) return;
+  savingExpense = true;
+  $("save-expense").disabled = true;
+  $("tx-form-cancel").disabled = true;
+  $("receipt-cancel").disabled = true;
+  receiptForm.setAttribute("aria-busy", "true");
+  $("receipt-error").textContent = "";
+  receiptForm.querySelectorAll("[aria-invalid]").forEach(n => n.removeAttribute("aria-invalid"));
+  const data = Object.fromEntries(new FormData(receiptForm).entries());
+  try {
+    const result = await api("POST", "/api/transactions", {
+      ...data, targetAccountId: data.secondaryAccountId || null,
+      allowOverBudget: receiptForm.elements.allowOverBudget.checked
+    });
+    savedTransaction = result;
+    receipt.close();
+    hideExceptionBanner();
+    $("assistant-notice").classList.add("hidden");
+    $("save-feedback").classList.remove("hidden");
+    $("save-feedback").textContent = "Saved " + (result.description || "transaction") + ".";
+    await refreshAll();
+    // The Java backend records any alert during the same POST; poll the feed for the
+    // compact notice + unread badge while keeping the student on the Ledger tab.
+    await pollForAssistantAlert(result.id);
+  } catch (error) {
+    const balanceError = error.payload && error.payload.error === "InsufficientBalanceException";
+    $("receipt-error").textContent = (error.payload ? error.payload.error + " · HTTP " + error.status + ": " : "") + error.message +
+      (balanceError ? " Check the amount and paid-from account." : "");
+    receiptForm.elements.amount.setAttribute("aria-invalid", "true");
+    if (balanceError) receiptForm.elements.accountId.setAttribute("aria-invalid", "true");
+    receiptForm.elements.amount.focus();
+  } finally {
+    savingExpense = false;
+    $("save-expense").disabled = false;
+    $("tx-form-cancel").disabled = false;
+    $("receipt-cancel").disabled = false;
+    receiptForm.removeAttribute("aria-busy");
+  }
+});
 
 /* ---------- budgets table ---------- */
 let budgetsCache = [];
@@ -883,7 +1167,7 @@ function openBudgetCreate() {
 let txFilterState = { accountId: "", category: "", type: "", q: "", sortBy: "date", order: "desc" };
 
 async function refreshTransactions() {
-  const qs = new URLSearchParams();
+  const qs = new URLSearchParams({month: $("ledger-month").value});
   Object.entries(txFilterState).forEach(([k, v]) => { if (v) qs.set(k, v); });
   try {
     const list = await api("GET", "/api/transactions?" + qs.toString());
@@ -895,35 +1179,57 @@ function renderTransactionsTable(txs) {
   const tb = $("transactions-tbody");
   tb.innerHTML = "";
   if (!txs.length) {
-    tb.appendChild(el("tr")).appendChild(el("td", { colspan: "8", class: "empty-cell" }, "No transactions match the current filters."));
-    return;
+    const cell = el("td", {colspan:"3", class:"empty-cell"}, accountsCache.length ? "No entries match this view. " : "Add an account to start. ");
+    if (accountsCache.length) {
+      const button = el("button", {class:"btn btn-ghost btn-small"}, "Record your first expense");
+      button.addEventListener("click", openReceipt);
+      cell.appendChild(button);
+    }
+    tb.appendChild(el("tr")).appendChild(cell);
   }
-  const flagged = window.__flaggedTxIds || new Set();
-  txs.forEach((t) => {
-    const tr = document.createElement("tr");
-    const del = el("button", { class: "btn-danger-ghost", title: "Reverses the transaction and restores balances" }, "Delete");
+  txs.forEach(t => {
+    const tr = el("tr", {"data-transaction-id":t.id});
+    const type = t.type || "";
+    const sign = type === "INCOME" ? "+" : type === "EXPENSE" ? "−" : "";
+    tr.innerHTML = '<td class="tx-date">' + esc(t.date) + '</td><td><div class="entry-summary">' + esc(t.description || t.category || type) +
+      (t.flagged ? '<span class="badge-flag">Unusual expense</span>' : '') + '</div><details class="entry-detail"><summary>Account &amp; category</summary><p>' +
+      esc(t.accountId) + (t.targetAccountId ? ' → ' + esc(t.targetAccountId) : '') + ' · ' + esc(t.category) + ' · ' + esc(type) + '</p><p>Reference: ' + esc(t.id) + '</p></details></td>' +
+      '<td class="tx-amount">' + sign + fmtRM(t.amount) + '</td>';
+    const del = el("button", {class:"btn-danger-ghost", "aria-label":"Delete " + (t.description || t.id)}, "Delete");
     del.addEventListener("click", async () => {
-      if (!confirm(`Delete transaction ${t.id}? Its effect on balances will be reversed.`)) return;
-      try { await api("DELETE", "/api/transactions/" + encodeURIComponent(t.id)); await refreshAll(); } catch (e) {}
+      if (!confirm("Delete transaction " + t.id + "? Its effect on balances will be reversed.")) return;
+      try { await api("DELETE", "/api/transactions/" + encodeURIComponent(t.id)); await refreshAll(); } catch (_) {}
     });
-    const amtCls = t.type === "INCOME" ? "pos" : t.type === "EXPENSE" ? "neg" : "";
-    const sign = t.type === "INCOME" ? "+" : t.type === "EXPENSE" ? "−" : "";
-    const flagBadge = flagged.has(t.id) || t.flagged ? `<span class="badge-flag" title="Flagged: amount > 2× category average (anomaly engine)">⚠ FLAGGED</span>` : "";
-    tr.innerHTML =
-      `<td class="amt">${esc(t.id)}${flagBadge}</td>` +
-      `<td class="amt">${esc(t.date || "")}</td>` +
-      `<td><span class="type-pill type-${esc(t.type || "")}">${esc(t.type || "")}</span></td>` +
-      `<td class="amt">${esc(t.accountId || "")}${t.targetAccountId ? " → " + esc(t.targetAccountId) : ""}</td>` +
-      `<td>${esc(t.category || "—")}</td>` +
-      `<td class="amt ${amtCls}">${sign}${fmtRM(t.amount)}</td>` +
-      `<td>${esc(t.description || "")}</td>` +
-      `<td></td>`;
-    tr.lastElementChild.appendChild(del);
+    tr.querySelector("details").appendChild(del);
+    if (savedTransaction && t.id === savedTransaction.id && highlightedSavedId !== t.id) {
+      highlightedSavedId = t.id;
+      tr.classList.add("saved-row");
+      setTimeout(() => tr.classList.remove("saved-row"), 4000);
+    }
     tb.appendChild(tr);
   });
+  if (savedTransaction) {
+    const feedback = $("save-feedback");
+    feedback.classList.remove("hidden");
+    feedback.textContent = "Saved " + (savedTransaction.description || "transaction") + ".";
+    if (!txs.some(t => t.id === savedTransaction.id)) {
+      feedback.appendChild(document.createTextNode(" Your current filters hide it. "));
+      const button = el("button", {class:"btn btn-ghost btn-small"}, "View transaction");
+      button.addEventListener("click", async () => {
+        $("tx-filter-form").reset();
+        $("ledger-month").value = savedTransaction.date.slice(0,7);
+        $("tx-filter-q").value = savedTransaction.id;
+        txFilterState = {accountId:"", category:"", type:"", q:savedTransaction.id, sortBy:"date", order:"desc"};
+        updateMonthHeading();
+        await refreshAll();
+        tb.scrollIntoView({block:"center"});
+      });
+      feedback.appendChild(button);
+    }
+  }
 }
 
-$("tx-filter-form").addEventListener("submit", (ev) => {
+$("tx-filter-form").addEventListener("submit", async (ev) => {
   ev.preventDefault();
   txFilterState = {
     accountId: $("tx-filter-account").value,
@@ -933,7 +1239,7 @@ $("tx-filter-form").addEventListener("submit", (ev) => {
     sortBy: $("tx-sort-by").value,
     order: $("tx-order").value,
   };
-  refreshTransactions();
+  await refreshTransactions();
 });
 
 /* keep the category filter in sync with budget categories */
@@ -1266,29 +1572,49 @@ bindBankForm("statement-form", async (d) => {
    Boot & auto-refresh
    ============================================================ */
 async function refreshAll() {
-  await Promise.allSettled([
-    refreshAccounts(),
-    refreshBudgets(),
-    refreshPayees(),
-    refreshLoans(),
-    refreshAnalytics(),
-    refreshPersistence(),
-  ]);
+  await Promise.allSettled([refreshAccounts(), refreshBudgets(), refreshPayees(), refreshLoans(), refreshAnalytics(), refreshPersistence(), refreshAssistant()]);
   syncCategoryFilter();
-  refreshTransactions();
+  await refreshTransactions();
 }
 
 async function boot() {
+  $("ledger-month").value = localToday().slice(0,7);
+  updateMonthHeading();
+  let initialTab = "viz";
+  try { initialTab = sessionStorage.getItem("campus-tab") === "ai" ? "ai" : "viz"; } catch (_) {}
+  selectTab(initialTab);
   await refreshAll();
-  // probe AI mode quietly
+  // Read configuration without triggering an AI action.
   try {
-    const r = await api("POST", "/api/ai/chat", { message: "ping" });
-    setModeBadge(r.mode, /live/i.test(r.mode || ""));
+    const r = await api("GET", "/api/health");
+    setModeBadge(r.apiKeyConfigured ? "Live configured · ILMU" : "Deterministic RAG Fallback (Offline)", r.apiKeyConfigured ? null : false);
   } catch (e) {
     setModeBadge("backend unreachable", false);
   }
 }
 
+function updateMonthHeading() {
+  const value = $("ledger-month").value;
+  if (!value) return;
+  $("month-title").textContent = new Date(value + "-01T12:00:00").toLocaleDateString("en-MY", {month:"long", year:"numeric"});
+}
+$("ledger-month").addEventListener("change", () => {
+  if (!$("ledger-month").value) return;
+  updateMonthHeading();
+  refreshAll();
+});
+$("retry-spending").addEventListener("click", refreshAnalytics);
+$("btn-first-account").addEventListener("click", () => {
+  $("btn-add-account").click();
+  $("account-form").scrollIntoView({block:"center"});
+  $("account-form").elements.id.focus();
+});
+$("btn-budget-shortcut").addEventListener("click", () => {
+  $("btn-add-budget").click();
+  $("budget-form").scrollIntoView({block:"center"});
+  $("budget-form").elements.month.value = $("ledger-month").value;
+  $("budget-form").elements.id.focus();
+});
 boot();
 setInterval(refreshAnalytics, 30000); // auto-refresh Tab 2 charts
 setInterval(refreshPersistence, 30000);

@@ -22,7 +22,7 @@
   - `my.um.fop.service.KnowledgeRagService`: Java keyword-overlap RAG over `knowledge/*.md` (`searchKnowledge`, `getDocument`, `getFallbackAnswer`, `getFallbackCitations`). `mcp/rag-server.js` is only a thin HTTP bridge to this service.
   - `my.um.fop.http.AiChatHandler`: Serves `POST/GET /api/ai/chat`.
   - `my.um.fop.http.KnowledgeHandler`: Serves `GET /api/knowledge/search` and `GET /api/knowledge/document` (JSON results/citations, or `404`/`400` on a missing document or empty query).
-  - `my.um.fop.http.HealthHandler`: Serves `GET /api/health` and `GET /`.
+  - `my.um.fop.http.HealthHandler`: Serves `GET /api/health`. `StaticWebHandler` serves the two-tab GUI at `/` and its CSS/JavaScript assets.
 - **Wrapped Pi Agent Runtime (`my.um.fop.ai.PiHarnessService`):** Invokes `@earendil-works/pi-coding-agent` via `ProcessBuilder("pi", "--print", "--no-session", "--agent-dir", agentDir, "--model", model, "--", " " + prompt)` with non-blocking stdout/stderr stream draining and bounded timeouts.
 - **Sovereign Malaysian Model & Agent Config (`pi-config/`):**
   - `pi-config/models.json`: Routes `ilmu/ilmu-glm-5.3` and `ilmu/ilmu-glm-5.3-flash` through `https://api.ilmu.ai/v1`.
@@ -90,7 +90,8 @@ Callers never need to pass a `mode` parameter. `PiHarnessService` attempts live 
 | `GET /api/ai/chat?prompt=...` | Query-string variant of `/api/ai/chat` for browser or `curl` inspection. |
 | `GET /api/knowledge/search?query=...&limit=...&sourceFilter=...` | Handled by `KnowledgeHandler` $\rightarrow$ `KnowledgeRagService.searchKnowledge(...)`. Keyword-overlap search over `knowledge/*.md` returning `results` (filename, source, title, url, section, score, snippet) and `SOURCE\|TITLE\|URL` citations. |
 | `GET /api/knowledge/document?filename=...&section=...` | Handled by `KnowledgeHandler` $\rightarrow$ `KnowledgeRagService.getDocument(...)`. Returns the document metadata + `sections` list, or one full section body when `section` matches; `404` for an unknown document/section. |
-| `GET /api/health` (and `GET /`) | Handled by `HealthHandler`. Returns service health, `agentDir`, `model`, `webAccessExtension`, `fallbackPolicy`, and `apiKeyConfigured`. |
+| `GET /` | Serves the two-tab web GUI, with `/app.js` and `/styles.css` served by Java from disk or classpath resources. |
+| `GET /api/health` | Handled by `HealthHandler`. Returns service health, `agentDir`, `model`, `webAccessExtension`, `fallbackPolicy`, and `apiKeyConfigured`. |
 
 **Example `GET /api/health` Response:**
 

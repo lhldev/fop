@@ -9,8 +9,10 @@ import java.util.UUID;
 import my.um.fop.cli.BankMenu;
 import my.um.fop.ai.PiHarnessService;
 import my.um.fop.http.AiChatHandler;
+import my.um.fop.http.AssistantHandler;
 import my.um.fop.http.HealthHandler;
 import my.um.fop.http.FinanceHandler;
+import my.um.fop.service.AssistantService;
 import my.um.fop.service.LedgerService;
 import my.um.fop.http.KnowledgeHandler;
 import my.um.fop.http.StaticWebHandler;
@@ -90,6 +92,9 @@ public class Main {
     private static HttpServer startServer(PiHarnessService harnessService, KnowledgeRagService knowledgeRagService,
                                           String officerToken, LedgerService ledger) throws IOException {
         String bindAddress = PiHarnessService.resolveSetting("FOP_BIND_ADDRESS", "127.0.0.1");
+        String dataDirectory = PiHarnessService.resolveSetting("FOP_DATA_DIR", "data");
+        AssistantService assistantService = new AssistantService(new File(dataDirectory), ledger);
+        ledger.attachAssistant(assistantService);
         FinanceHandler finance = new FinanceHandler(ledger, officerToken);
         HttpServer server = HttpServer.create(new InetSocketAddress(bindAddress, Integer.getInteger("fop.port", 8080)), 0);
         server.setExecutor(r -> new Thread(r).start());
@@ -97,6 +102,9 @@ public class Main {
                 "system/persistence-status", "system/reload", "payments", "payees", "loans", "interest"}) {
             server.createContext("/api/" + route, finance);
         }
+
+        AssistantHandler assistantHandler = new AssistantHandler(assistantService);
+        server.createContext("/api/assistant", assistantHandler);
 
         AiChatHandler chatHandler = new AiChatHandler(harnessService);
         server.createContext("/api/ai/chat", chatHandler);

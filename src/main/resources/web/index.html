@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>fop — Malaysian Student Budget &amp; Expense Tracker</title>
+<title>Campus Ledger · Student finances</title>
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -19,8 +19,8 @@
   <div class="brand">
     <span class="brand-logo">RM</span>
     <div class="brand-text">
-      <h1>fop <span class="brand-sub">Track 8 — Student Budget &amp; Expense Tracker</span></h1>
-      <span class="brand-meta">WIX1002 Fundamentals of Programming · Universiti Malaya</span>
+      <h1>Campus Ledger</h1>
+      <span class="brand-meta">A little clarity for your student budget.</span>
     </div>
   </div>
   <div id="ai-mode-badge" class="mode-badge mode-unknown" title="AI engine mode">● Booting…</div>
@@ -28,39 +28,58 @@
 
 <div class="persistence-bar" id="persistence-bar">
   <span id="persistence-status-text">Persistence: loading…</span>
-  <button id="btn-reload-data" class="btn btn-ghost btn-small" title="POST /api/system/reload">⟳ Reload .txt files</button>
+  <button id="btn-reload-data" class="btn btn-ghost btn-small" title="POST /api/system/reload">Reload files</button>
 </div>
 
 <!-- ============ Tabs ============ -->
-<nav class="tab-nav" role="tablist">
-  <button id="tab-btn-ai" class="tab-btn active" data-tab="ai" role="tab" aria-selected="true">
-    🤖 AI Financial Harness <span class="tab-sub">ilmu-glm-5.3 + RAG + MCP</span>
-  </button>
-  <button id="tab-btn-viz" class="tab-btn" data-tab="viz" role="tab" aria-selected="false">
-    📊 Visualizer &amp; Ledger Dashboard
-  </button>
+<nav class="tab-nav" role="tablist" aria-label="Your finances">
+<button id="tab-btn-viz" class="tab-btn active" data-tab="viz" role="tab" aria-controls="tab-viz" aria-selected="true">Ledger</button>
+<button id="tab-btn-ai" class="tab-btn" data-tab="ai" role="tab" aria-controls="tab-ai" aria-selected="false" tabindex="-1">Assistant<span id="assistant-unread-badge" class="unread-badge hidden" aria-label="unread assistant messages">0</span></button>
 </nav>
 
 <main class="app-main">
   <!-- ============ TAB 1: AI Financial Harness ============ -->
-  <section id="tab-ai" class="tab-panel active" role="tabpanel" aria-labelledby="tab-btn-ai">
+  <section id="tab-ai" class="tab-panel" hidden role="tabpanel" aria-labelledby="tab-btn-ai">
 
     <div class="ai-layout">
       <div class="ai-chat-col">
-        <div class="card chat-card">
+        <div class="card assistant-inbox-card">
           <div class="card-head">
-            <h2>AI Financial Assistant</h2>
-            <span id="chat-mode-chip" class="mode-chip mode-unknown">mode: booting</span>
-          </div>
-          <div id="chat-log" class="chat-log" aria-live="polite">
-            <div class="chat-msg assistant">
-              <div class="msg-body"><p>**Selamat datang!** Ask me anything about your finances — e.g. *"How much did I spend on food this month?"* or *"Audit my budget and flag anomalies."*</p><p>In live mode I can call **MCP tools** (list accounts, create transactions, sync the DuitNow feed) and cite the Malaysian finance `knowledge/` base.</p></div>
+            <h2>Assistant notices</h2>
+            <div class="inbox-actions">
+              <button id="btn-mark-all-read" class="btn btn-ghost btn-small" hidden>Mark all read</button>
+              <button id="btn-assistant-settings" class="btn btn-ghost btn-small" aria-haspopup="true">Reviews</button>
             </div>
           </div>
+          <form id="assistant-settings-form" class="assistant-settings hidden" aria-label="Review settings">
+            <label class="checkbox-row"><input type="checkbox" id="pref-weekly"> Weekly review (Mon–Sun)</label>
+            <label class="checkbox-row"><input type="checkbox" id="pref-monthly"> Monthly review (calendar month)</label>
+            <button type="submit" class="btn btn-small btn-primary">Save preferences</button>
+            <span id="assistant-settings-hint" class="form-hint" role="status"></span>
+          </form>
+          <ul id="assistant-inbox" class="assistant-inbox" aria-live="polite" aria-label="Assistant messages">
+            <li class="inbox-empty">No notices yet — budget alerts and reviews appear here.</li>
+          </ul>
+        </div>
+
+        <div class="card chat-card">
+      <div class="ai-chat-col">
+        <div class="card chat-card">
+          <div class="card-head">
+            <h2>Ask about your money</h2>
+            <span id="chat-mode-chip" class="mode-chip mode-unknown">mode: booting</span>
+          </div>
           <form id="ai-chat-form" class="chat-input-row" autocomplete="off">
-            <input id="ai-chat-input" type="text" placeholder="Ask the AI about your money, budgets, PTPTN, LHDN reliefs…" maxlength="500">
+            <label class="sr-only" for="ai-chat-input">Your question</label><input id="ai-chat-input" type="text" placeholder="Ask the AI about your money, budgets, PTPTN, LHDN reliefs…" maxlength="500">
             <button type="submit" class="btn btn-primary" id="ai-chat-send">Send</button>
           </form>
+          <p class="form-hint">Offline questions use the local Malaysian finance library. Feed imports are simulated.</p>
+          <div id="chat-log" class="chat-log" aria-live="polite">
+            <div class="chat-msg assistant">
+              <div class="msg-body"><p>Ask about PTPTN repayments, tax reliefs or your student budget. Sources appear alongside each answer.</p></div>
+            </div>
+          </div>
+
         </div>
       </div>
 
@@ -68,9 +87,9 @@
         <div class="card side-card">
           <div class="card-head"><h2>Quick Actions</h2></div>
           <div class="chip-row" id="quick-chips">
-            <button class="chip" data-prompt="Sync the DuitNow / TNG e-wallet feed via MCP and tell me what changed.">Sync DuitNow/TNG feed via MCP</button>
+            <button class="chip" data-prompt="Sync the DuitNow / TNG e-wallet feed via MCP and tell me what changed.">Import simulated DuitNow/TNG feed</button>
             <button class="chip" data-prompt="Audit my food budget and flag any anomalous expenses above twice the category average.">Audit my food budget &amp; flag anomalies</button>
-            <button class="chip" data-prompt="How do PTPTN repayment and LHDN lifestyle tax reliefs work for students?">How do PTPTN &amp; LHDN lifestyle reliefs work?</button>
+            <button class="chip" data-prompt="How do PTPTN repayment and LHDN lifestyle tax reliefs work for students?">How does PTPTN repayment work?</button>
             <button class="chip" data-prompt="Am I on track with the 50/30/20 budgeting rule this month? Show category breakdown.">Am I on track with 50/30/20?</button>
           </div>
         </div>
@@ -93,9 +112,41 @@
   </section>
 
   <!-- ============ TAB 2: Visualizer & Ledger Dashboard ============ -->
-  <section id="tab-viz" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-viz" hidden>
+  <section id="tab-viz" class="tab-panel active" role="tabpanel" aria-labelledby="tab-btn-viz">
 
-    <div class="stats-row" id="stats-row">
+<div class="month-heading"><div><p class="month-note">Your month, on paper.</p><h2 id="month-title"></h2><label class="month-picker">Viewing <input id="ledger-month" type="month" required></label></div><button id="btn-add-expense" class="btn btn-primary">Add expense</button></div>
+<div id="save-feedback" class="save-feedback hidden" role="status"></div>
+<div id="assistant-notice" class="assistant-notice hidden" role="status" aria-label="Assistant alert"></div>
+<div id="first-account" class="empty-state hidden"><h3>Start with what you have.</h3><p>Add a wallet or bank account to begin your ledger.</p><button id="btn-first-account" class="btn btn-primary">Add your first account</button></div>
+<div class="campus-layout"><div class="recent-column">    <div class="card ledger-card">
+      <div class="card-head">
+        <h2>Recent transactions</h2>
+        <button class="btn btn-small btn-primary" id="btn-add-tx">Other transaction</button>
+      </div>
+
+      <details id="ledger-filters" class="ledger-filters"><summary>Filter and sort</summary>
+      <form id="tx-filter-form" class="filter-form">
+        <label>Account <select id="tx-filter-account"><option value="">All</option></select></label>
+        <label>Category <select id="tx-filter-category"><option value="">All</option></select></label>
+        <label>Type <select id="tx-filter-type"><option value="">All</option><option value="EXPENSE">Expense</option><option value="INCOME">Income</option><option value="TRANSFER">Transfer</option></select></label>
+        <label>Search <input id="tx-filter-q" type="search" placeholder="description…"></label>
+        <label>Sort by <select id="tx-sort-by"><option value="date">Date</option><option value="amount">Amount</option></select></label>
+        <label>Order <select id="tx-order"><option value="desc">Desc</option><option value="asc">Asc</option></select></label>
+        <button type="submit" class="btn btn-small btn-ghost">Apply</button>
+      </form>
+
+      </details>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead><tr><th>Date</th><th>Entry</th><th class="amount-heading">Amount</th></tr></thead>
+          <tbody id="transactions-tbody"><tr><td colspan="3" class="empty-cell">Loading…</td></tr></tbody>
+        </table>
+      </div>
+
+
+    </div>
+</div><aside class="budget-column"><div class="card-head"><h2>This month’s budgets</h2><button id="btn-budget-shortcut" class="btn btn-ghost btn-small">Manage</button></div><div id="spending-error" class="hidden" role="status">Spending unavailable <button id="retry-spending" class="btn btn-ghost">Retry</button></div><div id="gauges" class="gauge-grid"></div></aside></div>
+<details id="spending-details" class="spending-details"><summary>Spending details</summary>    <div class="stats-row" id="stats-row">
       <div class="stat-card"><span class="stat-label">Net Worth (all accounts)</span><span class="stat-value" id="stat-net-worth">RM 0.00</span></div>
       <div class="stat-card"><span class="stat-label">Income (this month)</span><span class="stat-value pos" id="stat-income">RM 0.00</span></div>
       <div class="stat-card"><span class="stat-label">Expenses (this month)</span><span class="stat-value neg" id="stat-expense">RM 0.00</span></div>
@@ -116,10 +167,7 @@
           <li><span class="sw sw-expense"></span>Expense</li>
         </ul>
       </div>
-      <div class="card chart-card">
-        <div class="card-head"><h2>Budget Burn-Rate Gauges</h2></div>
-        <div id="gauges" class="gauge-grid"></div>
-      </div>
+
       <div class="card chart-card">
         <div class="card-head"><h2>Polymorphic Account Distribution</h2></div>
         <svg id="chart-accounts" viewBox="0 0 340 220" role="img" aria-label="Account balance distribution donut"></svg>
@@ -127,8 +175,8 @@
       </div>
     </div>
 
-    <!-- ============ Ledger CRUD ============ -->
-    <div class="ledger-layout">
+</details>
+<section id="ledger-controls" aria-label="Accounts and budgets">    <div class="ledger-layout">
 
       <div class="card ledger-card">
         <div class="card-head">
@@ -145,7 +193,7 @@
         <form id="account-form" class="crud-form hidden" data-mode="create">
           <h3 id="account-form-title">Add Account</h3>
           <div class="form-grid">
-            <label>ID <input name="id" required placeholder="A004"></label>
+            <label>ID <input name="id" required pattern="[A-Za-z0-9_-]+" placeholder="A004"></label>
             <label>Type
               <select name="type">
                 <option value="SAVINGS">Savings Account</option>
@@ -193,59 +241,8 @@
       </div>
     </div>
 
-    <div class="card ledger-card">
-      <div class="card-head">
-        <h2>Transactions</h2>
-        <button class="btn btn-small btn-primary" id="btn-add-tx">+ Add Transaction</button>
-      </div>
-
-      <form id="tx-filter-form" class="filter-form">
-        <label>Account <select id="tx-filter-account"><option value="">All</option></select></label>
-        <label>Category <select id="tx-filter-category"><option value="">All</option></select></label>
-        <label>Type <select id="tx-filter-type"><option value="">All</option><option value="EXPENSE">Expense</option><option value="INCOME">Income</option><option value="TRANSFER">Transfer</option></select></label>
-        <label>Search <input id="tx-filter-q" type="search" placeholder="description…"></label>
-        <label>Sort by <select id="tx-sort-by"><option value="date">Date</option><option value="amount">Amount</option></select></label>
-        <label>Order <select id="tx-order"><option value="desc">Desc</option><option value="asc">Asc</option></select></label>
-        <button type="submit" class="btn btn-small btn-ghost">Apply</button>
-      </form>
-
-      <div class="table-wrap">
-        <table class="data-table">
-          <thead><tr><th>ID</th><th>Date</th><th>Type</th><th>Account</th><th>Category</th><th>Amount RM</th><th>Description</th><th></th></tr></thead>
-          <tbody id="transactions-tbody"><tr><td colspan="8" class="empty-cell">Loading…</td></tr></tbody>
-        </table>
-      </div>
-
-      <form id="tx-form" class="crud-form hidden" data-mode="create">
-        <h3 id="tx-form-title">Add Transaction</h3>
-        <div class="form-grid">
-          <label>ID <input name="id" required placeholder="T0101"></label>
-          <label>Type
-            <select name="type" id="tx-form-type">
-              <option value="EXPENSE">Expense</option>
-              <option value="INCOME">Income</option>
-              <option value="TRANSFER">Transfer</option>
-            </select>
-          </label>
-          <label>Account <select name="accountId" id="tx-form-account" required></select></label>
-          <label id="tx-form-secondary-wrap" class="hidden">To Account <select name="secondaryAccountId" id="tx-form-secondary"><option value="">—</option></select></label>
-          <label>Category <input name="category" placeholder="Food"></label>
-          <label>Amount (RM) <input name="amount" type="number" step="0.01" min="0.01" required placeholder="12.50"></label>
-          <label>Date <input name="date" type="date" required></label>
-          <label>Description <input name="description" placeholder="Nasi lemak @ PJ"></label>
-        </div>
-        <label class="checkbox-row" title='Maps to "allowOverBudget" in the request JSON'>
-          <input type="checkbox" name="allowOverBudget"> Force Override Budget Limit (allowOverBudget)
-        </label>
-        <p class="form-hint">Unchecked + over-budget expense ⇒ <code>BudgetLimitExceededException</code> (HTTP 422) — leave it off to demo the exception live in the viva.</p>
-        <div class="form-actions">
-          <button type="submit" class="btn btn-primary">Save Transaction</button>
-          <button type="button" class="btn btn-ghost" id="tx-form-cancel">Cancel</button>
-        </div>
-      </form>
-    </div>
-
     <!-- ============ Banking ============ -->
+    <section aria-label="Banking">
     <div class="card ledger-card" id="banking-card">
       <div class="card-head">
         <h2>Banking</h2>
@@ -422,12 +419,38 @@
         </div>
       </div>
     </div>
+    </section>
 
-  </section>
+</section><dialog id="receipt" aria-labelledby="tx-form-title">
+<form id="tx-form" data-mode="create">
+<div class="receipt-header"><h2 id="tx-form-title">Add expense</h2><button type="button" class="receipt-close" id="tx-form-cancel" aria-label="Close receipt">&times;</button></div>
+<div class="receipt-body">
+<label class="amount-label" for="receipt-amount">Amount</label>
+<div class="receipt-amount-field"><span aria-hidden="true">RM</span>
+<input id="receipt-amount" name="amount" type="number" inputmode="decimal" step="0.01" min="0.01" required placeholder="0.00" aria-label="Amount in Malaysian ringgit" aria-describedby="receipt-error" autofocus>
+</div>
+<p id="receipt-error" class="receipt-error" role="alert"></p>
+<div class="form-grid receipt-fields">
+<label class="receipt-wide">What was it for?<input name="description" required placeholder="e.g. Nasi lemak"></label>
+<label>Category<input name="category" required list="expense-categories" placeholder="e.g. Food"></label>
+<datalist id="expense-categories"><option value="Food"><option value="Transport"><option value="Study"><option value="Shopping"><option value="Entertainment"><option value="Other"></datalist>
+<label>Date<input name="date" type="date" required></label>
+<label class="receipt-wide">Paid from<select name="accountId" id="tx-form-account" required></select></label>
+</div>
+<input name="id" type="hidden">
+<details id="transaction-options" hidden><summary>Transaction type</summary><div class="form-grid">
+<label>Type<select name="type" id="tx-form-type"><option value="EXPENSE">Expense</option><option value="INCOME">Income</option><option value="TRANSFER">Transfer</option></select></label>
+<label id="tx-form-secondary-wrap" class="hidden">To account<select name="secondaryAccountId" id="tx-form-secondary"><option value="">—</option></select></label>
+</div></details>
+<label class="checkbox-row"><input type="checkbox" name="allowOverBudget"> Force override budget limit</label>
+<p class="form-hint">Allow spending beyond this category’s budget.</p>
+</div>
+<div class="form-actions"><button type="button" id="receipt-cancel" class="btn btn-ghost">Cancel</button><button type="submit" id="save-expense" class="btn btn-primary">Save expense</button></div>
+</form></dialog>
 </main>
 
 <footer class="app-footer">
-  <span>fop · WIX1002 Track 8 · Backend: pure Java HttpServer · AI: ilmu-glm-5.3 (Pi harness) with deterministic Java fallback</span>
+  <span>Campus Ledger · Universiti Malaya · WIX1002 Track 8</span>
 </footer>
 
 <script src="app.js"></script>
