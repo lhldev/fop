@@ -11,6 +11,7 @@ import my.um.fop.http.HealthHandler;
 import my.um.fop.http.FinanceHandler;
 import my.um.fop.service.LedgerService;
 import my.um.fop.http.KnowledgeHandler;
+import my.um.fop.http.StaticWebHandler;
 import my.um.fop.service.KnowledgeRagService;
 
 /**
@@ -76,7 +77,7 @@ public class Main {
 
         HealthHandler healthHandler = new HealthHandler(harnessService);
         server.createContext("/api/health", healthHandler);
-        server.createContext("/", healthHandler);
+        server.createContext("/", new StaticWebHandler(healthHandler));
 
         server.start();
         return server;
