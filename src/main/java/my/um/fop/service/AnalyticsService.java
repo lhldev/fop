@@ -94,6 +94,7 @@ public final class AnalyticsService {
         return budgetSpend[index].multiply(HUNDRED).compareTo(budget.monthlyLimit.multiply(BigDecimal.valueOf(budget.alertThresholdPct))) >= 0;
     }
 
+    /** Builds the analytics summary JSON, including netWorth (sum of all account balances) computed in Java. */
     public String summary() {
         return summary("");
     }

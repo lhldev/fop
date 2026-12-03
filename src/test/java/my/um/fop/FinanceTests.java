@@ -71,6 +71,32 @@ final class FinanceTests {
         checkDepositAccount();
         checkFixedLocale();
         checkMonthView();
+        checkSameDateEntryOrder();
+    }
+
+    private static void checkSameDateEntryOrder() throws IOException {
+        File dir = Files.createTempDirectory("fop-entry-order-").toFile();
+        try {
+            LedgerService ledger = new LedgerService(dir);
+            account(ledger, "STUDENT_EWALLET", "wallet", "100.00");
+            String[] ids = {"ordA", "ordB", "ordC"};
+            for (String id : ids) {
+                ledger.edit("createTransaction", null, new FinanceInput(
+                    "{\"id\":\"" + id + "\",\"type\":\"EXPENSE\",\"accountId\":\"wallet\",\"category\":\"Food\",\"amount\":\"1.00\",\"date\":\"2026-12-03\"}"));
+            }
+            String desc = ledger.transactions("", "", "", "", "date", "desc");
+            int a = desc.indexOf("ordA");
+            int b = desc.indexOf("ordB");
+            int c = desc.indexOf("ordC");
+            assert a >= 0 && b >= 0 && c >= 0 && c < b && b < a : "Same-date entries must list newest-entered first when descending.";
+            String asc = ledger.transactions("", "", "", "", "date", "asc");
+            a = asc.indexOf("ordA");
+            b = asc.indexOf("ordB");
+            c = asc.indexOf("ordC");
+            assert a >= 0 && b >= 0 && c >= 0 && a < b && b < c : "Same-date entries must list oldest-entered first when ascending.";
+        } finally {
+            deleteTree(dir);
+        }
     }
 
     private static void checkMonthView() throws IOException {
