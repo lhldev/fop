@@ -241,41 +241,209 @@ function renderCitations(citations) {
   });
 }
 
+function formatJsonMaybe(str) {
+  if (!str) return "";
+  try {
+    return JSON.stringify(JSON.parse(str), null, 2);
+  } catch (_) {
+    return String(str);
+  }
+}
+
+function renderInlineToolCalls(actions) {
+  if (!actions || !actions.length) return "";
+  const items = actions.map((a) => {
+    const name = esc(a.tool || a.name || "tool");
+    const status = a.status || (a.isError ? "error" : "done");
+    const isRunning = status === "running";
+    const isErr = status === "error" || !!a.isError;
+    const statusCls = isRunning ? "running" : (isErr ? "err" : "ok");
+    const dur = typeof a.durationMs === "number" && a.durationMs >= 0 ? ` · ${a.durationMs}ms` : "";
+    const statusLabel = isRunning ? "⏳ Running…" : (isErr ? `✗ Error${dur}` : `✓ OK${dur}`);
+    const argsText = formatJsonMaybe(a.args);
+    const resText = a.result ? formatJsonMaybe(a.result) : "";
+    const openAttr = isRunning ? " open" : "";
+    return `<details class="tool-call-item ${statusCls}"${openAttr}>` +
+      `<summary>` +
+        `<span class="tool-call-name">⚙ ${name}</span>` +
+        `<span class="tool-call-badge ${statusCls}">${statusLabel}</span>` +
+      `</summary>` +
+      `<div class="tool-call-body">` +
+        (argsText ? `<div class="tool-call-sec"><strong>Args:</strong><pre>${esc(argsText)}</pre></div>` : "") +
+        (resText ? `<div class="tool-call-sec"><strong>Result:</strong><pre>${esc(resText)}</pre></div>` : "") +
+      `</div>` +
+    `</details>`;
+  }).join("");
+  return `<div class="tool-calls-box"><div class="tool-calls-head">Tool Calls (${actions.length})</div>${items}</div>`;
+}
+
 function renderToolActions(actions) {
   const ul = $("mcp-activity");
-  if (!actions || !actions.length) return;
   ul.innerHTML = "";
+  if (!actions || !actions.length) {
+    ul.appendChild(el("li", { class: "mcp-empty" }, "No tool calls for this turn."));
+    return;
+  }
   actions.forEach((a) => {
     const li = document.createElement("li");
-    li.innerHTML = `<span class="mcp-tool">${esc(a.tool || a.name || "mcp_tool")}</span> ${esc(a.detail || a.summary || "")}`;
+    const name = esc(a.tool || a.name || "mcp_tool");
+    const statusVal = a.status || (a.isError ? "error" : "done");
+    const isRunning = statusVal === "running";
+    const isErr = statusVal === "error" || !!a.isError;
+    const dur = typeof a.durationMs === "number" && a.durationMs >= 0 ? ` (${a.durationMs}ms)` : "";
+    const status = isRunning
+      ? '<span class="mcp-run">⏳</span>'
+      : (isErr ? '<span class="mcp-err">✗</span>' : '<span class="mcp-ok">✓</span>');
+    const argsStr = a.args && a.args !== "{}" ? ` <span class="mcp-args">${esc(a.args)}</span>` : "";
+    const resPreview = a.result ? `<div class="mcp-res">${esc(String(a.result).slice(0, 180))}${String(a.result).length > 180 ? "…" : ""}</div>` : "";
+    li.innerHTML = `${status} <span class="mcp-tool">${name}</span><span class="mcp-dur">${dur}</span>${argsStr}${resPreview}`;
     ul.appendChild(li);
   });
 }
 
 async function sendChat(prompt) {
-  const form = $("ai-chat-form");
   const input = $("ai-chat-input");
   const send = $("ai-chat-send");
   input.value = "";
   send.disabled = true;
   pushMsg("user", esc(prompt));
-  const think = pushMsg("assistant", '<span class="msg-think">Thinking… (querying backend / RAG corpus)</span>');
+  const think = pushMsg("assistant", '<span class="msg-think">Connecting to Pi agent…</span>');
+  const msgBody = think.querySelector(".msg-body");
+
+  const liveTools = [];
+  let liveThinking = "";
+  let liveText = "";
+  let donePayload = null;
+
+  const upsertTool = (t, status) => {
+    const idx = t.toolCallId ? liveTools.findIndex((x) => x.toolCallId === t.toolCallId) : -1;
+    const entry = {
+      toolCallId: t.toolCallId || ("call_" + liveTools.length),
+      tool: t.tool || "tool",
+      args: t.args || "{}",
+      result: t.result || "",
+      isError: !!t.isError,
+      durationMs: typeof t.durationMs === "number" ? t.durationMs : -1,
+      status
+    };
+    if (idx >= 0) {
+      liveTools[idx] = { ...liveTools[idx], ...entry };
+    } else {
+      liveTools.push(entry);
+    }
+    renderToolActions(liveTools);
+  };
+
+  const renderLive = (streaming) => {
+    let html = "";
+    if (liveThinking) {
+      html += `<details class="thinking-box"><summary>💭 Thinking</summary><pre>${esc(liveThinking)}</pre></details>`;
+    }
+    if (liveTools.length) {
+      html += renderInlineToolCalls(liveTools);
+    }
+    if (liveText) {
+      html += renderMarkdown(liveText) + (streaming ? '<span class="stream-cursor">▍</span>' : "");
+    } else if (streaming && !liveTools.length && !liveThinking) {
+      html += '<span class="msg-think">Thinking… (streaming from Pi agent)</span>';
+    } else if (streaming && liveTools.length) {
+      html += '<span class="msg-think">Executing tools…</span>';
+    }
+    msgBody.innerHTML = html;
+    chatLog.scrollTop = chatLog.scrollHeight;
+  };
+
   try {
-    const r = await api("POST", "/api/ai/chat", { message: prompt });
+    renderToolActions([]);
+    const res = await fetch(API_BASE + "/api/ai/chat/stream", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ prompt: prompt })
+    });
+    if (!res.ok) {
+      const errText = await res.text();
+      let errJson = null;
+      try { errJson = errText ? JSON.parse(errText) : null; } catch (_) {}
+      const err = errJson && errJson.error ? errJson : { error: "HTTP_" + res.status, message: errText || res.statusText };
+      showExceptionBanner(err.error, res.status, err.message || "");
+      throw new Error(err.message || err.error);
+    }
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder("utf-8");
+    let buf = "";
+
+    const handleSseBlock = (block) => {
+      if (!block.trim()) return;
+      let evType = "message";
+      const dataLines = [];
+      for (const line of block.split(/\r?\n/)) {
+        if (line.startsWith("event:")) evType = line.slice(6).trim();
+        else if (line.startsWith("data:")) dataLines.push(line.slice(5).trim());
+      }
+      if (!dataLines.length) return;
+      let payload = null;
+      try { payload = JSON.parse(dataLines.join("\n")); } catch (_) { return; }
+
+      if (evType === "mode") {
+        setModeBadge(payload.mode, /live/i.test(payload.mode || ""));
+      } else if (evType === "thinking_delta") {
+        liveThinking += payload.delta || "";
+        renderLive(true);
+      } else if (evType === "tool_start") {
+        upsertTool(payload, "running");
+        renderLive(true);
+      } else if (evType === "tool_update") {
+        upsertTool(payload, "running");
+        renderLive(true);
+      } else if (evType === "tool_end") {
+        upsertTool(payload, payload.isError ? "error" : "done");
+        renderLive(true);
+      } else if (evType === "text_delta") {
+        liveText += payload.delta || "";
+        renderLive(true);
+      } else if (evType === "text_break") {
+        if (liveText && !liveText.endsWith("\n\n")) liveText += "\n\n";
+      } else if (evType === "done") {
+        donePayload = payload;
+      }
+    };
+
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += decoder.decode(value, { stream: true });
+      let sep;
+      while ((sep = buf.indexOf("\n\n")) !== -1) {
+        const block = buf.slice(0, sep);
+        buf = buf.slice(sep + 2);
+        handleSseBlock(block);
+      }
+    }
+    if (buf.trim()) handleSseBlock(buf);
+
+    const r = donePayload || {};
     const live = /live/i.test(r.mode || "");
-    setModeBadge(r.mode, live);
-    think.querySelector(".msg-body").innerHTML = renderMarkdown(r.answer || "(empty answer)") +
+    if (r.mode) setModeBadge(r.mode, live);
+    const finalTools = (r.toolActions && r.toolActions.length) ? r.toolActions : liveTools;
+    const finalAnswer = (r.answer && (!liveText || !live)) ? r.answer : (liveText || r.answer || "(empty answer)");
+    let finalHtml = "";
+    if (liveThinking) {
+      finalHtml += `<details class="thinking-box"><summary>💭 Thinking</summary><pre>${esc(liveThinking)}</pre></details>`;
+    }
+    finalHtml += renderInlineToolCalls(finalTools) + renderMarkdown(finalAnswer) +
       (r.savingsTips && r.savingsTips.length
         ? renderMarkdown("💡 **Savings tips**\n" + r.savingsTips.map((t) => "- " + t).join("\n"))
         : "");
-    if (r.meta) think.querySelector(".msg-body").appendChild(el("p", null, r.meta));
+    msgBody.innerHTML = finalHtml;
+    if (r.meta) msgBody.appendChild(el("p", null, r.meta));
     renderCitations(r.citations);
-    renderToolActions(r.toolActions || r.actions);
+    renderToolActions(finalTools);
     hideExceptionBanner();
     await refreshAnalytics();  // Tab 2 auto-refresh after MCP mutations
     await refreshAccounts();   // AI may have mutated accounts/transactions
   } catch (e) {
-    think.querySelector(".msg-body").innerHTML = '<span class="msg-think">Request failed — see the error banner above.</span>';
+    msgBody.innerHTML = '<span class="msg-think">Request failed — see the error banner above.</span>';
   } finally {
     send.disabled = false;
     input.focus();

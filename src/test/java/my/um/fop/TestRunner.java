@@ -134,6 +134,39 @@ public class TestRunner {
             : "Expected offline RAG citations, got "
               + result.getCitationCount();
         assert result.getAnswer() != null && result.getAnswer().length() > 0 : "Expected non-empty offline answer, got: " + result.getAnswer();
+
+        String sampleJsonl =
+            "{\"type\":\"session\",\"version\":3,\"id\":\"s1\"}\n"
+            + "{\"type\":\"tool_execution_start\",\"toolCallId\":\"call_1\",\"toolName\":\"mcp__malaysian-bank__list_accounts\",\"args\":{\"filter\":\"all\"}}\n"
+            + "{\"type\":\"tool_execution_end\",\"toolCallId\":\"call_1\",\"toolName\":\"mcp__malaysian-bank__list_accounts\",\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"A001: RM 500.00\"}]},\"isError\":false,\"durationMs\":42}\n"
+            + "{\"type\":\"message_end\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"You have RM 500.00 in A001.\"}],\"stopReason\":\"stop\"}}\n";
+        PiHarnessService.AiChatResult parsedResult = new PiHarnessService.AiChatResult(
+            PiHarnessService.MODE_LIVE, "ilmu/ilmu-glm-5.3", "pi-config", true,
+            "", new String[0], 0, null,
+            PiHarnessService.parsePiJsonLines(sampleJsonl).toolActions,
+            PiHarnessService.parsePiJsonLines(sampleJsonl).toolActionCount);
+        assert parsedResult.getToolActionCount() == 1 : "Expected 1 parsed tool action";
+        assert "mcp__malaysian-bank__list_accounts".equals(parsedResult.getToolActions()[0].getTool())
+            : "Expected tool name mcp__malaysian-bank__list_accounts";
+        assert "A001: RM 500.00".equals(parsedResult.getToolActions()[0].getResult())
+            : "Expected extracted tool result text";
+        assert parsedResult.getToolActions()[0].getDurationMs() == 42L : "Expected durationMs=42";
+        String jsonOut = parsedResult.toJson();
+        assert jsonOut.contains("\"toolActions\":[{") : "Expected toolActions array in AiChatResult JSON";
+
+        final StringBuilder streamedEvents = new StringBuilder();
+        PiHarnessService.StreamJsonAccumulator streamAcc =
+            new PiHarnessService.StreamJsonAccumulator(new PiHarnessService.StreamListener() {
+                @Override
+                public void onEvent(String eventType, String jsonData) {
+                    streamedEvents.append(eventType).append(",");
+                }
+            });
+        streamAcc.acceptLine("{\"type\":\"tool_execution_start\",\"toolCallId\":\"c1\",\"toolName\":\"t1\",\"args\":{}}");
+        streamAcc.acceptLine("{\"type\":\"message_update\",\"assistantMessageEvent\":{\"type\":\"text_delta\",\"delta\":\"Hi \"}}");
+        streamAcc.acceptLine("{\"type\":\"tool_execution_end\",\"toolCallId\":\"c1\",\"toolName\":\"t1\",\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"ok\"}]},\"isError\":false,\"durationMs\":10}");
+        String seq = streamedEvents.toString();
+        assert seq.contains("tool_start,text_delta,tool_end,") : "Expected real-time stream sequence, got: " + seq;
     }
 
     private static boolean isServerAlreadyRunning() {
@@ -185,6 +218,31 @@ public class TestRunner {
                     : "Expected populated citations in HTTP response: "
                     + body;
                 assert body.contains("\"webAccessEnabled\":true") : "Expected webAccessEnabled:true in HTTP response";
+
+                HttpURLConnection msgConn = (HttpURLConnection) uri.toURL().openConnection();
+                msgConn.setRequestMethod("POST");
+                msgConn.setDoOutput(true);
+                msgConn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+                byte[] msgBytes = "{\"message\":\"PTPTN repayment rules\"}".getBytes(StandardCharsets.UTF_8);
+                try (OutputStream os = msgConn.getOutputStream()) {
+                    os.write(msgBytes);
+                }
+                assert msgConn.getResponseCode() == 200 : "Expected HTTP 200 for message payload";
+                String msgBody = readBody(msgConn);
+                assert msgBody.contains("PTPTN") : "Expected PTPTN in answer when sending {\"message\":...}: " + msgBody;
+
+                URI streamUri = URI.create("http://127.0.0.1:8080/api/ai/chat/stream");
+                HttpURLConnection streamConn = (HttpURLConnection) streamUri.toURL().openConnection();
+                streamConn.setRequestMethod("POST");
+                streamConn.setDoOutput(true);
+                streamConn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+                try (OutputStream os = streamConn.getOutputStream()) {
+                    os.write("{\"prompt\":\"Explain PIDM\"}".getBytes(StandardCharsets.UTF_8));
+                }
+                assert streamConn.getResponseCode() == 200 : "Expected HTTP 200 from /api/ai/chat/stream";
+                String sseBody = readBody(streamConn);
+                assert sseBody.contains("event: done") && sseBody.contains("PIDM")
+                    : "Expected SSE done event with PIDM from /api/ai/chat/stream: " + sseBody;
             }
 
             URI searchUri =

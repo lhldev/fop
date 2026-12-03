@@ -44,12 +44,18 @@ public class AiChatHandler implements HttpHandler {
         if (prompt == null || prompt.trim().isEmpty()) {
             prompt = extractQueryParam(rawQuery, "query");
         }
+        if (prompt == null || prompt.trim().isEmpty()) {
+            prompt = extractQueryParam(rawQuery, "message");
+        }
 
         if ("POST".equalsIgnoreCase(method)) {
             String body = readRequestBody(exchange);
             String bodyPrompt = Json.extractString(body, "prompt");
             if (bodyPrompt == null || bodyPrompt.trim().isEmpty()) {
                 bodyPrompt = Json.extractString(body, "query");
+            }
+            if (bodyPrompt == null || bodyPrompt.trim().isEmpty()) {
+                bodyPrompt = Json.extractString(body, "message");
             }
             if (bodyPrompt != null && !bodyPrompt.trim().isEmpty()) {
                 prompt = bodyPrompt;
@@ -59,8 +65,50 @@ public class AiChatHandler implements HttpHandler {
             }
         }
 
+        String path = exchange.getRequestURI().getPath();
+        boolean isStream = path != null && path.endsWith("/stream");
+        if (isStream) {
+            handleStream(exchange, prompt);
+            return;
+        }
+
         PiHarnessService.AiChatResult result = harnessService.chat(prompt);
         sendJson(exchange, 200, result.toJson());
+    }
+
+    private void handleStream(HttpExchange exchange, String prompt) throws IOException {
+        exchange.getResponseHeaders().set("Content-Type", "text/event-stream; charset=utf-8");
+        exchange.getResponseHeaders().set("Cache-Control", "no-cache");
+        exchange.getResponseHeaders().set("Connection", "keep-alive");
+        exchange.sendResponseHeaders(200, 0);
+
+        final OutputStream os = exchange.getResponseBody();
+        final Object writeLock = new Object();
+        try {
+            harnessService.chatStream(prompt, new PiHarnessService.StreamListener() {
+                @Override
+                public void onEvent(String eventType, String jsonData) {
+                    String safeType = eventType != null ? eventType : "message";
+                    String safeData = jsonData != null ? jsonData : "{}";
+                    String frame = "event: " + safeType + "\ndata: " + safeData.replace("\n", " ") + "\n\n";
+                    byte[] bytes = frame.getBytes(StandardCharsets.UTF_8);
+                    synchronized (writeLock) {
+                        try {
+                            os.write(bytes);
+                            os.flush();
+                        } catch (IOException ignored) {
+                            // Client disconnected
+                        }
+                    }
+                }
+            });
+        } finally {
+            try {
+                os.close();
+            } catch (IOException ignored) {
+                // Already closed
+            }
+        }
     }
 
     private static String readRequestBody(HttpExchange exchange) throws IOException {
