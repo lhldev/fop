@@ -457,7 +457,7 @@
 <script>
   // render the static welcome message through the markdown renderer on load
   document.addEventListener("DOMContentLoaded", function () {
-    var bodies = document.querySelectorAll("#chat-log .chat-msg.assistant .msg-body");
+    var bodies = document.querySelectorAll("#chat-log .chat-msg.assistant:not(.restored) .msg-body");
     for (var i = 0; i < bodies.length; i++) {
       // reconstruct raw markdown lines from the <p> content
       var raw = [];

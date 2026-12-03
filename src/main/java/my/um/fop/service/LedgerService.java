@@ -300,7 +300,8 @@ public final class LedgerService {
             int j = i;
             while (j > 0) {
                 int cmp = "amount".equals(sortBy) ? sorted[j - 1].amount.compareTo(next.amount) : sorted[j - 1].date.compareTo(next.date);
-                if ("asc".equals(order) ? cmp <= 0 : cmp >= 0) break;
+                // Ties keep entry order when ascending and reverse it when descending, so desc is the exact reverse of asc.
+                if ("asc".equals(order) ? cmp <= 0 : cmp > 0) break;
                 sorted[j] = sorted[j - 1];
                 j--;
             }

@@ -108,6 +108,9 @@ async function fillExpense(page, amount, description) {
     await checkText(page,'#chat-log .citation-list','PTPTN');
     await checkText(page,'#ai-mode-badge','Offline');
     await page.reload();
+    // The transcript survives a reload (stored in sessionStorage next to the selected tab).
+    await checkText(page,'#chat-log .chat-msg.user','How does PTPTN repayment work?');
+    await page.locator('#chat-log .chat-msg.user.restored ~ .chat-msg.assistant.restored').first().waitFor();
     assert.equal(await page.locator('#tab-btn-ai').getAttribute('aria-selected'),'true');
     await page.locator('#tab-btn-ai').focus();
     await page.keyboard.press('ArrowLeft');

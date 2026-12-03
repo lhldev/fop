@@ -240,6 +240,47 @@ function pushMsg(role, html, meta) {
   return wrap;
 }
 
+const CHAT_STORAGE_KEY = "campus-chat";
+
+function saveChatHistory() {
+  try {
+    let items = chatHistory.slice();
+    while (true) {
+      try {
+        if (items.length === 0) sessionStorage.removeItem(CHAT_STORAGE_KEY);
+        else sessionStorage.setItem(CHAT_STORAGE_KEY, JSON.stringify(items));
+        return;
+      } catch (_) {
+        if (items.length === 0) return;
+        items = items.slice(2);
+      }
+    }
+  } catch (_) {}
+}
+
+function restoreChatHistory() {
+  let raw = null;
+  try { raw = sessionStorage.getItem(CHAT_STORAGE_KEY); } catch (_) { return; }
+  if (raw == null) return;
+  let items = null;
+  try {
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed) && parsed.every((m) => m && typeof m === "object" &&
+        (m.role === "user" || m.role === "assistant") && typeof m.content === "string")) {
+      items = parsed.slice(-MAX_CHAT_HISTORY);
+    }
+  } catch (_) {}
+  if (!items) {
+    try { sessionStorage.removeItem(CHAT_STORAGE_KEY); } catch (_) {}
+    return;
+  }
+  for (const m of items) {
+    chatHistory.push({ role: m.role, content: m.content });
+    const wrap = pushMsg(m.role, m.role === "user" ? esc(m.content) : renderMarkdown(m.content));
+    wrap.classList.add("restored");
+  }
+}
+
 function setModeBadge(mode, live) {
   const badge = $("ai-mode-badge");
   const chip = $("chat-mode-chip");
@@ -487,6 +528,7 @@ async function sendChat(prompt) {
     while (chatHistory.length > MAX_CHAT_HISTORY) {
       chatHistory.shift();
     }
+    saveChatHistory();
     await refreshAll();
   } catch (e) {
     msgBody.innerHTML = '<span class="msg-think">Request failed — see the error banner above.</span>';
@@ -1578,6 +1620,7 @@ async function refreshAll() {
 }
 
 async function boot() {
+  restoreChatHistory();
   $("ledger-month").value = localToday().slice(0,7);
   updateMonthHeading();
   let initialTab = "viz";
