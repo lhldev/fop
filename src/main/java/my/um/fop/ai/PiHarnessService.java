@@ -7,6 +7,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 import my.um.fop.service.KnowledgeRagService;
@@ -259,9 +261,12 @@ public class PiHarnessService {
     }
 
     public ProcessBuilder createPiProcessBuilder(String prompt, String agentDir, String model, String apiKey) {
+        String currentDate = LocalDate.now(ZoneId.of("Asia/Kuala_Lumpur")).toString();
         ProcessBuilder pb = new ProcessBuilder(
-            "pi", "--print", "--no-session", "--mode", "json", "--agent-dir", agentDir, "--model", model, "--",
-            " " + prompt);
+            "pi", "--print", "--no-session", "--mode", "json", "--agent-dir", agentDir, "--model", model,
+            "--no-builtin-tools", "--no-context-files", "--no-skills", "--no-prompt-templates", "--no-themes",
+            "--no-approve", "--append-system-prompt",
+            "Current date: " + currentDate + " (Asia/Kuala_Lumpur, MYR).", "--", " " + prompt);
         pb.redirectErrorStream(false);
 
         if (apiKey != null && !apiKey.isEmpty()) {
