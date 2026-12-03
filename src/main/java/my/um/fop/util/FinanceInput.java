@@ -63,9 +63,23 @@ public final class FinanceInput {
     }
 
     public boolean allowOverBudget() {
-        int index = find("allowOverBudget");
+        return booleanField("allowOverBudget");
+    }
+
+    /** Parses a JSON boolean field; missing or false yield false, anything else must be true. */
+    public boolean booleanField(String key) {
+        int index = find(key);
         if (index < 0 || "false".equals(rawValues[index])) return false;
         if ("true".equals(rawValues[index])) return true;
-        throw new IllegalArgumentException("allowOverBudget must be a JSON boolean.");
+        throw new IllegalArgumentException(key + " must be a JSON boolean.");
+    }
+
+    /** Raw value of a field that may be a JSON boolean (returns null when absent). */
+    public String getBoolean(String key) {
+        int index = find(key);
+        if (index < 0) return null;
+        String value = rawValues[index];
+        if ("true".equals(value) || "false".equals(value)) return value;
+        throw new IllegalArgumentException(key + " must be a JSON boolean.");
     }
 }

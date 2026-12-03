@@ -95,11 +95,26 @@ public final class AnalyticsService {
     }
 
     public String summary() {
+        return summary("");
+    }
+
+    /** A selected month scopes category totals, budgets and anomalies; cashflow retains its history. */
+    public String summary(String month) {
+        if (!month.isEmpty()) YearMonth.parse(month);
         StringBuilder out = new StringBuilder("{\"categorySpending\":[");
         for (int i = 0; i < categories.count; i++) {
             Total t = categories.rows[i];
+            BigDecimal spent = t.amount;
+            if (!month.isEmpty()) {
+                spent = ZERO;
+                for (int j = 0; j < state.transactions.size(); j++) {
+                    Transaction tx = state.transactions.at(j);
+                    if (tx.isExpense() && tx.category.equalsIgnoreCase(t.key) && YearMonth.from(tx.date).toString().equals(month))
+                        spent = spent.add(tx.amount);
+                }
+            }
             if (i > 0) out.append(',');
-            out.append("{\"category\":").append(quote(t.key)).append(",\"spent\":").append(quote(t.amount.toPlainString())).append('}');
+            out.append("{\"category\":").append(quote(t.key)).append(",\"spent\":").append(quote(spent.toPlainString())).append('}');
         }
         out.append("],\"monthlyCashflow\":[");
         for (int i = 0; i < months.count; i++) {
@@ -109,10 +124,13 @@ public final class AnalyticsService {
                 .append(",\"expense\":").append(quote(t.amount.toPlainString())).append('}');
         }
         out.append("],\"budgetBurnRates\":[");
+        boolean firstBudget = true;
         for (int i = 0; i < budgetSpend.length; i++) {
             Budget b = state.budgets.at(i);
+            if (!month.isEmpty() && !b.month.toString().equals(month)) continue;
             BigDecimal pct = budgetSpend[i].multiply(HUNDRED).divide(b.monthlyLimit, 2, RoundingMode.HALF_UP);
-            if (i > 0) out.append(',');
+            if (!firstBudget) out.append(',');
+            firstBudget = false;
             out.append("{\"id\":").append(quote(b.id)).append(",\"category\":").append(quote(b.category))
                 .append(",\"month\":").append(quote(b.month.toString())).append(",\"monthlyLimit\":").append(quote(b.monthlyLimit.toPlainString()))
                 .append(",\"spent\":").append(quote(budgetSpend[i].toPlainString())).append(",\"alertThresholdPct\":").append(b.alertThresholdPct)
@@ -130,12 +148,14 @@ public final class AnalyticsService {
         boolean first = true;
         for (int i = 0; i < state.transactions.size(); i++) {
             Transaction tx = state.transactions.at(i);
-            if (flagged(tx)) {
+            if (flagged(tx) && (month.isEmpty() || YearMonth.from(tx.date).toString().equals(month))) {
                 if (!first) out.append(',');
                 out.append(tx.toJson(true));
                 first = false;
             }
         }
-        return out.append("]}").toString();
+        BigDecimal netWorth = ZERO;
+        for (int i = 0; i < state.accounts.size(); i++) netWorth = netWorth.add(state.accounts.at(i).balance());
+        return out.append("],\"netWorth\":").append(quote(netWorth.toPlainString())).append('}').toString();
     }
 }

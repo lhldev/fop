@@ -7,6 +7,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 import my.um.fop.service.KnowledgeRagService;
@@ -21,7 +23,10 @@ public class PiHarnessService {
     public static final String MODE_LIVE = "Pi Harness + ILMU-GLM-5.3 RAG (Live)";
     public static final String MODE_OFFLINE = "Deterministic RAG Fallback (Offline)";
 
-    private static final int MAX_OUTPUT_CHARS = 65536;
+    private static final int MAX_OUTPUT_CHARS = 262144;
+    private static final int MAX_TOOL_RESULT_CHARS = 1500;
+    private static final int MAX_HISTORY_CHARS = 12000;
+    private static final int MAX_TURN_CHARS = 2000;
     private static final long DEFAULT_TIMEOUT_SECONDS = 90L;
 
     private final long timeoutSeconds;
@@ -55,6 +60,61 @@ public class PiHarnessService {
         return !apiKey.isEmpty();
     }
 
+    public static final class ToolAction {
+        private final String toolCallId;
+        private final String tool;
+        private String args;
+        private String result;
+        private boolean isError;
+        private long durationMs;
+
+        public ToolAction(String toolCallId, String tool, String args) {
+            this.toolCallId = toolCallId != null ? toolCallId : "";
+            this.tool = tool != null ? tool : "unknown_tool";
+            this.args = args != null ? args : "{}";
+            this.result = "";
+            this.isError = false;
+            this.durationMs = -1L;
+        }
+
+        public String getToolCallId() {
+            return toolCallId;
+        }
+
+        public String getTool() {
+            return tool;
+        }
+
+        public String getArgs() {
+            return args;
+        }
+
+        public String getResult() {
+            return result;
+        }
+
+        public boolean isError() {
+            return isError;
+        }
+
+        public long getDurationMs() {
+            return durationMs;
+        }
+
+        public String toJson() {
+            StringBuilder sb = new StringBuilder(256);
+            sb.append("{");
+            sb.append("\"toolCallId\":").append(Json.quote(toolCallId)).append(",");
+            sb.append("\"tool\":").append(Json.quote(tool)).append(",");
+            sb.append("\"args\":").append(Json.quote(args)).append(",");
+            sb.append("\"result\":").append(Json.quote(result)).append(",");
+            sb.append("\"isError\":").append(isError).append(",");
+            sb.append("\"durationMs\":").append(durationMs);
+            sb.append("}");
+            return sb.toString();
+        }
+    }
+
     public static final class AiChatResult {
         private final String mode;
         private final String model;
@@ -64,9 +124,18 @@ public class PiHarnessService {
         private final String[] citations;
         private final int citationCount;
         private final String fallbackReason;
+        private final ToolAction[] toolActions;
+        private final int toolActionCount;
 
         public AiChatResult(String mode, String model, String agentDir, boolean webAccessEnabled, String answer,
             String[] citations, int citationCount, String fallbackReason) {
+            this(mode, model, agentDir, webAccessEnabled, answer, citations, citationCount, fallbackReason,
+                new ToolAction[0], 0);
+        }
+
+        public AiChatResult(String mode, String model, String agentDir, boolean webAccessEnabled, String answer,
+            String[] citations, int citationCount, String fallbackReason, ToolAction[] toolActions,
+            int toolActionCount) {
             this.mode = mode;
             this.model = model;
             this.agentDir = agentDir;
@@ -75,6 +144,8 @@ public class PiHarnessService {
             this.citations = citations;
             this.citationCount = citationCount;
             this.fallbackReason = fallbackReason;
+            this.toolActions = toolActions != null ? toolActions : new ToolAction[0];
+            this.toolActionCount = toolActionCount;
         }
 
         public String getMode() {
@@ -109,6 +180,14 @@ public class PiHarnessService {
             return fallbackReason;
         }
 
+        public ToolAction[] getToolActions() {
+            return toolActions;
+        }
+
+        public int getToolActionCount() {
+            return toolActionCount;
+        }
+
         public String toJson() {
             StringBuilder sb = new StringBuilder(512);
             sb.append("{");
@@ -118,13 +197,60 @@ public class PiHarnessService {
             sb.append("\"webAccessEnabled\":").append(webAccessEnabled).append(",");
             sb.append("\"answer\":").append(Json.quote(answer)).append(",");
             sb.append("\"citations\":").append(Json.toJsonStringArray(citations, citationCount)).append(",");
+            sb.append("\"toolActions\":[");
+            int limit = toolActionCount < toolActions.length ? toolActionCount : toolActions.length;
+            for (int i = 0; i < limit; i++) {
+                if (i > 0) {
+                    sb.append(",");
+                }
+                sb.append(toolActions[i].toJson());
+            }
+            sb.append("],");
             sb.append("\"fallbackReason\":").append(Json.quote(fallbackReason));
             sb.append("}");
             return sb.toString();
         }
     }
 
+    public static final class ChatTurn {
+        private final String role;
+        private final String content;
+
+        public ChatTurn(String role, String content) {
+            this.role = role != null ? role.trim() : "user";
+            this.content = content != null ? content.trim() : "";
+        }
+
+        public String getRole() {
+            return role;
+        }
+
+        public String getContent() {
+            return content;
+        }
+    }
+
+    public interface StreamListener {
+        void onEvent(String eventType, String jsonData);
+    }
+
     public AiChatResult chat(String rawPrompt) {
+        return chatInternal(rawPrompt, null, 0, null);
+    }
+
+    public AiChatResult chat(String rawPrompt, ChatTurn[] history, int historyCount) {
+        return chatInternal(rawPrompt, history, historyCount, null);
+    }
+
+    public AiChatResult chatStream(String rawPrompt, StreamListener listener) {
+        return chatInternal(rawPrompt, null, 0, listener);
+    }
+
+    public AiChatResult chatStream(String rawPrompt, ChatTurn[] history, int historyCount, StreamListener listener) {
+        return chatInternal(rawPrompt, history, historyCount, listener);
+    }
+
+    private AiChatResult chatInternal(String rawPrompt, ChatTurn[] history, int historyCount, StreamListener listener) {
         String prompt = rawPrompt == null ? "" : rawPrompt.trim();
         if (prompt.isEmpty()) {
             prompt = "Give a short overview of Malaysian student budgeting rules and PIDM protection.";
@@ -136,15 +262,85 @@ public class PiHarnessService {
         boolean webAccess = isWebAccessConfigured(agentDir);
 
         if (apiKey.isEmpty()) {
-            return runDeterministicFallback(prompt, model, agentDir, webAccess, "ILMU_API_KEY is not set");
+            AiChatResult fallback =
+                runDeterministicFallback(prompt, model, agentDir, webAccess, "ILMU_API_KEY is not set");
+            emitDone(listener, fallback);
+            return fallback;
         }
 
-        return runPiProcessOrFallback(prompt, agentDir, model, apiKey, webAccess);
+        String contextualPrompt = buildContextualPrompt(prompt, history, historyCount);
+        emitEvent(listener, "mode",
+            "{\"mode\":" + Json.quote(MODE_LIVE) + ",\"model\":" + Json.quote(model) + ",\"agentDir\":"
+                + Json.quote(agentDir) + ",\"webAccessEnabled\":" + webAccess + "}");
+        AiChatResult result =
+            runPiProcessOrFallback(prompt, contextualPrompt, agentDir, model, apiKey, webAccess, listener);
+        emitDone(listener, result);
+        return result;
+    }
+
+    public static String buildContextualPrompt(String currentPrompt, ChatTurn[] history, int historyCount) {
+        String prompt = currentPrompt == null ? "" : currentPrompt.trim();
+        if (history == null || historyCount <= 0) {
+            return prompt;
+        }
+        int limit = historyCount < history.length ? historyCount : history.length;
+        String[] formattedTurns = new String[limit];
+        int validCount = 0;
+        for (int i = 0; i < limit; i++) {
+            ChatTurn turn = history[i];
+            if (turn == null || turn.getContent().isEmpty()) {
+                continue;
+            }
+            String roleLabel = "assistant".equalsIgnoreCase(turn.getRole()) ? "Assistant" : "User";
+            String content = turn.getContent();
+            if (content.length() > MAX_TURN_CHARS) {
+                content = content.substring(0, MAX_TURN_CHARS) + "...";
+            }
+            formattedTurns[validCount++] = roleLabel + ": " + content;
+        }
+        if (validCount == 0) {
+            return prompt;
+        }
+
+        int startIdx = validCount;
+        int usedChars = 0;
+        for (int i = validCount - 1; i >= 0; i--) {
+            int nextLen = formattedTurns[i].length() + 1;
+            if (usedChars > 0 && usedChars + nextLen > MAX_HISTORY_CHARS) {
+                break;
+            }
+            usedChars += nextLen;
+            startIdx = i;
+        }
+
+        StringBuilder sb = new StringBuilder(usedChars + prompt.length() + 128);
+        sb.append("Previous conversation context:\n");
+        for (int i = startIdx; i < validCount; i++) {
+            sb.append(formattedTurns[i]).append('\n');
+        }
+        sb.append("\nCurrent user message:\n").append(prompt);
+        return sb.toString();
+    }
+
+    private static void emitEvent(StreamListener listener, String eventType, String jsonData) {
+        if (listener != null) {
+            listener.onEvent(eventType, jsonData);
+        }
+    }
+
+    private static void emitDone(StreamListener listener, AiChatResult result) {
+        if (listener != null && result != null) {
+            listener.onEvent("done", result.toJson());
+        }
     }
 
     public ProcessBuilder createPiProcessBuilder(String prompt, String agentDir, String model, String apiKey) {
+        String currentDate = LocalDate.now(ZoneId.of("Asia/Kuala_Lumpur")).toString();
         ProcessBuilder pb = new ProcessBuilder(
-            "pi", "--print", "--no-session", "--agent-dir", agentDir, "--model", model, "--", " " + prompt);
+            resolvePiCommand(), "--print", "--no-session", "--mode", "json", "--agent-dir", agentDir, "--model", model,
+            "--no-builtin-tools", "--no-context-files", "--no-skills", "--no-prompt-templates", "--no-themes",
+            "--no-approve", "--append-system-prompt",
+            "Current date: " + currentDate + " (Asia/Kuala_Lumpur, MYR).", "--", " " + prompt);
         pb.redirectErrorStream(true);
 
         if (apiKey != null && !apiKey.isEmpty()) {
@@ -172,59 +368,362 @@ public class PiHarnessService {
         return pb;
     }
 
-    private AiChatResult runPiProcessOrFallback(
-        String prompt, String agentDir, String model, String apiKey, boolean webAccess) {
+    /**
+     * Resolves the Pi CLI command Java can actually launch. ProcessBuilder on Windows
+     * only appends ".exe" when resolving bare names, so npm's extensionless "pi" shim
+     * fails with CreateProcess error=2; the "pi.cmd" shim in the same directory works.
+     * Searches the augmented PATH (node_modules/.bin, ~/.pi/agent/bin, inherited PATH)
+     * and returns an absolute path when found, falling back to "pi" for Unix hosts.
+     */
+    static String resolvePiCommand() {
+        boolean windows = System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
+        String path = System.getenv("PATH");
+        String userHome = System.getProperty("user.home", "");
+        String extraPaths = "./node_modules/.bin";
+        if (!userHome.isEmpty()) {
+            extraPaths = extraPaths + File.pathSeparator + userHome + "/.pi/agent/bin";
+        }
+        String fullSearchPath = path == null || path.isEmpty()
+            ? extraPaths
+            : extraPaths + File.pathSeparator + path;
+
+        String[] segments = fullSearchPath.split(File.pathSeparator);
+        for (int i = 0; i < segments.length; i++) {
+            String dir = segments[i].trim();
+            if (dir.isEmpty()) {
+                continue;
+            }
+            if (windows) {
+                String candidate = dir + File.separator + "pi.cmd";
+                if (new File(candidate).isFile()) {
+                    return candidate;
+                }
+            } else {
+                String candidate = dir + File.separator + "pi";
+                if (new File(candidate).canExecute()) {
+                    return candidate;
+                }
+            }
+        }
+        return windows ? "pi.cmd" : "pi";
+    }
+
+    private AiChatResult runPiProcessOrFallback(String fallbackPrompt, String contextualPrompt, String agentDir,
+        String model, String apiKey, boolean webAccess, StreamListener listener) {
         Process process = null;
         try {
-            ProcessBuilder pb = createPiProcessBuilder(prompt, agentDir, model, apiKey);
+            ProcessBuilder pb = createPiProcessBuilder(contextualPrompt, agentDir, model, apiKey);
             process = pb.start();
             process.getOutputStream().close();
 
             final InputStream inputStream = process.getInputStream();
-            final StringBuilder outputBuffer = new StringBuilder(1024);
+            final InputStream errorStream = process.getErrorStream();
+            final StringBuilder outputBuffer = new StringBuilder(2048);
+            final StringBuilder errorBuffer = new StringBuilder(512);
+            final StreamJsonAccumulator accumulator = new StreamJsonAccumulator(listener);
             Thread readerThread = new Thread(new Runnable() {
                 @Override
                 public void run() {
-                    drainStream(inputStream, outputBuffer);
+                    drainJsonLineStream(inputStream, outputBuffer, accumulator);
                 }
             }, "pi-stdout-drainer");
+            Thread stderrThread = new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    drainStream(errorStream, errorBuffer);
+                }
+            }, "pi-stderr-drainer");
             readerThread.setDaemon(true);
+            stderrThread.setDaemon(true);
             readerThread.start();
+            stderrThread.start();
 
             boolean finished = process.waitFor(timeoutSeconds, TimeUnit.SECONDS);
             if (!finished) {
                 process.destroyForcibly();
                 readerThread.join(1000L);
-                return runDeterministicFallback(
-                    prompt, model, agentDir, webAccess, "Pi process timed out after " + timeoutSeconds + "s");
+                stderrThread.join(1000L);
+                return runDeterministicFallback(fallbackPrompt, model, agentDir, webAccess,
+                    "Pi process timed out after " + timeoutSeconds + "s");
             }
 
             readerThread.join(2000L);
+            stderrThread.join(2000L);
             int exitCode = process.exitValue();
-            String output = outputBuffer.toString().trim();
+            String rawStdout = outputBuffer.toString().trim();
+            String rawStderr = errorBuffer.toString().trim();
 
-            if (exitCode != 0 || output.isEmpty() || isApiErrorOutput(output)) {
+            ParsedJsonStream parsed = accumulator.toParsedResult();
+            String finalAnswer = parsed.answer;
+            if (finalAnswer.isEmpty() && !parsed.sawJsonEvent) {
+                finalAnswer = rawStdout;
+            }
+
+            String combinedErr = parsed.errorMessage.isEmpty() ? rawStderr : parsed.errorMessage;
+            if (exitCode != 0 || finalAnswer.isEmpty() || isApiErrorOutput(finalAnswer)
+                || isApiErrorOutput(combinedErr)) {
                 String reason = "Pi exited with code " + exitCode;
-                if (isApiErrorOutput(output)) {
-                    reason = "Live API error or quota exhausted (" + summarizeFirstLine(output) + ")";
-                } else if (output.isEmpty()) {
-                    reason = "Pi returned empty output";
+                if (isApiErrorOutput(combinedErr)) {
+                    reason = "Live API error or quota exhausted (" + summarizeFirstLine(combinedErr) + ")";
+                } else if (isApiErrorOutput(finalAnswer)) {
+                    reason = "Live API error or quota exhausted (" + summarizeFirstLine(finalAnswer) + ")";
+                } else if (finalAnswer.isEmpty()) {
+                    reason = combinedErr.isEmpty() ? "Pi returned empty output" : summarizeFirstLine(combinedErr);
                 }
-                return runDeterministicFallback(prompt, model, agentDir, webAccess, reason);
+                return runDeterministicFallback(fallbackPrompt, model, agentDir, webAccess, reason);
             }
 
             String[] citations = new String[0];
-            return new AiChatResult(MODE_LIVE, model, agentDir, webAccess, output, citations, 0, null);
+            return new AiChatResult(MODE_LIVE, model, agentDir, webAccess, finalAnswer, citations, 0, null,
+                parsed.toolActions, parsed.toolActionCount);
         } catch (IOException ex) {
             return runDeterministicFallback(
-                prompt, model, agentDir, webAccess, "Pi CLI unavailable on host: " + ex.getMessage());
+                fallbackPrompt, model, agentDir, webAccess, "Pi CLI unavailable on host: " + ex.getMessage());
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
             if (process != null) {
                 process.destroyForcibly();
             }
-            return runDeterministicFallback(prompt, model, agentDir, webAccess, "Pi invocation interrupted");
+            return runDeterministicFallback(fallbackPrompt, model, agentDir, webAccess, "Pi invocation interrupted");
         }
+    }
+
+    public static final class ParsedJsonStream {
+        public final String answer;
+        public final String errorMessage;
+        public final boolean sawJsonEvent;
+        public final ToolAction[] toolActions;
+        public final int toolActionCount;
+
+        public ParsedJsonStream(String answer, String errorMessage, boolean sawJsonEvent, ToolAction[] toolActions,
+            int toolActionCount) {
+            this.answer = answer;
+            this.errorMessage = errorMessage;
+            this.sawJsonEvent = sawJsonEvent;
+            this.toolActions = toolActions;
+            this.toolActionCount = toolActionCount;
+        }
+    }
+
+    public static final class StreamJsonAccumulator {
+        private final StreamListener listener;
+        private ToolAction[] actions = new ToolAction[4];
+        private int actionCount = 0;
+        private final StringBuilder assistantMessages = new StringBuilder();
+        private final StringBuilder streamingDeltas = new StringBuilder();
+        private String errorMessage = "";
+        private boolean sawJsonEvent = false;
+
+        public StreamJsonAccumulator(StreamListener listener) {
+            this.listener = listener;
+        }
+
+        public void acceptLine(String rawLine) {
+            if (rawLine == null) {
+                return;
+            }
+            String line = rawLine;
+            if (line.endsWith("\r")) {
+                line = line.substring(0, line.length() - 1);
+            }
+            line = line.trim();
+            if (!line.startsWith("{")) {
+                return;
+            }
+            String type = Json.extractTopLevelString(line, "type");
+            if (type == null || type.isEmpty()) {
+                return;
+            }
+            sawJsonEvent = true;
+
+            if ("tool_execution_start".equals(type)) {
+                String callId = Json.extractTopLevelString(line, "toolCallId");
+                String toolName = Json.extractTopLevelString(line, "toolName");
+                String argsRaw = Json.extractTopLevelRawValue(line, "args");
+                ToolAction action = new ToolAction(callId, toolName, argsRaw);
+                appendAction(action);
+                emitEvent(listener, "tool_start", action.toJson());
+            } else if ("tool_execution_update".equals(type)) {
+                String callId = Json.extractTopLevelString(line, "toolCallId");
+                String toolName = Json.extractTopLevelString(line, "toolName");
+                String partialRaw = Json.extractTopLevelRawValue(line, "partialResult");
+                String partialText = extractToolResultText(partialRaw);
+                ToolAction target = findOrCreateAction(callId, toolName);
+                target.result = partialText;
+                emitEvent(listener, "tool_update", target.toJson());
+            } else if ("tool_execution_end".equals(type)) {
+                String callId = Json.extractTopLevelString(line, "toolCallId");
+                String toolName = Json.extractTopLevelString(line, "toolName");
+                String resultRaw = Json.extractTopLevelRawValue(line, "result");
+                String isErrorStr = Json.extractTopLevelString(line, "isError");
+                String durationStr = Json.extractTopLevelString(line, "durationMs");
+
+                ToolAction target = findOrCreateAction(callId, toolName);
+                target.isError = "true".equalsIgnoreCase(isErrorStr);
+                if (durationStr != null && !durationStr.isEmpty()) {
+                    try {
+                        target.durationMs = Long.parseLong(durationStr);
+                    } catch (NumberFormatException ignored) {
+                        target.durationMs = -1L;
+                    }
+                }
+                target.result = extractToolResultText(resultRaw);
+                emitEvent(listener, "tool_end", target.toJson());
+            } else if ("message_end".equals(type)) {
+                String msgObj = Json.extractTopLevelRawValue(line, "message");
+                if (msgObj != null) {
+                    String role = Json.extractTopLevelString(msgObj, "role");
+                    if ("assistant".equals(role)) {
+                        String stopReason = Json.extractTopLevelString(msgObj, "stopReason");
+                        String msgErr = Json.extractTopLevelString(msgObj, "errorMessage");
+                        if (("error".equals(stopReason) || "aborted".equals(stopReason)) && msgErr != null
+                            && !msgErr.isEmpty()) {
+                            errorMessage = msgErr;
+                        }
+                        String contentArr = Json.extractTopLevelRawValue(msgObj, "content");
+                        String turnText = extractTextFromContentArray(contentArr);
+                        if (!turnText.isEmpty()) {
+                            if (assistantMessages.length() > 0) {
+                                assistantMessages.append("\n\n");
+                            }
+                            assistantMessages.append(turnText);
+                        }
+                    }
+                }
+            } else if ("message_update".equals(type)) {
+                String evtObj = Json.extractTopLevelRawValue(line, "assistantMessageEvent");
+                if (evtObj != null) {
+                    String evtType = Json.extractTopLevelString(evtObj, "type");
+                    if ("text_delta".equals(evtType)) {
+                        String delta = Json.extractTopLevelString(evtObj, "delta");
+                        if (delta != null && !delta.isEmpty()) {
+                            streamingDeltas.append(delta);
+                            emitEvent(listener, "text_delta", "{\"delta\":" + Json.quote(delta) + "}");
+                        }
+                    } else if ("thinking_delta".equals(evtType)) {
+                        String delta = Json.extractTopLevelString(evtObj, "delta");
+                        if (delta != null && !delta.isEmpty()) {
+                            emitEvent(listener, "thinking_delta", "{\"delta\":" + Json.quote(delta) + "}");
+                        }
+                    } else if ("text_end".equals(evtType)) {
+                        emitEvent(listener, "text_break", "{}");
+                    }
+                }
+            }
+        }
+
+        private void appendAction(ToolAction action) {
+            if (actionCount == actions.length) {
+                ToolAction[] grown = new ToolAction[actions.length * 2];
+                for (int k = 0; k < actionCount; k++) {
+                    grown[k] = actions[k];
+                }
+                actions = grown;
+            }
+            actions[actionCount++] = action;
+        }
+
+        private ToolAction findOrCreateAction(String callId, String toolName) {
+            if (callId != null && !callId.isEmpty()) {
+                for (int k = 0; k < actionCount; k++) {
+                    if (callId.equals(actions[k].toolCallId)) {
+                        return actions[k];
+                    }
+                }
+            }
+            ToolAction target = new ToolAction(callId, toolName, "{}");
+            appendAction(target);
+            return target;
+        }
+
+        public ParsedJsonStream toParsedResult() {
+            String finalAnswer = assistantMessages.toString().trim();
+            if (finalAnswer.isEmpty()) {
+                finalAnswer = streamingDeltas.toString().trim();
+            }
+            return new ParsedJsonStream(finalAnswer, errorMessage, sawJsonEvent, actions, actionCount);
+        }
+    }
+
+    public static ParsedJsonStream parsePiJsonLines(String rawStdout) {
+        StreamJsonAccumulator acc = new StreamJsonAccumulator(null);
+        if (rawStdout == null || rawStdout.isEmpty()) {
+            return acc.toParsedResult();
+        }
+        String[] lines = rawStdout.split("\n", -1);
+        for (int i = 0; i < lines.length; i++) {
+            acc.acceptLine(lines[i]);
+        }
+        return acc.toParsedResult();
+    }
+
+    private static void drainJsonLineStream(
+        InputStream stream, StringBuilder buffer, StreamJsonAccumulator accumulator) {
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
+            StringBuilder lineBuf = new StringBuilder(256);
+            int ch;
+            while ((ch = reader.read()) != -1) {
+                char c = (char) ch;
+                synchronized (buffer) {
+                    if (buffer.length() < MAX_OUTPUT_CHARS) {
+                        buffer.append(c);
+                    }
+                }
+                if (c == '\n') {
+                    accumulator.acceptLine(lineBuf.toString());
+                    lineBuf.setLength(0);
+                } else {
+                    if (lineBuf.length() < MAX_OUTPUT_CHARS) {
+                        lineBuf.append(c);
+                    }
+                }
+            }
+            if (lineBuf.length() > 0) {
+                accumulator.acceptLine(lineBuf.toString());
+            }
+        } catch (IOException ignored) {
+            // Stream closed on process exit or timeout
+        }
+    }
+
+    private static String extractTextFromContentArray(String contentArr) {
+        if (contentArr == null || !contentArr.trim().startsWith("[")) {
+            return "";
+        }
+        String[] blocks = Json.splitJsonArray(contentArr);
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < blocks.length; i++) {
+            String block = blocks[i];
+            String blockType = Json.extractTopLevelString(block, "type");
+            if ("text".equals(blockType)) {
+                String text = Json.extractTopLevelString(block, "text");
+                if (text != null && !text.isEmpty()) {
+                    if (sb.length() > 0) {
+                        sb.append("\n");
+                    }
+                    sb.append(text);
+                }
+            }
+        }
+        return sb.toString();
+    }
+
+    private static String extractToolResultText(String resultRaw) {
+        if (resultRaw == null || resultRaw.isEmpty() || "null".equals(resultRaw)) {
+            return "";
+        }
+        String text = "";
+        if (resultRaw.trim().startsWith("{")) {
+            String contentArr = Json.extractTopLevelRawValue(resultRaw, "content");
+            text = extractTextFromContentArray(contentArr);
+        }
+        if (text.isEmpty()) {
+            text = resultRaw;
+        }
+        if (text.length() > MAX_TOOL_RESULT_CHARS) {
+            return text.substring(0, MAX_TOOL_RESULT_CHARS) + "...";
+        }
+        return text;
     }
 
     private static void drainStream(InputStream stream, StringBuilder buffer) {
