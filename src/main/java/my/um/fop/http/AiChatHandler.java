@@ -48,6 +48,9 @@ public class AiChatHandler implements HttpHandler {
             prompt = extractQueryParam(rawQuery, "message");
         }
 
+        PiHarnessService.ChatTurn[] history = new PiHarnessService.ChatTurn[0];
+        int historyCount = 0;
+
         if ("POST".equalsIgnoreCase(method)) {
             String body = readRequestBody(exchange);
             String bodyPrompt = Json.extractString(body, "prompt");
@@ -57,8 +60,40 @@ public class AiChatHandler implements HttpHandler {
             if (bodyPrompt == null || bodyPrompt.trim().isEmpty()) {
                 bodyPrompt = Json.extractString(body, "message");
             }
+
+            String historyRaw = Json.extractTopLevelRawValue(body, "history");
+            if (historyRaw == null || historyRaw.trim().isEmpty() || "null".equals(historyRaw.trim())) {
+                historyRaw = Json.extractTopLevelRawValue(body, "messages");
+            }
+            if (historyRaw != null && historyRaw.trim().startsWith("[")) {
+                String[] items = Json.splitJsonArray(historyRaw);
+                history = new PiHarnessService.ChatTurn[items.length > 0 ? items.length : 1];
+                for (int i = 0; i < items.length; i++) {
+                    String item = items[i];
+                    if (item == null || !item.trim().startsWith("{")) {
+                        continue;
+                    }
+                    String role = Json.extractTopLevelString(item, "role");
+                    String content = Json.extractTopLevelString(item, "content");
+                    if (content != null && !content.trim().isEmpty()) {
+                        if (historyCount == history.length) {
+                            PiHarnessService.ChatTurn[] grown = new PiHarnessService.ChatTurn[history.length * 2];
+                            for (int k = 0; k < historyCount; k++) {
+                                grown[k] = history[k];
+                            }
+                            history = grown;
+                        }
+                        history[historyCount++] = new PiHarnessService.ChatTurn(role, content);
+                    }
+                }
+            }
+
             if (bodyPrompt != null && !bodyPrompt.trim().isEmpty()) {
                 prompt = bodyPrompt;
+            } else if ((prompt == null || prompt.trim().isEmpty()) && historyCount > 0
+                && !"assistant".equalsIgnoreCase(history[historyCount - 1].getRole())) {
+                prompt = history[historyCount - 1].getContent();
+                history[--historyCount] = null;
             } else if ((prompt == null || prompt.trim().isEmpty()) && !body.trim().isEmpty()
                 && !body.trim().startsWith("{")) {
                 prompt = body.trim();
@@ -68,15 +103,16 @@ public class AiChatHandler implements HttpHandler {
         String path = exchange.getRequestURI().getPath();
         boolean isStream = path != null && path.endsWith("/stream");
         if (isStream) {
-            handleStream(exchange, prompt);
+            handleStream(exchange, prompt, history, historyCount);
             return;
         }
 
-        PiHarnessService.AiChatResult result = harnessService.chat(prompt);
+        PiHarnessService.AiChatResult result = harnessService.chat(prompt, history, historyCount);
         sendJson(exchange, 200, result.toJson());
     }
 
-    private void handleStream(HttpExchange exchange, String prompt) throws IOException {
+    private void handleStream(
+        HttpExchange exchange, String prompt, PiHarnessService.ChatTurn[] history, int historyCount) throws IOException {
         exchange.getResponseHeaders().set("Content-Type", "text/event-stream; charset=utf-8");
         exchange.getResponseHeaders().set("Cache-Control", "no-cache");
         exchange.getResponseHeaders().set("Connection", "keep-alive");
@@ -85,7 +121,7 @@ public class AiChatHandler implements HttpHandler {
         final OutputStream os = exchange.getResponseBody();
         final Object writeLock = new Object();
         try {
-            harnessService.chatStream(prompt, new PiHarnessService.StreamListener() {
+            harnessService.chatStream(prompt, history, historyCount, new PiHarnessService.StreamListener() {
                 @Override
                 public void onEvent(String eventType, String jsonData) {
                     String safeType = eventType != null ? eventType : "message";

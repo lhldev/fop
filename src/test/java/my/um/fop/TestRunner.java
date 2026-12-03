@@ -167,6 +167,18 @@ public class TestRunner {
         streamAcc.acceptLine("{\"type\":\"tool_execution_end\",\"toolCallId\":\"c1\",\"toolName\":\"t1\",\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"ok\"}]},\"isError\":false,\"durationMs\":10}");
         String seq = streamedEvents.toString();
         assert seq.contains("tool_start,text_delta,tool_end,") : "Expected real-time stream sequence, got: " + seq;
+
+        PiHarnessService.ChatTurn[] turns = new PiHarnessService.ChatTurn[] {
+            new PiHarnessService.ChatTurn("user", "My monthly food budget is RM 400."),
+            new PiHarnessService.ChatTurn("assistant", "Got it, your food budget is RM 400.")
+        };
+        String contextual = PiHarnessService.buildContextualPrompt("How much did I say my budget was?", turns, 2);
+        assert contextual.contains("User: My monthly food budget is RM 400.")
+            : "Expected prior user turn in contextual prompt: " + contextual;
+        assert contextual.contains("Assistant: Got it, your food budget is RM 400.")
+            : "Expected prior assistant turn in contextual prompt: " + contextual;
+        assert contextual.contains("Current user message:\nHow much did I say my budget was?")
+            : "Expected current user message in contextual prompt: " + contextual;
     }
 
     private static boolean isServerAlreadyRunning() {
@@ -237,7 +249,11 @@ public class TestRunner {
                 streamConn.setDoOutput(true);
                 streamConn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
                 try (OutputStream os = streamConn.getOutputStream()) {
-                    os.write("{\"prompt\":\"Explain PIDM\"}".getBytes(StandardCharsets.UTF_8));
+                    os.write(
+                        ("{\"prompt\":\"Explain PIDM\","
+                         + "\"history\":[{\"role\":\"user\",\"content\":\"Hi\"},"
+                         + "{\"role\":\"assistant\",\"content\":\"Hello!\"}]}")
+                            .getBytes(StandardCharsets.UTF_8));
                 }
                 assert streamConn.getResponseCode() == 200 : "Expected HTTP 200 from /api/ai/chat/stream";
                 String sseBody = readBody(streamConn);
