@@ -4,6 +4,10 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import my.um.fop.exception.InvalidTransactionAmountException;
 
+/**
+ * Central validation of shared record fields: trims text, rejects pipe/newline record separators,
+ * checks required fields, validates record ids, and parses MYR amounts to 2-decimal BigDecimal.
+ */
 public final class FinanceFields {
     private FinanceFields() {}
 

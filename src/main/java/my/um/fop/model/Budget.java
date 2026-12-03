@@ -5,6 +5,10 @@ import java.time.YearMonth;
 import my.um.fop.exception.BudgetLimitExceededException;
 import static my.um.fop.util.Json.quote;
 
+/**
+ * A monthly spending limit for one (category, YYYY-MM) pair. Enforces a positive monthly limit
+ * and an integer alert threshold between 1 and 100, otherwise BudgetLimitExceededException is thrown.
+ */
 public final class Budget implements FinanceRecord {
     public final String id, category;
     public final YearMonth month;

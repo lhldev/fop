@@ -1,0 +1,408 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2400 1817" width="2400" height="1817" font-family="'Segoe UI', Arial, sans-serif">
+<title>fop — Malaysian Student Finance Harness: Class Diagram</title>
+<defs><marker id="tri" viewBox="0 0 16 16" refX="15" refY="8" markerWidth="16" markerHeight="16" markerUnits="userSpaceOnUse" orient="auto"><path d="M1,1 L15,8 L1,15 Z" fill="#ffffff" stroke="#333" stroke-width="1.5" stroke-linejoin="miter"/></marker><marker id="open" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto"><path d="M1,1 L11,6 L1,11" fill="none" stroke="#333" stroke-width="1.5"/></marker><marker id="diamond" viewBox="0 0 20 12" refX="1" refY="6" markerWidth="20" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto"><path d="M1,6 L10,1 L19,6 L10,11 Z" fill="#333" stroke="#333" stroke-width="1"/></marker></defs>
+<rect x="0" y="0" width="2400" height="1817" fill="#ffffff"/>
+<text x="20" y="44" font-family="'Segoe UI', Arial, sans-serif" font-size="28" font-weight="bold" fill="#2b2b2b">fop — Malaysian Student Finance Harness: Class Diagram</text>
+<rect class="pkg" x="20" y="963" width="1560" height="824" rx="16" ry="16" fill="#eef4ff" stroke="#9db4e0" stroke-width="1.5"/>
+<text x="34" y="986" font-family="'Segoe UI', Arial, sans-serif" font-size="14" font-weight="bold" fill="#555">package my.um.fop.model</text>
+<rect class="pkg" x="1600" y="963" width="780" height="531" rx="16" ry="16" fill="#eefaf0" stroke="#9fcfa9" stroke-width="1.5"/>
+<text x="2366" y="986" text-anchor="end" font-family="'Segoe UI', Arial, sans-serif" font-size="14" font-weight="bold" fill="#555">package my.um.fop.repository</text>
+<rect class="pkg" x="1600" y="1534" width="780" height="200" rx="16" ry="16" fill="#f1f1f1" stroke="#b5b5b5" stroke-width="1.5"/>
+<text x="1614" y="1557" font-family="'Segoe UI', Arial, sans-serif" font-size="14" font-weight="bold" fill="#555">package my.um.fop.util</text>
+<rect class="pkg" x="20" y="612" width="758" height="311" rx="16" ry="16" fill="#fdeeee" stroke="#e0a5a5" stroke-width="1.5"/>
+<text x="34" y="635" font-family="'Segoe UI', Arial, sans-serif" font-size="14" font-weight="bold" fill="#555">package my.um.fop.exception</text>
+<rect class="pkg" x="1000" y="612" width="1380" height="311" rx="16" ry="16" fill="#fff6e6" stroke="#e3c38a" stroke-width="1.5"/>
+<text x="1014" y="635" font-family="'Segoe UI', Arial, sans-serif" font-size="14" font-weight="bold" fill="#555">package my.um.fop.service</text>
+<rect class="pkg" x="360" y="70" width="549" height="432" rx="16" ry="16" fill="#f7f7e3" stroke="#cfcf90" stroke-width="1.5"/>
+<text x="374" y="93" font-family="'Segoe UI', Arial, sans-serif" font-size="14" font-weight="bold" fill="#555">package my.um.fop.cli</text>
+<rect class="pkg" x="939" y="70" width="533" height="432" rx="16" ry="16" fill="#f4eefc" stroke="#bba4df" stroke-width="1.5"/>
+<text x="953" y="93" font-family="'Segoe UI', Arial, sans-serif" font-size="14" font-weight="bold" fill="#555">package my.um.fop.http</text>
+<rect class="pkg" x="1880" y="70" width="500" height="432" rx="16" ry="16" fill="#e8f7fb" stroke="#8fcbd8" stroke-width="1.5"/>
+<text x="1894" y="93" font-family="'Segoe UI', Arial, sans-serif" font-size="14" font-weight="bold" fill="#555">package my.um.fop.ai</text>
+<rect class="pkg" x="20" y="362" width="320" height="140" rx="16" ry="16" fill="#fafafa" stroke="#b5b5b5" stroke-width="1.5"/>
+<text x="34" y="385" font-family="'Segoe UI', Arial, sans-serif" font-size="14" font-weight="bold" fill="#555">package my.um.fop (root)</text>
+<path d="M800.0,1160 L800.0,1120" fill="none" stroke="#333" stroke-width="1.5" stroke-dasharray="7 4" marker-end="url(#tri)"/>
+<path d="M165.5,1160 L1380.0,1160" fill="none" stroke="#333" stroke-width="1.5" stroke-dasharray="7 4"/>
+<path d="M165.5,1200 L165.5,1160" fill="none" stroke="#333" stroke-width="1.5" stroke-dasharray="7 4"/>
+<path d="M559.0,1200 L559.0,1160" fill="none" stroke="#333" stroke-width="1.5" stroke-dasharray="7 4"/>
+<path d="M876.5,1200 L876.5,1160" fill="none" stroke="#333" stroke-width="1.5" stroke-dasharray="7 4"/>
+<path d="M1132.0,1200 L1132.0,1160" fill="none" stroke="#333" stroke-width="1.5" stroke-dasharray="7 4"/>
+<path d="M1380.0,1200 L1380.0,1160" fill="none" stroke="#333" stroke-width="1.5" stroke-dasharray="7 4"/>
+<path d="M165.5,1565 L165.5,1500" fill="none" stroke="#333" stroke-width="1.5" marker-end="url(#tri)"/>
+<path d="M118.5,1565 L539.0,1565" fill="none" stroke="#333" stroke-width="1.5"/>
+<path d="M118.5,1565 L118.5,1605" fill="none" stroke="#333" stroke-width="1.5"/>
+<path d="M323.5,1565 L323.5,1605" fill="none" stroke="#333" stroke-width="1.5"/>
+<path d="M539.0,1565 L539.0,1605" fill="none" stroke="#333" stroke-width="1.5"/>
+<path d="M559.0,1543 L559.0,1519" fill="none" stroke="#333" stroke-width="1.5" marker-end="url(#tri)"/>
+<path d="M559.0,1543 L1198.0,1543" fill="none" stroke="#333" stroke-width="1.5"/>
+<path d="M766.0,1543 L766.0,1605" fill="none" stroke="#333" stroke-width="1.5"/>
+<path d="M982.0,1543 L982.0,1605" fill="none" stroke="#333" stroke-width="1.5"/>
+<path d="M1198.0,1543 L1198.0,1605" fill="none" stroke="#333" stroke-width="1.5"/>
+<path d="M399,886.0 L399,729" fill="none" stroke="#333" stroke-width="1.5" marker-end="url(#tri)"/>
+<path d="M359,786.0 L399,786.0" fill="none" stroke="#333" stroke-width="1.5"/>
+<path d="M359,836.0 L399,836.0" fill="none" stroke="#333" stroke-width="1.5"/>
+<path d="M359,886.0 L399,886.0" fill="none" stroke="#333" stroke-width="1.5"/>
+<path d="M439,786.0 L399,786.0" fill="none" stroke="#333" stroke-width="1.5"/>
+<path d="M439,836.0 L399,836.0" fill="none" stroke="#333" stroke-width="1.5"/>
+<path d="M439,886.0 L399,886.0" fill="none" stroke="#333" stroke-width="1.5"/>
+<path d="M1229,450.5 L1229,149.0" fill="none" stroke="#333" stroke-width="1.5" stroke-dasharray="7 4"/>
+<path d="M1229,295.0 L1194,295.0" fill="none" stroke="#333" stroke-width="1.5" stroke-dasharray="7 4" marker-end="url(#tri)"/>
+<path d="M1264,149.0 L1229,149.0" fill="none" stroke="#333" stroke-width="1.5" stroke-dasharray="7 4"/>
+<path d="M1264,231.5 L1229,231.5" fill="none" stroke="#333" stroke-width="1.5" stroke-dasharray="7 4"/>
+<path d="M1264,304.5 L1229,304.5" fill="none" stroke="#333" stroke-width="1.5" stroke-dasharray="7 4"/>
+<path d="M1264,377.5 L1229,377.5" fill="none" stroke="#333" stroke-width="1.5" stroke-dasharray="7 4"/>
+<path d="M1264,450.5 L1229,450.5" fill="none" stroke="#333" stroke-width="1.5" stroke-dasharray="7 4"/>
+<path d="M1949,1262 L2078,1262" fill="none" stroke="#333" stroke-width="1.5" marker-start="url(#diamond)"/>
+<text x="1961" y="1254" text-anchor="middle" font-family="'Segoe UI', Arial, sans-serif" font-size="12" fill="#333">1</text>
+<text x="2068" y="1254" text-anchor="middle" font-family="'Segoe UI', Arial, sans-serif" font-size="12" fill="#333">5</text>
+<text x="2013.5" y="1280" text-anchor="middle" font-family="'Segoe UI', Arial, sans-serif" font-size="12" fill="#333">tables</text>
+<path d="M1700,894 L1700,1001" fill="none" stroke="#333" stroke-width="1.5" stroke-dasharray="7 4" marker-end="url(#open)"/>
+<path d="M1780,1150 L1780,1200" fill="none" stroke="#333" stroke-width="1.5" stroke-dasharray="7 4" marker-end="url(#open)"/>
+<path d="M1390,710 L1281,710" fill="none" stroke="#333" stroke-width="1.5" stroke-dasharray="7 4" marker-end="url(#open)"/>
+<path d="M1452,149.0 L1950,149.0" fill="none" stroke="#333" stroke-width="1.5" stroke-dasharray="7 4" marker-end="url(#open)"/>
+<path d="M2130.0,371 L2130.0,650" fill="none" stroke="#333" stroke-width="1.5" stroke-dasharray="7 4" marker-end="url(#open)"/>
+<path d="M716,149.0 L646,149.0" fill="none" stroke="#333" stroke-width="1.5" stroke-dasharray="7 4" marker-end="url(#open)"/>
+<path d="M716,271.0 L646,271.0" fill="none" stroke="#333" stroke-width="1.5" stroke-dasharray="7 4" marker-end="url(#open)"/>
+<path d="M1358.0,482 L1358.0,527 L1640,527 L1640,650" fill="none" stroke="#333" stroke-width="1.5" stroke-dasharray="7 4" marker-end="url(#open)"/>
+<path d="M513.0,381 L513.0,552 L1560,552 L1560,650" fill="none" stroke="#333" stroke-width="1.5" stroke-dasharray="7 4" marker-end="url(#open)"/>
+<path d="M171.0,482 L171.0,577 L1480,577 L1480,650" fill="none" stroke="#333" stroke-width="1.5" stroke-dasharray="7 4" marker-end="url(#open)"/>
+<rect class="cls" id="FinanceRecord" x="698.0" y="1001" width="204" height="119" fill="#ffffff" stroke="#2b2b2b" stroke-width="1.5"/>
+<rect x="698.0" y="1001" width="204" height="52" fill="#dfe9ff" stroke="#2b2b2b" stroke-width="1.5"/>
+<text x="800.0" y="1017" text-anchor="middle" font-family="'Segoe UI', Arial, sans-serif" font-size="13" fill="#2b2b2b">«interface»</text>
+<text x="800.0" y="1039" text-anchor="middle" font-family="'Segoe UI', Arial, sans-serif" font-size="15" font-weight="bold" fill="#2b2b2b">FinanceRecord</text>
+<text x="708.0" y="1073" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+id(): String</text>
+<text x="708.0" y="1092" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+toFileRecord(): String</text>
+<text x="708.0" y="1111" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+toJson(): String</text>
+<rect class="cls" id="FinanceFields" x="1294" y="1001" width="266" height="138" fill="#ffffff" stroke="#2b2b2b" stroke-width="1.5"/>
+<rect x="1294" y="1001" width="266" height="52" fill="#e8eefb" stroke="#2b2b2b" stroke-width="1.5"/>
+<text x="1427.0" y="1017" text-anchor="middle" font-family="'Segoe UI', Arial, sans-serif" font-size="13" fill="#2b2b2b">«utility»</text>
+<text x="1427.0" y="1039" text-anchor="middle" font-family="'Segoe UI', Arial, sans-serif" font-size="15" font-weight="bold" fill="#2b2b2b">FinanceFields</text>
+<text x="1304" y="1073" font-family="Consolas, 'Courier New', monospace" font-size="13" text-decoration="underline" fill="#2b2b2b" xml:space="preserve">+text(value): String</text>
+<text x="1304" y="1092" font-family="Consolas, 'Courier New', monospace" font-size="13" text-decoration="underline" fill="#2b2b2b" xml:space="preserve">+required(value, field): String</text>
+<text x="1304" y="1111" font-family="Consolas, 'Courier New', monospace" font-size="13" text-decoration="underline" fill="#2b2b2b" xml:space="preserve">+id(value): String</text>
+<text x="1304" y="1130" font-family="Consolas, 'Courier New', monospace" font-size="13" text-decoration="underline" fill="#2b2b2b" xml:space="preserve">+money(raw): BigDecimal</text>
+<rect class="cls" id="Account" x="40" y="1200" width="251" height="300" fill="#ffffff" stroke="#2b2b2b" stroke-width="1.5"/>
+<rect x="40" y="1200" width="251" height="52" fill="#fff1d6" stroke="#2b2b2b" stroke-width="1.5"/>
+<text x="165.5" y="1216" text-anchor="middle" font-family="'Segoe UI', Arial, sans-serif" font-size="13" fill="#2b2b2b">«abstract»</text>
+<text x="165.5" y="1238" text-anchor="middle" font-family="'Segoe UI', Arial, sans-serif" font-size="15" font-weight="bold" font-style="italic" fill="#2b2b2b">Account</text>
+<text x="50" y="1272" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+id: String</text>
+<text x="50" y="1291" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+name: String</text>
+<text x="50" y="1310" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+extraField: String</text>
+<text x="50" y="1329" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">-balance: BigDecimal</text>
+<line x1="40" y1="1338" x2="291" y2="1338" stroke="#2b2b2b" stroke-width="1"/>
+<text x="50" y="1358" font-family="Consolas, 'Courier New', monospace" font-size="13" text-decoration="underline" fill="#2b2b2b" xml:space="preserve">+create(type, …): Account</text>
+<text x="50" y="1377" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+debit(amount): void</text>
+<text x="50" y="1396" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+credit(amount): void</text>
+<text x="50" y="1415" font-family="Consolas, 'Courier New', monospace" font-size="13" font-style="italic" fill="#2b2b2b" xml:space="preserve">+getRecordType(): String</text>
+<text x="50" y="1434" font-family="Consolas, 'Courier New', monospace" font-size="13" font-style="italic" fill="#2b2b2b" xml:space="preserve">+minimumBalance(): BigDecimal</text>
+<text x="50" y="1453" font-family="Consolas, 'Courier New', monospace" font-size="13" font-style="italic" fill="#2b2b2b" xml:space="preserve">+outgoingFee(): BigDecimal</text>
+<text x="50" y="1472" font-family="Consolas, 'Courier New', monospace" font-size="13" font-style="italic" fill="#2b2b2b" xml:space="preserve">+toFileRecord(): String</text>
+<text x="50" y="1491" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">…</text>
+<rect class="cls" id="Transaction" x="391" y="1200" width="336" height="319" fill="#ffffff" stroke="#2b2b2b" stroke-width="1.5"/>
+<rect x="391" y="1200" width="336" height="52" fill="#fff1d6" stroke="#2b2b2b" stroke-width="1.5"/>
+<text x="559.0" y="1216" text-anchor="middle" font-family="'Segoe UI', Arial, sans-serif" font-size="13" fill="#2b2b2b">«abstract»</text>
+<text x="559.0" y="1238" text-anchor="middle" font-family="'Segoe UI', Arial, sans-serif" font-size="15" font-weight="bold" font-style="italic" fill="#2b2b2b">Transaction</text>
+<text x="401" y="1272" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+id: String</text>
+<text x="401" y="1291" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+accountId: String</text>
+<text x="401" y="1310" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+amount: BigDecimal</text>
+<text x="401" y="1329" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+date: LocalDate</text>
+<text x="401" y="1348" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">…</text>
+<line x1="391" y1="1357" x2="727" y2="1357" stroke="#2b2b2b" stroke-width="1"/>
+<text x="401" y="1377" font-family="Consolas, 'Courier New', monospace" font-size="13" text-decoration="underline" fill="#2b2b2b" xml:space="preserve">+create(type, …): Transaction</text>
+<text x="401" y="1396" font-family="Consolas, 'Courier New', monospace" font-size="13" font-style="italic" fill="#2b2b2b" xml:space="preserve">+calculateFee(): BigDecimal</text>
+<text x="401" y="1415" font-family="Consolas, 'Courier New', monospace" font-size="13" font-style="italic" fill="#2b2b2b" xml:space="preserve">+validateTransaction(primary, secondary)</text>
+<text x="401" y="1434" font-family="Consolas, 'Courier New', monospace" font-size="13" font-style="italic" fill="#2b2b2b" xml:space="preserve">+applyToAccount(primary, secondary)</text>
+<text x="401" y="1453" font-family="Consolas, 'Courier New', monospace" font-size="13" font-style="italic" fill="#2b2b2b" xml:space="preserve">+reverseFromAccount(primary, secondary)</text>
+<text x="401" y="1472" font-family="Consolas, 'Courier New', monospace" font-size="13" font-style="italic" fill="#2b2b2b" xml:space="preserve">+getCategorySummary(): String</text>
+<text x="401" y="1491" font-family="Consolas, 'Courier New', monospace" font-size="13" font-style="italic" fill="#2b2b2b" xml:space="preserve">+getRecordType(): String</text>
+<text x="401" y="1510" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">…</text>
+<rect class="cls" id="Budget" x="767" y="1200" width="219" height="206" fill="#ffffff" stroke="#2b2b2b" stroke-width="1.5"/>
+<rect x="767" y="1200" width="219" height="34" fill="#e8eefb" stroke="#2b2b2b" stroke-width="1.5"/>
+<text x="876.5" y="1220" text-anchor="middle" font-family="'Segoe UI', Arial, sans-serif" font-size="15" font-weight="bold" fill="#2b2b2b">Budget</text>
+<text x="777" y="1254" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+id: String</text>
+<text x="777" y="1273" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+category: String</text>
+<text x="777" y="1292" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+month: YearMonth</text>
+<text x="777" y="1311" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+monthlyLimit: BigDecimal</text>
+<text x="777" y="1330" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+alertThresholdPct: int</text>
+<line x1="767" y1="1339" x2="986" y2="1339" stroke="#2b2b2b" stroke-width="1"/>
+<text x="777" y="1359" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+matches(category, month)</text>
+<text x="777" y="1378" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+toFileRecord(): String</text>
+<text x="777" y="1397" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+toJson(): String</text>
+<rect class="cls" id="Loan" x="1026" y="1200" width="212" height="301" fill="#ffffff" stroke="#2b2b2b" stroke-width="1.5"/>
+<rect x="1026" y="1200" width="212" height="34" fill="#e8eefb" stroke="#2b2b2b" stroke-width="1.5"/>
+<text x="1132.0" y="1220" text-anchor="middle" font-family="'Segoe UI', Arial, sans-serif" font-size="15" font-weight="bold" fill="#2b2b2b">Loan</text>
+<text x="1036" y="1254" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+id: String</text>
+<text x="1036" y="1273" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+accountId: String</text>
+<text x="1036" y="1292" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+principal: BigDecimal</text>
+<text x="1036" y="1311" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+outstanding: BigDecimal</text>
+<text x="1036" y="1330" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+status: String</text>
+<text x="1036" y="1349" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">…</text>
+<line x1="1026" y1="1358" x2="1238" y2="1358" stroke="#2b2b2b" stroke-width="1"/>
+<text x="1036" y="1378" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+approve(day)</text>
+<text x="1036" y="1397" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+reject()</text>
+<text x="1036" y="1416" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+pay(amount)</text>
+<text x="1036" y="1435" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+monthlyInstalment()</text>
+<text x="1036" y="1454" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+totalInterest()</text>
+<text x="1036" y="1473" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+toFileRecord()</text>
+<text x="1036" y="1492" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">…</text>
+<rect class="cls" id="Payee" x="1278" y="1200" width="204" height="187" fill="#ffffff" stroke="#2b2b2b" stroke-width="1.5"/>
+<rect x="1278" y="1200" width="204" height="34" fill="#e8eefb" stroke="#2b2b2b" stroke-width="1.5"/>
+<text x="1380.0" y="1220" text-anchor="middle" font-family="'Segoe UI', Arial, sans-serif" font-size="15" font-weight="bold" fill="#2b2b2b">Payee</text>
+<text x="1288" y="1254" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+id: String</text>
+<text x="1288" y="1273" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+name: String</text>
+<text x="1288" y="1292" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+proxyType: String</text>
+<text x="1288" y="1311" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+proxyValue: String</text>
+<text x="1288" y="1330" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+bankName: String</text>
+<line x1="1278" y1="1339" x2="1482" y2="1339" stroke="#2b2b2b" stroke-width="1"/>
+<text x="1288" y="1359" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+toFileRecord(): String</text>
+<text x="1288" y="1378" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+toJson(): String</text>
+<rect class="cls" id="SavingsAccount" x="40" y="1605" width="157" height="120" fill="#ffffff" stroke="#2b2b2b" stroke-width="1.5"/>
+<rect x="40" y="1605" width="157" height="34" fill="#e8eefb" stroke="#2b2b2b" stroke-width="1.5"/>
+<text x="118.5" y="1625" text-anchor="middle" font-family="'Segoe UI', Arial, sans-serif" font-size="15" font-weight="bold" fill="#2b2b2b">SavingsAccount</text>
+<text x="50" y="1659" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+getRecordType()</text>
+<text x="50" y="1678" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+minimumBalance()</text>
+<text x="50" y="1697" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+outgoingFee()</text>
+<text x="50" y="1716" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+toFileRecord()</text>
+<rect class="cls" id="StudentEWalletAccount" x="217" y="1605" width="213" height="139" fill="#ffffff" stroke="#2b2b2b" stroke-width="1.5"/>
+<rect x="217" y="1605" width="213" height="34" fill="#e8eefb" stroke="#2b2b2b" stroke-width="1.5"/>
+<text x="323.5" y="1625" text-anchor="middle" font-family="'Segoe UI', Arial, sans-serif" font-size="15" font-weight="bold" fill="#2b2b2b">StudentEWalletAccount</text>
+<text x="227" y="1659" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+getRecordType()</text>
+<text x="227" y="1678" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+minimumBalance()</text>
+<text x="227" y="1697" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">#maximumBalance()</text>
+<text x="227" y="1716" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+outgoingFee()</text>
+<text x="227" y="1735" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+toFileRecord()</text>
+<rect class="cls" id="StablecoinAccount" x="450" y="1605" width="178" height="120" fill="#ffffff" stroke="#2b2b2b" stroke-width="1.5"/>
+<rect x="450" y="1605" width="178" height="34" fill="#e8eefb" stroke="#2b2b2b" stroke-width="1.5"/>
+<text x="539.0" y="1625" text-anchor="middle" font-family="'Segoe UI', Arial, sans-serif" font-size="15" font-weight="bold" fill="#2b2b2b">StablecoinAccount</text>
+<text x="460" y="1659" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+getRecordType()</text>
+<text x="460" y="1678" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+minimumBalance()</text>
+<text x="460" y="1697" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+outgoingFee()</text>
+<text x="460" y="1716" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+toFileRecord()</text>
+<rect class="cls" id="ExpenseTransaction" x="668" y="1605" width="196" height="158" fill="#ffffff" stroke="#2b2b2b" stroke-width="1.5"/>
+<rect x="668" y="1605" width="196" height="34" fill="#e8eefb" stroke="#2b2b2b" stroke-width="1.5"/>
+<text x="766.0" y="1625" text-anchor="middle" font-family="'Segoe UI', Arial, sans-serif" font-size="15" font-weight="bold" fill="#2b2b2b">ExpenseTransaction</text>
+<text x="678" y="1659" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+calculateFee()</text>
+<text x="678" y="1678" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+validateTransaction()</text>
+<text x="678" y="1697" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+applyToAccount()</text>
+<text x="678" y="1716" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+reverseFromAccount()</text>
+<text x="678" y="1735" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+getCategorySummary()</text>
+<text x="678" y="1754" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+isExpense()</text>
+<rect class="cls" id="IncomeTransaction" x="884" y="1605" width="196" height="158" fill="#ffffff" stroke="#2b2b2b" stroke-width="1.5"/>
+<rect x="884" y="1605" width="196" height="34" fill="#e8eefb" stroke="#2b2b2b" stroke-width="1.5"/>
+<text x="982.0" y="1625" text-anchor="middle" font-family="'Segoe UI', Arial, sans-serif" font-size="15" font-weight="bold" fill="#2b2b2b">IncomeTransaction</text>
+<text x="894" y="1659" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+calculateFee()</text>
+<text x="894" y="1678" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+validateTransaction()</text>
+<text x="894" y="1697" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+applyToAccount()</text>
+<text x="894" y="1716" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+reverseFromAccount()</text>
+<text x="894" y="1735" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+getCategorySummary()</text>
+<text x="894" y="1754" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+isIncome()</text>
+<rect class="cls" id="TransferTransaction" x="1100" y="1605" width="196" height="158" fill="#ffffff" stroke="#2b2b2b" stroke-width="1.5"/>
+<rect x="1100" y="1605" width="196" height="34" fill="#e8eefb" stroke="#2b2b2b" stroke-width="1.5"/>
+<text x="1198.0" y="1625" text-anchor="middle" font-family="'Segoe UI', Arial, sans-serif" font-size="15" font-weight="bold" fill="#2b2b2b">TransferTransaction</text>
+<text x="1110" y="1659" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+calculateFee()</text>
+<text x="1110" y="1678" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+validateTransaction()</text>
+<text x="1110" y="1697" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+applyToAccount()</text>
+<text x="1110" y="1716" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+reverseFromAccount()</text>
+<text x="1110" y="1735" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+getCategorySummary()</text>
+<text x="1110" y="1754" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+targetAccountId()</text>
+<rect class="cls" id="LedgerStore" x="1620" y="1001" width="282" height="149" fill="#ffffff" stroke="#2b2b2b" stroke-width="1.5"/>
+<rect x="1620" y="1001" width="282" height="34" fill="#e8eefb" stroke="#2b2b2b" stroke-width="1.5"/>
+<text x="1761.0" y="1021" text-anchor="middle" font-family="'Segoe UI', Arial, sans-serif" font-size="15" font-weight="bold" fill="#2b2b2b">LedgerStore</text>
+<text x="1630" y="1055" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">-directory: File</text>
+<line x1="1620" y1="1064" x2="1902" y2="1064" stroke="#2b2b2b" stroke-width="1"/>
+<text x="1630" y="1084" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+load(): LedgerState</text>
+<text x="1630" y="1103" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+save(state): void</text>
+<text x="1630" y="1122" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+needsRecovery(): boolean</text>
+<text x="1630" y="1141" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+status(state, loadError): String</text>
+<rect class="cls" id="LedgerState" x="1620" y="1200" width="329" height="244" fill="#ffffff" stroke="#2b2b2b" stroke-width="1.5"/>
+<rect x="1620" y="1200" width="329" height="34" fill="#e8eefb" stroke="#2b2b2b" stroke-width="1.5"/>
+<text x="1784.5" y="1220" text-anchor="middle" font-family="'Segoe UI', Arial, sans-serif" font-size="15" font-weight="bold" fill="#2b2b2b">LedgerState</text>
+<text x="1630" y="1254" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+accounts: RecordTable&lt;Account&gt;</text>
+<text x="1630" y="1273" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+transactions: RecordTable&lt;Transaction&gt;</text>
+<text x="1630" y="1292" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+budgets: RecordTable&lt;Budget&gt;</text>
+<text x="1630" y="1311" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+loans: RecordTable&lt;Loan&gt;</text>
+<text x="1630" y="1330" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+payees: RecordTable&lt;Payee&gt;</text>
+<line x1="1620" y1="1339" x2="1949" y2="1339" stroke="#2b2b2b" stroke-width="1"/>
+<text x="1630" y="1359" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+copy(): LedgerState</text>
+<text x="1630" y="1378" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+addAccount(account)</text>
+<text x="1630" y="1397" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+addTransaction(tx)</text>
+<text x="1630" y="1416" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+putBudget(budget, replace)</text>
+<text x="1630" y="1435" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+addPayee(payee)</text>
+<rect class="cls" id="RecordTable" x="2078" y="1200" width="282" height="270" fill="#ffffff" stroke="#2b2b2b" stroke-width="1.5"/>
+<rect x="2078" y="1200" width="282" height="50" fill="#e8eefb" stroke="#2b2b2b" stroke-width="1.5"/>
+<text x="2219.0" y="1220" text-anchor="middle" font-family="'Segoe UI', Arial, sans-serif" font-size="15" font-weight="bold" fill="#2b2b2b">RecordTable&lt;T&gt;</text>
+<text x="2219.0" y="1236" text-anchor="middle" font-family="'Segoe UI', Arial, sans-serif" font-size="12" fill="#555">T extends FinanceRecord</text>
+<text x="2088" y="1270" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">-rows: T[]</text>
+<text x="2088" y="1289" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">-count: int</text>
+<line x1="2078" y1="1298" x2="2360" y2="1298" stroke="#2b2b2b" stroke-width="1"/>
+<text x="2088" y="1318" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+size(): int</text>
+<text x="2088" y="1337" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+at(index): T</text>
+<text x="2088" y="1356" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+indexOf(id): int</text>
+<text x="2088" y="1375" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+require(id): T</text>
+<text x="2088" y="1394" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+add(record): void  // doubles</text>
+<text x="2088" y="1413" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+remove(id): void  // shifts left</text>
+<text x="2088" y="1432" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+replace(index, record)</text>
+<line x1="2078" y1="1441" x2="2360" y2="1441" stroke="#2b2b2b" stroke-width="1"/>
+<text x="2088" y="1461" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">«interface» Allocator&lt;T&gt;</text>
+<rect class="cls" id="LedgerService" x="1390" y="650" width="305" height="244" fill="#ffffff" stroke="#2b2b2b" stroke-width="1.5"/>
+<rect x="1390" y="650" width="305" height="34" fill="#e8eefb" stroke="#2b2b2b" stroke-width="1.5"/>
+<text x="1542.5" y="670" text-anchor="middle" font-family="'Segoe UI', Arial, sans-serif" font-size="15" font-weight="bold" fill="#2b2b2b">LedgerService</text>
+<text x="1400" y="704" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">-store: LedgerStore</text>
+<text x="1400" y="723" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">-state: LedgerState</text>
+<line x1="1390" y1="732" x2="1695" y2="732" stroke="#2b2b2b" stroke-width="1"/>
+<text x="1400" y="752" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+edit(operation, id, fields): String</text>
+<text x="1400" y="771" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+statement(accountId, month): String</text>
+<text x="1400" y="790" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+list(table): String</text>
+<text x="1400" y="809" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+find(table, id): String</text>
+<text x="1400" y="828" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+accountList(): Account[]</text>
+<text x="1400" y="847" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+loanList(): Loan[]</text>
+<text x="1400" y="866" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+transactionList(…): Transaction[]</text>
+<text x="1400" y="885" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">…</text>
+<rect class="cls" id="AnalyticsService" x="1030" y="650" width="251" height="178" fill="#ffffff" stroke="#2b2b2b" stroke-width="1.5"/>
+<rect x="1030" y="650" width="251" height="34" fill="#e8eefb" stroke="#2b2b2b" stroke-width="1.5"/>
+<text x="1155.5" y="670" text-anchor="middle" font-family="'Segoe UI', Arial, sans-serif" font-size="15" font-weight="bold" fill="#2b2b2b">AnalyticsService</text>
+<text x="1040" y="704" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">-state: LedgerState</text>
+<line x1="1030" y1="713" x2="1281" y2="713" stroke="#2b2b2b" stroke-width="1"/>
+<text x="1040" y="733" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+exceedsBudget(next): boolean</text>
+<text x="1040" y="752" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+flagged(tx): boolean</text>
+<text x="1040" y="771" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+summary(): String</text>
+<line x1="1030" y1="780" x2="1281" y2="780" stroke="#2b2b2b" stroke-width="1"/>
+<text x="1040" y="800" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">«private» Total</text>
+<text x="1040" y="819" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">«private» Groups</text>
+<rect class="cls" id="KnowledgeRagService" x="1960" y="650" width="329" height="187" fill="#ffffff" stroke="#2b2b2b" stroke-width="1.5"/>
+<rect x="1960" y="650" width="329" height="34" fill="#e8eefb" stroke="#2b2b2b" stroke-width="1.5"/>
+<text x="2124.5" y="670" text-anchor="middle" font-family="'Segoe UI', Arial, sans-serif" font-size="15" font-weight="bold" fill="#2b2b2b">KnowledgeRagService</text>
+<text x="1970" y="704" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+searchKnowledge(query, limit): String</text>
+<text x="1970" y="723" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+getDocument(filename, section): String</text>
+<text x="1970" y="742" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+getFallbackAnswer(prompt): String</text>
+<text x="1970" y="761" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+getChunkCount(): int</text>
+<text x="1970" y="780" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+reload(): void</text>
+<line x1="1960" y1="789" x2="2289" y2="789" stroke="#2b2b2b" stroke-width="1"/>
+<text x="1970" y="809" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">«private» KnowledgeChunk</text>
+<text x="1970" y="828" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">«private» RankedHit</text>
+<rect class="cls" id="PiHarnessService" x="1950" y="108" width="360" height="263" fill="#ffffff" stroke="#2b2b2b" stroke-width="1.5"/>
+<rect x="1950" y="108" width="360" height="34" fill="#e8eefb" stroke="#2b2b2b" stroke-width="1.5"/>
+<text x="2130.0" y="128" text-anchor="middle" font-family="'Segoe UI', Arial, sans-serif" font-size="15" font-weight="bold" fill="#2b2b2b">PiHarnessService</text>
+<text x="1960" y="162" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+chat(prompt): AiChatResult</text>
+<text x="1960" y="181" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+chatStream(prompt, listener): AiChatResult</text>
+<text x="1960" y="200" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+runDeterministicFallback(…)</text>
+<text x="1960" y="219" font-family="Consolas, 'Courier New', monospace" font-size="13" text-decoration="underline" fill="#2b2b2b" xml:space="preserve">+parsePiJsonLines(raw): ParsedJsonStream</text>
+<text x="1960" y="238" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+getKnowledgeRagService()</text>
+<text x="1960" y="257" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+isApiKeyConfigured(): boolean</text>
+<line x1="1950" y1="266" x2="2310" y2="266" stroke="#2b2b2b" stroke-width="1"/>
+<text x="1960" y="286" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">AiChatResult</text>
+<text x="1960" y="305" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">ToolAction</text>
+<text x="1960" y="324" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">ParsedJsonStream</text>
+<text x="1960" y="343" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">StreamJsonAccumulator</text>
+<text x="1960" y="362" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">«interface» StreamListener</text>
+<rect class="cls" id="BankMenu" x="380" y="108" width="266" height="273" fill="#ffffff" stroke="#2b2b2b" stroke-width="1.5"/>
+<rect x="380" y="108" width="266" height="34" fill="#e8eefb" stroke="#2b2b2b" stroke-width="1.5"/>
+<text x="513.0" y="128" text-anchor="middle" font-family="'Segoe UI', Arial, sans-serif" font-size="15" font-weight="bold" fill="#2b2b2b">BankMenu</text>
+<text x="390" y="162" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">-in: Scanner</text>
+<text x="390" y="181" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">-ledger: LedgerService</text>
+<line x1="380" y1="190" x2="646" y2="190" stroke="#2b2b2b" stroke-width="1"/>
+<text x="390" y="210" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+run(): void</text>
+<text x="390" y="229" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+readInt(prompt, min, max): int</text>
+<text x="390" y="248" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+readMoney(prompt): String</text>
+<text x="390" y="267" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+attempt(action): void</text>
+<text x="390" y="286" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+fields(pairs…): FinanceInput</text>
+<text x="390" y="305" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+pickAccount(prompt): String</text>
+<text x="390" y="324" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">…</text>
+<line x1="380" y1="333" x2="646" y2="333" stroke="#2b2b2b" stroke-width="1"/>
+<text x="390" y="353" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">«interface» Action</text>
+<text x="390" y="372" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">InputEnded (RuntimeException)</text>
+<rect class="cls" id="CustomerMenu" x="716" y="108" width="173" height="82" fill="#ffffff" stroke="#2b2b2b" stroke-width="1.5"/>
+<rect x="716" y="108" width="173" height="34" fill="#e8eefb" stroke="#2b2b2b" stroke-width="1.5"/>
+<text x="802.5" y="128" text-anchor="middle" font-family="'Segoe UI', Arial, sans-serif" font-size="15" font-weight="bold" fill="#2b2b2b">CustomerMenu</text>
+<text x="726" y="162" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+CustomerMenu(menu)</text>
+<text x="726" y="181" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+run(): void</text>
+<rect class="cls" id="OfficerMenu" x="716" y="230" width="165" height="82" fill="#ffffff" stroke="#2b2b2b" stroke-width="1.5"/>
+<rect x="716" y="230" width="165" height="34" fill="#e8eefb" stroke="#2b2b2b" stroke-width="1.5"/>
+<text x="798.5" y="250" text-anchor="middle" font-family="'Segoe UI', Arial, sans-serif" font-size="15" font-weight="bold" fill="#2b2b2b">OfficerMenu</text>
+<text x="726" y="284" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+OfficerMenu(menu)</text>
+<text x="726" y="303" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+run(): void</text>
+<rect class="cls" id="HttpHandler" x="959" y="246.5" width="235" height="97" fill="#ffffff" stroke="#2b2b2b" stroke-width="1.5"/>
+<rect x="959" y="246.5" width="235" height="68" fill="#dfe9ff" stroke="#2b2b2b" stroke-width="1.5"/>
+<text x="1076.5" y="262.5" text-anchor="middle" font-family="'Segoe UI', Arial, sans-serif" font-size="13" fill="#2b2b2b">«interface»</text>
+<text x="1076.5" y="284.5" text-anchor="middle" font-family="'Segoe UI', Arial, sans-serif" font-size="15" font-weight="bold" fill="#2b2b2b">HttpHandler</text>
+<text x="1076.5" y="300.5" text-anchor="middle" font-family="'Segoe UI', Arial, sans-serif" font-size="12" fill="#555">com.sun.net.httpserver (JDK)</text>
+<text x="969" y="334.5" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+handle(HttpExchange): void</text>
+<rect class="cls" id="AiChatHandler" x="1264" y="108" width="188" height="82" fill="#ffffff" stroke="#2b2b2b" stroke-width="1.5"/>
+<rect x="1264" y="108" width="188" height="34" fill="#e8eefb" stroke="#2b2b2b" stroke-width="1.5"/>
+<text x="1358.0" y="128" text-anchor="middle" font-family="'Segoe UI', Arial, sans-serif" font-size="15" font-weight="bold" fill="#2b2b2b">AiChatHandler</text>
+<text x="1274" y="162" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+handle(HttpExchange)</text>
+<text x="1274" y="181" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+sendJson(…)</text>
+<rect class="cls" id="KnowledgeHandler" x="1264" y="200" width="188" height="63" fill="#ffffff" stroke="#2b2b2b" stroke-width="1.5"/>
+<rect x="1264" y="200" width="188" height="34" fill="#e8eefb" stroke="#2b2b2b" stroke-width="1.5"/>
+<text x="1358.0" y="220" text-anchor="middle" font-family="'Segoe UI', Arial, sans-serif" font-size="15" font-weight="bold" fill="#2b2b2b">KnowledgeHandler</text>
+<text x="1274" y="254" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+handle(HttpExchange)</text>
+<rect class="cls" id="HealthHandler" x="1264" y="273" width="188" height="63" fill="#ffffff" stroke="#2b2b2b" stroke-width="1.5"/>
+<rect x="1264" y="273" width="188" height="34" fill="#e8eefb" stroke="#2b2b2b" stroke-width="1.5"/>
+<text x="1358.0" y="293" text-anchor="middle" font-family="'Segoe UI', Arial, sans-serif" font-size="15" font-weight="bold" fill="#2b2b2b">HealthHandler</text>
+<text x="1274" y="327" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+handle(HttpExchange)</text>
+<rect class="cls" id="StaticWebHandler" x="1264" y="346" width="188" height="63" fill="#ffffff" stroke="#2b2b2b" stroke-width="1.5"/>
+<rect x="1264" y="346" width="188" height="34" fill="#e8eefb" stroke="#2b2b2b" stroke-width="1.5"/>
+<text x="1358.0" y="366" text-anchor="middle" font-family="'Segoe UI', Arial, sans-serif" font-size="15" font-weight="bold" fill="#2b2b2b">StaticWebHandler</text>
+<text x="1274" y="400" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+handle(HttpExchange)</text>
+<rect class="cls" id="FinanceHandler" x="1264" y="419" width="188" height="63" fill="#ffffff" stroke="#2b2b2b" stroke-width="1.5"/>
+<rect x="1264" y="419" width="188" height="34" fill="#e8eefb" stroke="#2b2b2b" stroke-width="1.5"/>
+<text x="1358.0" y="439" text-anchor="middle" font-family="'Segoe UI', Arial, sans-serif" font-size="15" font-weight="bold" fill="#2b2b2b">FinanceHandler</text>
+<text x="1274" y="473" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+handle(HttpExchange)</text>
+<rect class="cls" id="Json" x="1620" y="1572" width="305" height="138" fill="#ffffff" stroke="#2b2b2b" stroke-width="1.5"/>
+<rect x="1620" y="1572" width="305" height="52" fill="#e8eefb" stroke="#2b2b2b" stroke-width="1.5"/>
+<text x="1772.5" y="1588" text-anchor="middle" font-family="'Segoe UI', Arial, sans-serif" font-size="13" fill="#2b2b2b">«utility»</text>
+<text x="1772.5" y="1610" text-anchor="middle" font-family="'Segoe UI', Arial, sans-serif" font-size="15" font-weight="bold" fill="#2b2b2b">Json</text>
+<text x="1630" y="1644" font-family="Consolas, 'Courier New', monospace" font-size="13" text-decoration="underline" fill="#2b2b2b" xml:space="preserve">+escape(value): String</text>
+<text x="1630" y="1663" font-family="Consolas, 'Courier New', monospace" font-size="13" text-decoration="underline" fill="#2b2b2b" xml:space="preserve">+quote(value): String</text>
+<text x="1630" y="1682" font-family="Consolas, 'Courier New', monospace" font-size="13" text-decoration="underline" fill="#2b2b2b" xml:space="preserve">+extractString(json, key): String</text>
+<text x="1630" y="1701" font-family="Consolas, 'Courier New', monospace" font-size="13" text-decoration="underline" fill="#2b2b2b" xml:space="preserve">+splitJsonArray(arrayJson): String[]</text>
+<rect class="cls" id="FinanceInput" x="1965" y="1572" width="235" height="101" fill="#ffffff" stroke="#2b2b2b" stroke-width="1.5"/>
+<rect x="1965" y="1572" width="235" height="34" fill="#e8eefb" stroke="#2b2b2b" stroke-width="1.5"/>
+<text x="2082.5" y="1592" text-anchor="middle" font-family="'Segoe UI', Arial, sans-serif" font-size="15" font-weight="bold" fill="#2b2b2b">FinanceInput</text>
+<text x="1975" y="1626" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+FinanceInput(json)</text>
+<text x="1975" y="1645" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+get(key): String</text>
+<text x="1975" y="1664" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+allowOverBudget(): boolean</text>
+<rect class="cls" id="Main" x="30" y="400" width="282" height="82" fill="#ffffff" stroke="#2b2b2b" stroke-width="1.5"/>
+<rect x="30" y="400" width="282" height="34" fill="#e8eefb" stroke="#2b2b2b" stroke-width="1.5"/>
+<text x="171.0" y="420" text-anchor="middle" font-family="'Segoe UI', Arial, sans-serif" font-size="15" font-weight="bold" fill="#2b2b2b">Main</text>
+<text x="40" y="454" font-family="Consolas, 'Courier New', monospace" font-size="13" text-decoration="underline" fill="#2b2b2b" xml:space="preserve">+main(args): void</text>
+<text x="40" y="473" font-family="Consolas, 'Courier New', monospace" font-size="13" text-decoration="underline" fill="#2b2b2b" xml:space="preserve">+startServer(harness): HttpServer</text>
+<rect class="cls" id="FinanceException" x="301.0" y="650" width="196" height="79" fill="#ffffff" stroke="#2b2b2b" stroke-width="1.5"/>
+<rect x="301.0" y="650" width="196" height="50" fill="#e8eefb" stroke="#2b2b2b" stroke-width="1.5"/>
+<text x="399.0" y="670" text-anchor="middle" font-family="'Segoe UI', Arial, sans-serif" font-size="15" font-weight="bold" fill="#2b2b2b">FinanceException</text>
+<text x="399.0" y="686" text-anchor="middle" font-family="'Segoe UI', Arial, sans-serif" font-size="12" fill="#555">extends RuntimeException</text>
+<text x="311.0" y="720" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b2b2b" xml:space="preserve">+status: int</text>
+<rect class="cls" id="BudgetLimitExceededException" x="40" y="769" width="319" height="34" fill="#ffffff" stroke="#2b2b2b" stroke-width="1.5"/>
+<rect x="40" y="769" width="319" height="34" fill="#fbe3e3" stroke="#2b2b2b" stroke-width="1.5"/>
+<text x="199.5" y="789" text-anchor="middle" font-family="'Segoe UI', Arial, sans-serif" font-size="15" font-weight="bold" fill="#2b2b2b">BudgetLimitExceededException</text>
+<rect class="cls" id="CorruptedDataFileException" x="40" y="819" width="319" height="34" fill="#ffffff" stroke="#2b2b2b" stroke-width="1.5"/>
+<rect x="40" y="819" width="319" height="34" fill="#fbe3e3" stroke="#2b2b2b" stroke-width="1.5"/>
+<text x="199.5" y="839" text-anchor="middle" font-family="'Segoe UI', Arial, sans-serif" font-size="15" font-weight="bold" fill="#2b2b2b">CorruptedDataFileException</text>
+<rect class="cls" id="DuplicateAccountException" x="40" y="869" width="319" height="34" fill="#ffffff" stroke="#2b2b2b" stroke-width="1.5"/>
+<rect x="40" y="869" width="319" height="34" fill="#fbe3e3" stroke="#2b2b2b" stroke-width="1.5"/>
+<text x="199.5" y="889" text-anchor="middle" font-family="'Segoe UI', Arial, sans-serif" font-size="15" font-weight="bold" fill="#2b2b2b">DuplicateAccountException</text>
+<rect class="cls" id="EntityNotFoundException" x="439" y="769" width="319" height="34" fill="#ffffff" stroke="#2b2b2b" stroke-width="1.5"/>
+<rect x="439" y="769" width="319" height="34" fill="#fbe3e3" stroke="#2b2b2b" stroke-width="1.5"/>
+<text x="598.5" y="789" text-anchor="middle" font-family="'Segoe UI', Arial, sans-serif" font-size="15" font-weight="bold" fill="#2b2b2b">EntityNotFoundException</text>
+<rect class="cls" id="InsufficientBalanceException" x="439" y="819" width="319" height="34" fill="#ffffff" stroke="#2b2b2b" stroke-width="1.5"/>
+<rect x="439" y="819" width="319" height="34" fill="#fbe3e3" stroke="#2b2b2b" stroke-width="1.5"/>
+<text x="598.5" y="839" text-anchor="middle" font-family="'Segoe UI', Arial, sans-serif" font-size="15" font-weight="bold" fill="#2b2b2b">InsufficientBalanceException</text>
+<rect class="cls" id="InvalidTransactionAmountException" x="439" y="869" width="319" height="34" fill="#ffffff" stroke="#2b2b2b" stroke-width="1.5"/>
+<rect x="439" y="869" width="319" height="34" fill="#fbe3e3" stroke="#2b2b2b" stroke-width="1.5"/>
+<text x="598.5" y="889" text-anchor="middle" font-family="'Segoe UI', Arial, sans-serif" font-size="15" font-weight="bold" fill="#2b2b2b">InvalidTransactionAmountException</text>
+<rect class="legend" x="20" y="70" width="320" height="272" rx="10" ry="10" fill="#ffffff" stroke="#999" stroke-width="1.2"/>
+<text x="34" y="94" text-anchor="start" font-family="'Segoe UI', Arial, sans-serif" font-size="14" fill="#333">Legend</text>
+<path d="M36,122 L106,122" fill="none" stroke="#333" stroke-width="1.5" marker-end="url(#tri)"/>
+<text x="120" y="126" text-anchor="start" font-family="'Segoe UI', Arial, sans-serif" font-size="13" fill="#333">Generalization (extends)</text>
+<path d="M36,150 L106,150" fill="none" stroke="#333" stroke-width="1.5" stroke-dasharray="7 4" marker-end="url(#tri)"/>
+<text x="120" y="154" text-anchor="start" font-family="'Segoe UI', Arial, sans-serif" font-size="13" fill="#333">Realization (implements)</text>
+<path d="M36,178 L106,178" fill="none" stroke="#333" stroke-width="1.5" marker-start="url(#diamond)"/>
+<text x="120" y="182" text-anchor="start" font-family="'Segoe UI', Arial, sans-serif" font-size="13" fill="#333">Composition (owns)</text>
+<path d="M36,206 L106,206" fill="none" stroke="#333" stroke-width="1.5" stroke-dasharray="7 4" marker-end="url(#open)"/>
+<text x="120" y="210" text-anchor="start" font-family="'Segoe UI', Arial, sans-serif" font-size="13" fill="#333">Dependency (uses)</text>
+<text x="36" y="238" font-family="Consolas, 'Courier New', monospace" font-size="13" font-style="italic" fill="#2b2b2b">italic</text>
+<text x="120" y="238" text-anchor="start" font-family="'Segoe UI', Arial, sans-serif" font-size="13" fill="#333">abstract class / method</text>
+<text x="36" y="264" font-family="Consolas, 'Courier New', monospace" font-size="13" text-decoration="underline" fill="#2b2b2b">static</text>
+<text x="120" y="264" text-anchor="start" font-family="'Segoe UI', Arial, sans-serif" font-size="13" fill="#333">static member</text>
+<text x="36" y="290" text-anchor="start" font-family="'Segoe UI', Arial, sans-serif" font-size="12" fill="#333">+ public   # protected   - private   … trimmed</text>
+</svg>

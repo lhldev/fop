@@ -6,6 +6,11 @@ import my.um.fop.exception.InsufficientBalanceException;
 import my.um.fop.exception.InvalidTransactionAmountException;
 import static my.um.fop.util.Json.quote;
 
+/**
+ * Abstract parent of every transaction. Subclasses decide the fee, validation and how
+ * applyToAccount / reverseFromAccount move money, so LedgerService can apply them polymorphically
+ * through a Transaction[] without any instanceof branching.
+ */
 public abstract class Transaction implements FinanceRecord {
     public final String id, accountId, category, description, extraField;
     public final BigDecimal amount;
@@ -42,16 +47,23 @@ public abstract class Transaction implements FinanceRecord {
     }
 
     public String id() { return id; }
+    /** Type keyword written as the first column of the pipe-delimited record. */
     public abstract String getRecordType();
+    /** Fee this transaction adds on top of its amount when it leaves the account. */
     public abstract BigDecimal calculateFee();
+    /** Checks pairing rules (e.g. transfers need a distinct target) before any money moves. */
     public abstract void validateTransaction(Account primary, Account secondary);
+    /** Moves the money for this transaction on the affected accounts. */
     public abstract void applyToAccount(Account primary, Account secondary)
         throws InsufficientBalanceException, InvalidTransactionAmountException;
+    /** Undoes applyToAccount when a transaction is deleted. */
     public abstract void reverseFromAccount(Account primary, Account secondary) throws InsufficientBalanceException;
+    /** Short human-readable summary of this transaction for its category. */
     public abstract String getCategorySummary();
     public String targetAccountId() { return null; }
     public boolean isExpense() { return false; }
     public boolean isIncome() { return false; }
+    /** Pipe-delimited line persisted to data/transactions.txt. */
     public abstract String toFileRecord();
 
     protected String record(String type) {

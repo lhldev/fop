@@ -5,6 +5,11 @@ import my.um.fop.exception.InsufficientBalanceException;
 import my.um.fop.exception.InvalidTransactionAmountException;
 import static my.um.fop.util.Json.quote;
 
+/**
+ * Abstract parent of every account type. Holds the shared id, name, balance and extra field,
+ * and declares the polymorphic minimum balance, maximum balance, outgoing fee and file/JSON
+ * record rules that SavingsAccount, StudentEWalletAccount and StablecoinAccount each override.
+ */
 public abstract class Account implements FinanceRecord {
     public final String id, name, extraField;
     private BigDecimal balance;
@@ -39,8 +44,11 @@ public abstract class Account implements FinanceRecord {
 
     public String id() { return id; }
     public BigDecimal balance() { return balance; }
+    /** Type keyword written as the first column of the pipe-delimited record. */
     public abstract String getRecordType();
+    /** Lowest balance this account may ever hold after a debit. */
     public abstract BigDecimal minimumBalance();
+    /** Flat fee charged on every outgoing (expense/transfer) transaction. */
     public abstract BigDecimal outgoingFee();
     public abstract String toFileRecord();
     protected BigDecimal maximumBalance() { return null; }

@@ -103,6 +103,49 @@ public final class LedgerService {
         };
     }
 
+    /** Copies of every account (balances cannot be changed through them), in file order. */
+    public synchronized Account[] accountList() throws IOException {
+        ready();
+        Account[] copy = new Account[state.accounts.size()];
+        for (int i = 0; i < copy.length; i++) {
+            Account a = state.accounts.at(i);
+            copy[i] = Account.restore(a.getRecordType(), a.id, a.name, a.balance().toPlainString(), a.extraField);
+        }
+        return copy;
+    }
+
+    /** Snapshots of every loan, in file order. */
+    public synchronized Loan[] loanList() throws IOException {
+        ready();
+        Loan[] copy = new Loan[state.loans.size()];
+        for (int i = 0; i < copy.length; i++) copy[i] = state.loans.at(i).snapshot();
+        return copy;
+    }
+
+    /** Every payee, in file order (payees are immutable). */
+    public synchronized Payee[] payeeList() throws IOException {
+        ready();
+        Payee[] copy = new Payee[state.payees.size()];
+        for (int i = 0; i < copy.length; i++) copy[i] = state.payees.at(i);
+        return copy;
+    }
+
+    /** Every budget, in file order (budgets are immutable). */
+    public synchronized Budget[] budgetList() throws IOException {
+        ready();
+        Budget[] copy = new Budget[state.budgets.size()];
+        for (int i = 0; i < copy.length; i++) copy[i] = state.budgets.at(i);
+        return copy;
+    }
+
+    /** Filtered and sorted transactions as a new array; null or blank filters mean "no filter". */
+    public synchronized Transaction[] transactionList(String account, String category, String type, String query,
+                                                      String sortBy, String order) throws IOException {
+        ready();
+        return filterAndSort(account == null ? "" : account, category == null ? "" : category, type == null ? "" : type,
+            query == null ? "" : query, sortBy == null ? "" : sortBy, order == null ? "" : order, "");
+    }
+
     /** Month statement for one account, also written to data/reports as a text report. */
     public synchronized String statement(String accountId, String month) throws IOException {
         ready();
@@ -223,6 +266,19 @@ public final class LedgerService {
             throws IOException {
         ready();
         if (!month.isEmpty()) YearMonth.parse(month);
+        Transaction[] sorted = filterAndSort(account, category, type, query, sortBy, order, month);
+        int count = sorted.length;
+        AnalyticsService analytics = new AnalyticsService(state);
+        StringBuilder json = new StringBuilder("[");
+        for (int i = 0; i < count; i++) {
+            if (i > 0) json.append(',');
+            json.append(sorted[i].toJson(analytics.flagged(sorted[i])));
+        }
+        return json.append(']').toString();
+    }
+
+    /** Filters and insertion-sorts the ledger's transactions into a new exact-size array. Caller holds the lock and has called ready(). */
+    private Transaction[] filterAndSort(String account, String category, String type, String query, String sortBy, String order, String month) {
         if (!sortBy.isEmpty() && !sortBy.equals("amount") && !sortBy.equals("date")) throw new IllegalArgumentException("Invalid sortBy.");
         if (!order.isEmpty() && !order.equals("asc") && !order.equals("desc")) throw new IllegalArgumentException("Invalid order.");
         Transaction[] matched = new Transaction[state.transactions.size()];
@@ -244,19 +300,14 @@ public final class LedgerService {
             int j = i;
             while (j > 0) {
                 int cmp = "amount".equals(sortBy) ? sorted[j - 1].amount.compareTo(next.amount) : sorted[j - 1].date.compareTo(next.date);
-                if ("asc".equals(order) ? cmp <= 0 : cmp >= 0) break;
+                // Ties keep entry order when ascending and reverse it when descending, so desc is the exact reverse of asc.
+                if ("asc".equals(order) ? cmp <= 0 : cmp > 0) break;
                 sorted[j] = sorted[j - 1];
                 j--;
             }
             sorted[j] = next;
         }
-        AnalyticsService analytics = new AnalyticsService(state);
-        StringBuilder json = new StringBuilder("[");
-        for (int i = 0; i < count; i++) {
-            if (i > 0) json.append(',');
-            json.append(sorted[i].toJson(analytics.flagged(sorted[i])));
-        }
-        return json.append(']').toString();
+        return sorted;
     }
 
     public synchronized String edit(String operation, String id, FinanceInput fields) throws IOException {

@@ -899,3 +899,76 @@ body:has(dialog[open]) .banner { z-index:6; }
   .assistant-notice { font-size:12.5px; padding:8px 12px; }
   .preview-card input { width:100%; }
 }
+
+/* ============ Banking (Tab 2) ============ */
+#banking-card { margin-top: 16px; }
+
+.banking-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+}
+@media (max-width: 1000px) { .banking-grid { grid-template-columns: minmax(0, 1fr); } }
+
+.banking-section {
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px 16px;
+  min-width: 0;
+}
+.banking-section h3 {
+  margin: 0 0 10px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+}
+.banking-section-wide { grid-column: 1 / -1; }
+.banking-section .crud-form { background: var(--bg-card); }
+
+/* Loan status pills (main neutralises .type-pill with !important, so these must too) */
+.type-pill.status-PENDING  { background: var(--warn-soft) !important; color: var(--warn) !important; }
+.type-pill.status-ACTIVE   { background: var(--bg-elev) !important; color: var(--accent) !important; border: 1px solid var(--accent); }
+.type-pill.status-PAID     { background: var(--accent-soft) !important; color: var(--accent) !important; }
+.type-pill.status-REJECTED { background: var(--danger-soft) !important; color: var(--danger) !important; }
+
+.row-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.btn-danger-ghost:disabled { opacity: .6; cursor: wait; }
+
+.data-table .payee-id-cell {
+  max-width: 14ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#interest-result { color: var(--text); }
+#interest-result:empty { display: none; }
+
+#statement-result { margin-top: 14px; color: var(--text); }
+#statement-result:empty { margin-top: 0; }
+#statement-result > .form-hint:first-child { margin: 0 0 8px; }
+#statement-result .form-hint code { word-break: break-all; background: var(--bg-elev); color: var(--text); }
+.statement-totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 8px 12px;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-size: 12.5px;
+}
+.statement-totals span {
+  display: block;
+  color: var(--text-dim);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: .4px;
+}
+.statement-totals strong {
+  font-family: var(--mono);
+  font-size: 13.5px;
+  color: var(--text);
+}

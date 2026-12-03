@@ -1,0 +1,17 @@
+FOP Account Statement
+
+Account:  A001 (SAVINGS)
+Holder:   Maybank Student Savings
+Month:    2026-11
+
+Date        Type       Amount      Description
+2026-11-01  INCOME     450.00      Cafe part-time pay
+2026-11-15  TRANSFER   200.00      Top up TNG
+2026-11-25  EXPENSE    45.60       TNB bill
+2026-11-28  EXPENSE    20.00       Lunch split
+2026-11-30  INCOME     12.16       Monthly savings interest 2026-11
+
+Total in:   462.16 MYR
+Total out:  265.60 MYR
+Opening:    2000.00 MYR
+Closing:    2196.56 MYR
