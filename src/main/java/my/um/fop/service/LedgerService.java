@@ -32,8 +32,9 @@ public final class LedgerService {
     private static final String SAVINGS_INTEREST = "Savings Interest";
     private static final BigDecimal SAVINGS_RATE_PCT = new BigDecimal("2.50");
     private final LedgerStore store;
-    private LedgerState state = new LedgerState();
+    private volatile LedgerState state = new LedgerState();
     private Exception loadError;
+    private AssistantService assistant;
 
     public LedgerService(File directory) throws IOException {
         store = new LedgerStore(directory);
@@ -49,6 +50,26 @@ public final class LedgerService {
             loadError = ex;
             throw ex;
         }
+    }
+
+    /** Read-only view for services that compute from the committed ledger. */
+    public LedgerState snapshot() { return state; }
+
+    /** Attached after construction to avoid a constructor cycle; alerts then flow from every mutation. */
+    public void attachAssistant(AssistantService assistantService) {
+        assistant = assistantService;
+    }
+
+    /** Total committed spending for one (category, month) before a draft is committed. */
+    private static BigDecimal categoryMonthSpend(LedgerState snapshot, String category, YearMonth month) {
+        BigDecimal total = new BigDecimal("0.00");
+        for (int i = 0; i < snapshot.transactions.size(); i++) {
+            Transaction tx = snapshot.transactions.at(i);
+            if (tx.isExpense() && tx.category.equalsIgnoreCase(category) && YearMonth.from(tx.date).equals(month)) {
+                total = total.add(tx.amount);
+            }
+        }
+        return total;
     }
 
     public synchronized String status() { return store.status(state, loadError == null ? null : loadError.getMessage()); }
@@ -190,7 +211,18 @@ public final class LedgerService {
 
     public synchronized String transactions(String account, String category, String type, String query, String sortBy, String order)
             throws IOException {
+        return transactions(account, category, type, query, sortBy, order, "");
+    }
+
+    public synchronized String summary(String month) throws IOException {
         ready();
+        return new AnalyticsService(state).summary(month);
+    }
+
+    public synchronized String transactions(String account, String category, String type, String query, String sortBy, String order, String month)
+            throws IOException {
+        ready();
+        if (!month.isEmpty()) YearMonth.parse(month);
         if (!sortBy.isEmpty() && !sortBy.equals("amount") && !sortBy.equals("date")) throw new IllegalArgumentException("Invalid sortBy.");
         if (!order.isEmpty() && !order.equals("asc") && !order.equals("desc")) throw new IllegalArgumentException("Invalid order.");
         Transaction[] matched = new Transaction[state.transactions.size()];
@@ -198,6 +230,7 @@ public final class LedgerService {
         String needle = query.toLowerCase(Locale.ROOT);
         for (int i = 0; i < state.transactions.size(); i++) {
             Transaction tx = state.transactions.at(i);
+            if (!month.isEmpty() && !YearMonth.from(tx.date).toString().equals(month)) continue;
             if (!account.isEmpty() && !account.equals(tx.accountId) && !account.equals(tx.targetAccountId())) continue;
             if (!category.isEmpty() && !category.equalsIgnoreCase(tx.category)) continue;
             if (!type.isEmpty() && !type.equalsIgnoreCase(tx.getRecordType())) continue;
@@ -229,6 +262,9 @@ public final class LedgerService {
     public synchronized String edit(String operation, String id, FinanceInput fields) throws IOException {
         ready();
         LedgerState draft = state.copy();
+        // Pre-mutation category spend for alert transitions; computed from the committed state.
+        BigDecimal alertBefore = BigDecimal.ZERO;
+        Transaction alertTx = null;
         String result;
         switch (operation) {
             case "createAccount" -> {
@@ -263,6 +299,10 @@ public final class LedgerService {
                 Transaction tx = Transaction.create(type, idOrNew(fields.get("id")), draft.accounts.require(fields.get("accountId")),
                     category, fields.get("amount"), fields.get("date"), fields.get("description"),
                     false, transfer ? FinanceFields.id(fields.get("targetAccountId")) : fields.get("extraField"));
+                if (tx.isExpense()) {
+                    alertTx = tx;
+                    alertBefore = categoryMonthSpend(state, tx.category, YearMonth.from(tx.date));
+                }
                 post(draft, tx, fields.allowOverBudget());
                 result = tx.toJson(new AnalyticsService(draft).flagged(tx));
             }
@@ -313,6 +353,10 @@ public final class LedgerService {
                 Transaction tx = Transaction.create("deposit".equals(operation) ? "INCOME" : "EXPENSE", idOrNew(fields.get("id")), account, category,
                     fields.get("amount"), dateOrToday(fields.get("date")),
                     fields.get("description") == null ? category : fields.get("description"), false, null);
+                if (tx.isExpense()) {
+                    alertTx = tx;
+                    alertBefore = categoryMonthSpend(state, tx.category, YearMonth.from(tx.date));
+                }
                 post(draft, tx, "withdraw".equals(operation) && fields.allowOverBudget());
                 result = pair(tx, account);
             }
@@ -351,6 +395,8 @@ public final class LedgerService {
                 Account account = draft.accounts.require(fields.get("accountId"));
                 Transaction tx = Transaction.create("EXPENSE", idOrNew(fields.get("id")), account, "Bills", fields.get("amount"),
                     dateOrToday(fields.get("date")), biller + " bill", false, accountNo.trim());
+                alertTx = tx;
+                alertBefore = categoryMonthSpend(state, tx.category, YearMonth.from(tx.date));
                 post(draft, tx, fields.allowOverBudget());
                 result = pair(tx, account);
             }
@@ -371,6 +417,8 @@ public final class LedgerService {
                 String description = fields.get("description") == null ? "DuitNow to " + payee.name : fields.get("description");
                 Transaction tx = Transaction.create("EXPENSE", idOrNew(fields.get("id")), account, "DuitNow Transfer", fields.get("amount"),
                     dateOrToday(fields.get("date")), description, false, payee.proxyType + ":" + payee.proxyValue);
+                alertTx = tx;
+                alertBefore = categoryMonthSpend(state, tx.category, YearMonth.from(tx.date));
                 post(draft, tx, fields.allowOverBudget());
                 result = pair(tx, account, payee);
             }
@@ -420,6 +468,15 @@ public final class LedgerService {
         }
         store.save(draft);
         state = draft;
+        // Post-commit: evaluate assistant alerts against real before/after spending.
+        // alertTx/alertBefore are set by the expense-producing cases above.
+        if (assistant != null && alertTx != null) {
+            try {
+                assistant.evaluateMutation(alertTx, alertBefore, alertBefore.add(alertTx.amount));
+            } catch (my.um.fop.exception.FinanceException ex) {
+                System.err.println("Transaction saved, assistant update failed: " + ex.getMessage());
+            }
+        }
         return result;
     }
 

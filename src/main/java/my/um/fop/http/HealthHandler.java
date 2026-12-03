@@ -7,7 +7,7 @@ import my.um.fop.ai.PiHarnessService;
 import my.um.fop.util.Json;
 
 /**
- * HTTP handler for /api/health and / reporting backend and Pi agent configuration status.
+ * HTTP handler for /api/health reporting backend and Pi agent configuration status.
  */
 public class HealthHandler implements HttpHandler {
     private final PiHarnessService harnessService;

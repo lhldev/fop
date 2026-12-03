@@ -48,7 +48,8 @@ public final class FinanceHandler implements HttpHandler {
     private String dispatch(String method, String path, HttpExchange exchange) throws IOException {
         if (path.equals("/api/system/persistence-status") && method.equals("GET")) return ledger.status();
         if (path.equals("/api/system/reload") && method.equals("POST")) return ledger.reload();
-        if (path.equals("/api/analytics/summary") && method.equals("GET")) return ledger.list("summary");
+        if (path.equals("/api/analytics/summary") && method.equals("GET"))
+            return ledger.summary(param(exchange.getRequestURI().getRawQuery(), "month"));
 
         String[] parts = path.split("/", -1);
         if (parts.length < 3 || parts.length > 5) throw new FinanceException(404, "Unknown financial endpoint.");
@@ -70,7 +71,7 @@ public final class FinanceHandler implements HttpHandler {
                 if (id == null && method.equals("GET")) {
                     String query = exchange.getRequestURI().getRawQuery();
                     return ledger.transactions(param(query, "accountId"), param(query, "category"), param(query, "type"),
-                        param(query, "q"), param(query, "sortBy"), param(query, "order"));
+                        param(query, "q"), param(query, "sortBy"), param(query, "order"), param(query, "month"));
                 }
                 if (id == null && method.equals("POST")) return ledger.edit("createTransaction", null, input(exchange));
                 if ("sync-duitnow".equals(id) && method.equals("POST")) return ledger.edit("sync", null, input(exchange));
@@ -123,6 +124,11 @@ public final class FinanceHandler implements HttpHandler {
     }
 
     private static FinanceInput input(HttpExchange exchange) throws IOException {
+        return readJsonBody(exchange);
+    }
+
+    /** Shared strict JSON body reader for handlers outside this class. */
+    static FinanceInput readJsonBody(HttpExchange exchange) throws IOException {
         String type = exchange.getRequestHeaders().getFirst("Content-Type");
         if (type == null || !type.split(";", 2)[0].trim().equalsIgnoreCase("application/json")) {
             throw new FinanceException(415, "Expected application/json.");

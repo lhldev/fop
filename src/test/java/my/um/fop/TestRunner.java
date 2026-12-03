@@ -24,6 +24,8 @@ public class TestRunner {
         testJsonUtilities();
         FinanceInputTests.run();
         FinanceTests.run();
+        AssistantTests.run();
+        System.out.println("Assistant acceptance tests OK");
         testKnowledgeRagService();
         testPiHarnessConfigurationAndFallback();
         testHttpEndpoints();
@@ -134,6 +136,51 @@ public class TestRunner {
             : "Expected offline RAG citations, got "
               + result.getCitationCount();
         assert result.getAnswer() != null && result.getAnswer().length() > 0 : "Expected non-empty offline answer, got: " + result.getAnswer();
+
+        String sampleJsonl =
+            "{\"type\":\"session\",\"version\":3,\"id\":\"s1\"}\n"
+            + "{\"type\":\"tool_execution_start\",\"toolCallId\":\"call_1\",\"toolName\":\"mcp__malaysian-bank__list_accounts\",\"args\":{\"filter\":\"all\"}}\n"
+            + "{\"type\":\"tool_execution_end\",\"toolCallId\":\"call_1\",\"toolName\":\"mcp__malaysian-bank__list_accounts\",\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"A001: RM 500.00\"}]},\"isError\":false,\"durationMs\":42}\n"
+            + "{\"type\":\"message_end\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"You have RM 500.00 in A001.\"}],\"stopReason\":\"stop\"}}\n";
+        PiHarnessService.AiChatResult parsedResult = new PiHarnessService.AiChatResult(
+            PiHarnessService.MODE_LIVE, "ilmu/ilmu-glm-5.3", "pi-config", true,
+            "", new String[0], 0, null,
+            PiHarnessService.parsePiJsonLines(sampleJsonl).toolActions,
+            PiHarnessService.parsePiJsonLines(sampleJsonl).toolActionCount);
+        assert parsedResult.getToolActionCount() == 1 : "Expected 1 parsed tool action";
+        assert "mcp__malaysian-bank__list_accounts".equals(parsedResult.getToolActions()[0].getTool())
+            : "Expected tool name mcp__malaysian-bank__list_accounts";
+        assert "A001: RM 500.00".equals(parsedResult.getToolActions()[0].getResult())
+            : "Expected extracted tool result text";
+        assert parsedResult.getToolActions()[0].getDurationMs() == 42L : "Expected durationMs=42";
+        String jsonOut = parsedResult.toJson();
+        assert jsonOut.contains("\"toolActions\":[{") : "Expected toolActions array in AiChatResult JSON";
+
+        final StringBuilder streamedEvents = new StringBuilder();
+        PiHarnessService.StreamJsonAccumulator streamAcc =
+            new PiHarnessService.StreamJsonAccumulator(new PiHarnessService.StreamListener() {
+                @Override
+                public void onEvent(String eventType, String jsonData) {
+                    streamedEvents.append(eventType).append(",");
+                }
+            });
+        streamAcc.acceptLine("{\"type\":\"tool_execution_start\",\"toolCallId\":\"c1\",\"toolName\":\"t1\",\"args\":{}}");
+        streamAcc.acceptLine("{\"type\":\"message_update\",\"assistantMessageEvent\":{\"type\":\"text_delta\",\"delta\":\"Hi \"}}");
+        streamAcc.acceptLine("{\"type\":\"tool_execution_end\",\"toolCallId\":\"c1\",\"toolName\":\"t1\",\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"ok\"}]},\"isError\":false,\"durationMs\":10}");
+        String seq = streamedEvents.toString();
+        assert seq.contains("tool_start,text_delta,tool_end,") : "Expected real-time stream sequence, got: " + seq;
+
+        PiHarnessService.ChatTurn[] turns = new PiHarnessService.ChatTurn[] {
+            new PiHarnessService.ChatTurn("user", "My monthly food budget is RM 400."),
+            new PiHarnessService.ChatTurn("assistant", "Got it, your food budget is RM 400.")
+        };
+        String contextual = PiHarnessService.buildContextualPrompt("How much did I say my budget was?", turns, 2);
+        assert contextual.contains("User: My monthly food budget is RM 400.")
+            : "Expected prior user turn in contextual prompt: " + contextual;
+        assert contextual.contains("Assistant: Got it, your food budget is RM 400.")
+            : "Expected prior assistant turn in contextual prompt: " + contextual;
+        assert contextual.contains("Current user message:\nHow much did I say my budget was?")
+            : "Expected current user message in contextual prompt: " + contextual;
     }
 
     private static boolean isServerAlreadyRunning() {
@@ -156,6 +203,7 @@ public class TestRunner {
             server = Main.startServer(service);
         }
         try {
+            testStaticWebAssets();
             if (server != null) {
                 URI uri = URI.create("http://127.0.0.1:8080/api/ai/chat");
                 HttpURLConnection conn = (HttpURLConnection) uri.toURL().openConnection();
@@ -180,11 +228,41 @@ public class TestRunner {
                     : "Unexpected fallbackReason in HTTP response: "
                     + body;
                 String answer = Json.extractString(body, "answer");
-                assert answer != null && answer.length() > 0 : "Expected non-empty answer in HTTP response: " + body;
+                assert service.chat("Explain DuitNow QR and PIDM protection").getAnswer().equals(answer)
+                    : "HTTP chat must use the submitted prompt: " + body;
                 assert !body.contains("\"citations\":[]")
                     : "Expected populated citations in HTTP response: "
                     + body;
                 assert body.contains("\"webAccessEnabled\":true") : "Expected webAccessEnabled:true in HTTP response";
+
+                HttpURLConnection msgConn = (HttpURLConnection) uri.toURL().openConnection();
+                msgConn.setRequestMethod("POST");
+                msgConn.setDoOutput(true);
+                msgConn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+                byte[] msgBytes = "{\"message\":\"PTPTN repayment rules\"}".getBytes(StandardCharsets.UTF_8);
+                try (OutputStream os = msgConn.getOutputStream()) {
+                    os.write(msgBytes);
+                }
+                assert msgConn.getResponseCode() == 200 : "Expected HTTP 200 for message payload";
+                String msgBody = readBody(msgConn);
+                assert msgBody.contains("PTPTN") : "Expected PTPTN in answer when sending {\"message\":...}: " + msgBody;
+
+                URI streamUri = URI.create("http://127.0.0.1:8080/api/ai/chat/stream");
+                HttpURLConnection streamConn = (HttpURLConnection) streamUri.toURL().openConnection();
+                streamConn.setRequestMethod("POST");
+                streamConn.setDoOutput(true);
+                streamConn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+                try (OutputStream os = streamConn.getOutputStream()) {
+                    os.write(
+                        ("{\"prompt\":\"Explain PIDM\","
+                         + "\"history\":[{\"role\":\"user\",\"content\":\"Hi\"},"
+                         + "{\"role\":\"assistant\",\"content\":\"Hello!\"}]}")
+                            .getBytes(StandardCharsets.UTF_8));
+                }
+                assert streamConn.getResponseCode() == 200 : "Expected HTTP 200 from /api/ai/chat/stream";
+                String sseBody = readBody(streamConn);
+                assert sseBody.contains("event: done") && sseBody.contains("PIDM")
+                    : "Expected SSE done event with PIDM from /api/ai/chat/stream: " + sseBody;
             }
 
             URI searchUri =
@@ -283,6 +361,23 @@ public class TestRunner {
             if (server != null) {
                 server.stop(0);
             }
+        }
+    }
+
+    private static void testStaticWebAssets() throws Exception {
+        String[] paths = {"/", "/index.html", "/styles.css", "/app.js"};
+        String[] types = {"text/html", "text/html", "text/css", "application/javascript"};
+        String[] contents = {"id=\"tab-ai\"", "id=\"tab-viz\"", ".tab-panel", "s.categorySpending"};
+        for (int i = 0; i < paths.length; i++) {
+            HttpURLConnection conn = (HttpURLConnection) URI.create("http://127.0.0.1:8080" + paths[i]).toURL().openConnection();
+            assert conn.getResponseCode() == 200 : "Missing GUI asset: " + paths[i];
+            assert conn.getContentType().startsWith(types[i]) : "Wrong MIME type: " + paths[i];
+            assert readBody(conn).contains(contents[i]) : "Wrong content: " + paths[i];
+        }
+        for (String path : new String[] {"/%2e%2e/.env", "/%2e%2e/data/accounts.txt"}) {
+            HttpURLConnection conn = (HttpURLConnection) URI.create("http://127.0.0.1:8080" + path).toURL().openConnection();
+            assert conn.getResponseCode() == 404 : "Non-public path must not be served: " + path;
+            conn.disconnect();
         }
     }
 
