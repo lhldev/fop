@@ -94,6 +94,7 @@ public final class AnalyticsService {
         return budgetSpend[index].multiply(HUNDRED).compareTo(budget.monthlyLimit.multiply(BigDecimal.valueOf(budget.alertThresholdPct))) >= 0;
     }
 
+    /** Builds the analytics summary JSON, including netWorth (sum of all account balances) computed in Java. */
     public String summary() {
         StringBuilder out = new StringBuilder("{\"categorySpending\":[");
         for (int i = 0; i < categories.count; i++) {
@@ -136,6 +137,11 @@ public final class AnalyticsService {
                 first = false;
             }
         }
-        return out.append("]}").toString();
+        BigDecimal netWorth = BigDecimal.ZERO;
+        for (int i = 0; i < accountTypes.count; i++) {
+            netWorth = netWorth.add(accountTypes.rows[i].amount);
+        }
+        out.append("],\"netWorth\":").append(quote(netWorth.toPlainString())).append('}');
+        return out.toString();
     }
 }

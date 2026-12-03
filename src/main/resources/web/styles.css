@@ -610,7 +610,7 @@ html, body {
 .type-EXPENSE  { background: var(--danger-soft); color: #ffb3ae; }
 .type-INCOME   { background: var(--accent-soft); color: #7ee787; }
 .type-TRANSFER { background: rgba(88,166,255,.15); color: #79c0ff; }
-.type-SAVINGS, .type-EWALLET, .type-STABLECOIN {
+.type-SAVINGS, .type-STUDENT_EWALLET, .type-STABLECOIN {
   background: rgba(88,166,255,.15); color: #79c0ff;
 }
 
@@ -707,3 +707,72 @@ input::placeholder { color: #6e7681; }
 ::-webkit-scrollbar { width: 9px; height: 9px; }
 ::-webkit-scrollbar-thumb { background: #2d3646; border-radius: 5px; }
 ::-webkit-scrollbar-track { background: transparent; }
+
+/* ============ Banking (Tab 2) ============ */
+#banking-card { margin-top: 16px; }
+
+.banking-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+}
+@media (max-width: 1000px) { .banking-grid { grid-template-columns: minmax(0, 1fr); } }
+
+.banking-section {
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px 16px;
+  min-width: 0;
+}
+.banking-section h3 {
+  margin: 0 0 10px;
+  font-size: 14px;
+  font-weight: 700;
+}
+.banking-section-wide { grid-column: 1 / -1; }
+
+.status-PENDING  { background: var(--warn-soft); color: #e3b341; }
+.status-ACTIVE   { background: rgba(88,166,255,.15); color: #79c0ff; }
+.status-PAID     { background: var(--accent-soft); color: #7ee787; }
+.status-REJECTED { background: var(--danger-soft); color: #ffb3ae; }
+
+.row-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.btn:disabled, .btn-danger-ghost:disabled { opacity: .6; cursor: wait; }
+
+.data-table .payee-id-cell {
+  max-width: 14ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#interest-result:empty { display: none; }
+
+#statement-result { margin-top: 14px; }
+#statement-result:empty { margin-top: 0; }
+#statement-result > .form-hint:first-child { margin: 0 0 8px; }
+#statement-result .form-hint code { word-break: break-all; }
+.statement-totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 8px 12px;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  font-size: 12.5px;
+}
+.statement-totals span {
+  display: block;
+  color: var(--text-dim);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: .4px;
+}
+.statement-totals strong {
+  font-family: var(--mono);
+  font-size: 13.5px;
+  color: var(--text);
+}

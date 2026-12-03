@@ -145,11 +145,11 @@
         <form id="account-form" class="crud-form hidden" data-mode="create">
           <h3 id="account-form-title">Add Account</h3>
           <div class="form-grid">
-            <label>ID <input name="id" required pattern="[A-Za-z0-9_-]+" placeholder="A004"></label>
+            <label>ID <input name="id" required placeholder="A004"></label>
             <label>Type
               <select name="type">
                 <option value="SAVINGS">Savings Account</option>
-                <option value="EWALLET">Student e-Wallet (TNG)</option>
+                <option value="STUDENT_EWALLET">Student e-Wallet (TNG)</option>
                 <option value="STABLECOIN">Stablecoin Account (USDT)</option>
               </select>
             </label>
@@ -243,6 +243,184 @@
           <button type="button" class="btn btn-ghost" id="tx-form-cancel">Cancel</button>
         </div>
       </form>
+    </div>
+
+    <!-- ============ Banking ============ -->
+    <div class="card ledger-card" id="banking-card">
+      <div class="card-head">
+        <h2>Banking</h2>
+      </div>
+
+      <div class="banking-grid">
+        <!-- a. Deposit / Withdraw -->
+        <div class="banking-section">
+          <h3>Deposit / Withdraw</h3>
+          <form id="cash-form" class="crud-form">
+            <div class="form-grid">
+              <label>Account <select name="accountId" class="account-select"><option value="">(no accounts)</option></select></label>
+              <label>Action
+                <select name="action">
+                  <option value="deposit">Deposit</option>
+                  <option value="withdraw">Withdraw</option>
+                </select>
+              </label>
+              <label>Amount (RM) <input name="amount" type="number" step="0.01" min="0.01" required placeholder="50.00"></label>
+              <label>Description <input name="description" placeholder="ATM cash / reload"></label>
+            </div>
+            <label class="checkbox-row">
+              <input type="checkbox" name="allowOverBudget"> Force Override Budget Limit
+            </label>
+            <div class="form-actions">
+              <button type="submit" class="btn btn-primary">Submit</button>
+            </div>
+          </form>
+        </div>
+
+        <!-- b. Pay a Bill -->
+        <div class="banking-section">
+          <h3>Pay a Bill</h3>
+          <form id="bill-form" class="crud-form">
+            <div class="form-grid">
+              <label>Account <select name="accountId" class="account-select"><option value="">(no accounts)</option></select></label>
+              <label>Biller
+                <select name="biller">
+                  <option value="TNB">TNB</option>
+                  <option value="AIR_SELANGOR">AIR_SELANGOR</option>
+                  <option value="UNIFI">UNIFI</option>
+                  <option value="MAXIS">MAXIS</option>
+                  <option value="CELCOM">CELCOM</option>
+                  <option value="DIGI">DIGI</option>
+                  <option value="ASTRO">ASTRO</option>
+                </select>
+              </label>
+              <label>Bill Account No <input name="billAccountNo" pattern="[0-9]{6,20}" required placeholder="1234567890"></label>
+              <label>Amount (RM) <input name="amount" type="number" step="0.01" min="0.01" required placeholder="85.40"></label>
+            </div>
+            <label class="checkbox-row">
+              <input type="checkbox" name="allowOverBudget"> Force Override Budget Limit
+            </label>
+            <div class="form-actions">
+              <button type="submit" class="btn btn-primary">Pay Bill</button>
+            </div>
+          </form>
+        </div>
+
+        <!-- c. Payees -->
+        <div class="banking-section banking-section-wide">
+          <h3>Payees</h3>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead><tr><th>ID</th><th>Name</th><th>Proxy type</th><th>Proxy value</th><th>Bank</th><th></th></tr></thead>
+              <tbody id="payees-tbody"><tr><td colspan="6" class="empty-cell">Loading…</td></tr></tbody>
+            </table>
+          </div>
+          <form id="payee-form" class="crud-form">
+            <div class="form-grid">
+              <label>ID (optional) <input name="id" placeholder="P003"></label>
+              <label>Name <input name="name" required placeholder="Ali Ahmad"></label>
+              <label>Proxy Type
+                <select name="proxyType">
+                  <option value="MOBILE">MOBILE</option>
+                  <option value="NRIC">NRIC</option>
+                  <option value="ACCOUNT">ACCOUNT</option>
+                </select>
+              </label>
+              <label>Proxy Value <input name="proxyValue" required placeholder="0123456789"></label>
+              <label>Bank <input name="bankName" required placeholder="Maybank"></label>
+            </div>
+            <div class="form-actions">
+              <button type="submit" class="btn btn-primary">Add Payee</button>
+            </div>
+          </form>
+        </div>
+
+        <!-- d. DuitNow Transfer -->
+        <div class="banking-section">
+          <h3>DuitNow Transfer</h3>
+          <form id="duitnow-form" class="crud-form">
+            <div class="form-grid">
+              <label>Payee <select name="payeeId" id="duitnow-payee"><option value="">(no payees)</option></select></label>
+              <label>Account <select name="accountId" class="account-select"><option value="">(no accounts)</option></select></label>
+              <label>Amount (RM) <input name="amount" type="number" step="0.01" min="0.01" required placeholder="25.00"></label>
+              <label>Description <input name="description" placeholder="Lunch split"></label>
+            </div>
+            <label class="checkbox-row">
+              <input type="checkbox" name="allowOverBudget"> Force Override Budget Limit
+            </label>
+            <div class="form-actions">
+              <button type="submit" class="btn btn-primary">Send DuitNow</button>
+            </div>
+          </form>
+        </div>
+
+        <!-- e. Loans -->
+        <div class="banking-section banking-section-wide">
+          <h3>Loans</h3>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>ID</th><th>Account</th><th>Type</th><th>Principal RM</th><th>Rate %</th>
+                  <th>Term (mo)</th><th>Monthly RM</th><th>Outstanding RM</th><th>Status</th><th>Start</th><th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="loans-tbody"><tr><td colspan="11" class="empty-cell">Loading…</td></tr></tbody>
+            </table>
+          </div>
+          <form id="loan-form" class="crud-form">
+            <div class="form-grid">
+              <label>Account <select name="accountId" class="account-select"><option value="">(no accounts)</option></select></label>
+              <label>Loan Type
+                <select name="loanType">
+                  <option value="PERSONAL">PERSONAL 6.50%</option>
+                  <option value="STUDY">STUDY 1.00%</option>
+                  <option value="CAR">CAR 3.20%</option>
+                </select>
+              </label>
+              <label>Principal (RM) <input name="principal" type="number" step="0.01" min="0.01" required placeholder="5000.00"></label>
+              <label>Term (mo) <input name="termMonths" type="number" step="1" min="1" required placeholder="24"></label>
+            </div>
+            <div class="form-actions">
+              <button type="submit" class="btn btn-primary">Apply for Loan</button>
+            </div>
+          </form>
+        </div>
+
+        <!-- f. Bank Officer -->
+        <div class="banking-section">
+          <h3>Bank Officer</h3>
+          <div class="form-grid">
+            <label>Officer Token
+              <input id="officer-token" type="password" autocomplete="off" placeholder="Officer token printed at server start">
+            </label>
+          </div>
+          <p class="form-hint">Approve/Reject and interest need the officer token. Wrong or missing token -&gt; HTTP 403.</p>
+          <form id="interest-form" class="crud-form">
+            <div class="form-grid">
+              <label>Month (YYYY-MM) <input name="month" pattern="\d{4}-\d{2}" required placeholder="2026-11"></label>
+            </div>
+            <div class="form-actions">
+              <button type="submit" class="btn btn-primary">Credit Monthly Interest</button>
+            </div>
+          </form>
+          <p id="interest-result" class="form-hint"></p>
+        </div>
+
+        <!-- g. Monthly Statement -->
+        <div class="banking-section">
+          <h3>Monthly Statement</h3>
+          <form id="statement-form" class="crud-form">
+            <div class="form-grid">
+              <label>Account <select name="accountId" class="account-select"><option value="">(no accounts)</option></select></label>
+              <label>Month (YYYY-MM) <input name="month" pattern="\d{4}-\d{2}" required placeholder="2026-12"></label>
+            </div>
+            <div class="form-actions">
+              <button type="submit" class="btn btn-primary">View Statement</button>
+            </div>
+          </form>
+          <div id="statement-result"></div>
+        </div>
+      </div>
     </div>
 
   </section>

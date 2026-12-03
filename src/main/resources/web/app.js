@@ -20,6 +20,16 @@ const fmtRM = (n) => "RM " + Number(n).toLocaleString("en-MY", {
 });
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g,
   (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const currentMonthYM = () => {
+  const d = new Date();
+  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
+};
+const prevMonthYM = () => {
+  const d = new Date();
+  d.setDate(1);
+  d.setMonth(d.getMonth() - 1);
+  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
+};
 
 /* ---------------- markdown renderer (zero-dependency, safe) ----------------
    Supports: ## headings, **bold**, *italic*, `code`, ``` code blocks,
@@ -111,12 +121,16 @@ function renderMarkdown(src) {
 }
 
 /* ---------------- API layer ---------------- */
-async function api(method, path, body) {
+async function api(method, path, body, extraHeaders) {
+  const headers = {
+    ...(extraHeaders || {}),
+    ...(body ? { "Content-Type": "application/json" } : {}),
+  };
   let res;
   try {
     res = await fetch(API_BASE + path, {
       method,
-      headers: body ? { "Content-Type": "application/json" } : undefined,
+      headers: Object.keys(headers).length ? headers : undefined,
       body: body ? JSON.stringify(body) : undefined,
     });
   } catch (e) {
@@ -156,11 +170,18 @@ async function refreshPersistence() {
   const t = $("persistence-status-text");
   try {
     const s = await api("GET", "/api/system/persistence-status");
-    const parts = Object.values(s.files || s).map((f) => {
-      if (f && f.path) return `${f.path.split(/[\\/]/).pop()}: ${f.count} rec`;
-      return "";
-    }).filter(Boolean).join(" · ");
-    t.textContent = `Persistence: ${parts || "no files"} · last save ${s.lastSaveTime || s.lastSave || "—"}`
+    const partList = [];
+    ["accounts", "transactions", "budgets", "loans", "payees"].forEach((k) => {
+      if (typeof s[k] === "number") partList.push(`${k}.txt: ${s[k]}`);
+    });
+    if (!partList.length && s.files) {
+      Object.values(s.files).forEach((f) => {
+        if (f && f.path) partList.push(`${f.path.split(/[\\/]/).pop()}: ${f.count} rec`);
+      });
+    }
+    const parts = partList.join(" · ");
+    const lastSaveText = s.lastSave || s.lastSaveTime || ("none yet (loaded " + (s.lastLoad || "—") + ")");
+    t.textContent = `Persistence: ${parts || "no files"} · last save ${lastSaveText}`
       + (s.lastSaveError ? ` · lastSaveError: ${s.lastSaveError}` : "");
     bar.classList.toggle("err", !!s.lastSaveError);
     bar.classList.toggle("ok", !s.lastSaveError);
@@ -233,10 +254,18 @@ function renderCitations(citations) {
   }
   citations.forEach((c) => {
     const li = document.createElement("li");
+    let src, title, url;
+    if (typeof c === "string") {
+      const p = c.split("|");
+      src = p[0] || ""; title = p[1] || ""; url = p[2] || "";
+    } else {
+      src = c.source || c.file || "knowledge"; title = c.title || c.passage || ""; url = c.url || "";
+    }
+    const okUrl = url.indexOf("http://") === 0 || url.indexOf("https://") === 0;
     li.innerHTML =
-      `<span class="cite-src">${esc(c.source || c.file || "knowledge")}</span> — ` +
-      `<span class="cite-title">${esc(c.title || c.passage || "")}</span>` +
-      (c.url ? ` <a href="${esc(c.url)}" target="_blank" rel="noopener">↗</a>` : "");
+      `<span class="cite-src">${esc(src)}</span> — ` +
+      `<span class="cite-title">${esc(title)}</span>` +
+      (okUrl ? ` <a href="${esc(url)}" target="_blank" rel="noopener">↗</a>` : "");
     ul.appendChild(li);
   });
 }
@@ -479,7 +508,7 @@ function drawCategoryChart(svg, categories) {
   clearSvg(svg);
   const W = 340, H = 220, L = 70, R = 12, T = 10, B = 8;
   const items = (categories || []).slice(0, 8);
-  const max = Math.max(1, ...items.map((c) => +c.total || 0));
+  const max = Math.max(1, ...items.map((c) => +(c.spent ?? c.total) || 0));
   const rowH = items.length ? (H - T - B) / items.length : 20;
   const barMax = W - L - R;
   svg.appendChild(svgNode("text", { x: L, y: 14, fill: "#8b949e", "font-size": "10", "font-family": "monospace" })).textContent = "spend RM";
@@ -489,13 +518,13 @@ function drawCategoryChart(svg, categories) {
   }
   items.forEach((c, i) => {
     const y = T + i * rowH;
-    const w = Math.max(2, ((+c.total || 0) / max) * barMax);
+    const w = Math.max(2, ((+(c.spent ?? c.total) || 0) / max) * barMax);
     svg.appendChild(svgNode("rect", { x: L, y: y + rowH * 0.18, width: w, height: rowH * 0.56, rx: 3, fill: PALETTE[i % PALETTE.length] }));
     const label = svgNode("text", { x: L - 6, y: y + rowH * 0.62, fill: "#e6edf3", "font-size": "10", "text-anchor": "end", "font-family": "monospace" });
     label.textContent = (c.category || "?").slice(0, 10);
     svg.appendChild(label);
     const val = svgNode("text", { x: L + w + 5, y: y + rowH * 0.62, fill: "#8b949e", "font-size": "9.5", "font-family": "monospace" });
-    val.textContent = fmtRM(+c.total || 0);
+    val.textContent = fmtRM(+(c.spent ?? c.total) || 0);
     svg.appendChild(val);
   });
 }
@@ -566,7 +595,7 @@ function drawAccountDonut(svg, accounts) {
   legend.innerHTML = "";
   items.forEach((a, i) => {
     const li = document.createElement("li");
-    li.innerHTML = `<span class="sw" style="background:${PALETTE[i % PALETTE.length]}"></span>${esc(a.type || a.recordType || "ACCOUNT")} · ${esc(a.name || a.id)}`;
+    li.innerHTML = `<span class="sw" style="background:${PALETTE[i % PALETTE.length]}"></span>${esc(a.type || a.recordType || "ACCOUNT")} · ${a.count != null ? esc(a.count) + " acct · " : ""}${fmtRM(+a.balance || 0)}`;
     legend.appendChild(li);
   });
 }
@@ -621,7 +650,8 @@ function svgNodeNSHelper(w, h) { return svgNode("svg", { viewBox: `0 0 ${w} ${h}
 async function refreshAnalytics() {
   try {
     const s = await api("GET", "/api/analytics/summary");
-    drawCategoryChart($("chart-category"), s.categoryBreakdown || s.categories);
+    const catData = s.categorySpending || s.categoryBreakdown || s.categories || [];
+    drawCategoryChart($("chart-category"), catData);
     drawCashflowChart($("chart-cashflow"), s.monthlyCashflow || s.months);
     drawAccountDonut($("chart-accounts"), s.accountDistribution || s.accounts);
     drawGauges($("gauges"), s.budgetBurnRates || s.budgets);
@@ -636,9 +666,9 @@ async function refreshAnalytics() {
     // category legend
     const legend = $("chart-category-legend");
     legend.innerHTML = "";
-    (s.categoryBreakdown || s.categories || []).slice(0, 8).forEach((c, i) => {
+    catData.slice(0, 8).forEach((c, i) => {
       const li = document.createElement("li");
-      li.innerHTML = `<span class="sw" style="background:${PALETTE[i % PALETTE.length]}"></span>${esc(c.category)} — ${fmtRM(c.total)}`;
+      li.innerHTML = `<span class="sw" style="background:${PALETTE[i % PALETTE.length]}"></span>${esc(c.category)} — ${fmtRM(c.spent ?? c.total)}`;
       legend.appendChild(li);
     });
     // anomaly badges: mark flagged rows in the tx table
@@ -692,6 +722,11 @@ function syncAccountSelects() {
   const cur = fs.value;
   fs.innerHTML = `<option value="">All</option>` + opts;
   fs.value = cur;
+  document.querySelectorAll("select.account-select").forEach((sel) => {
+    const prev = sel.value;
+    sel.innerHTML = opts || `<option value="">(no accounts)</option>`;
+    if (prev && accountsCache.some((a) => a.id === prev)) sel.value = prev;
+  });
 }
 
 function bindCrudForm(formId, titleId, openBtnId, cancelBtnId, submitFn) {
@@ -709,12 +744,16 @@ function bindCrudForm(formId, titleId, openBtnId, cancelBtnId, submitFn) {
     ev.preventDefault();
     const data = Object.fromEntries(new FormData(form).entries());
     data.allowOverBudget = form.elements.allowOverBudget != null && form.elements.allowOverBudget.checked;
+    const submitBtn = form.querySelector('button[type="submit"]');
+    if (submitBtn) submitBtn.disabled = true;
     try {
       await submitFn(data);
       form.classList.add("hidden");
       hideExceptionBanner();
       await refreshAll();
-    } catch (e) { /* banner already shown by api() */ }
+    } catch (e) { /* banner already shown by api() */ } finally {
+      if (submitBtn) submitBtn.disabled = false;
+    }
   });
 }
 
@@ -737,6 +776,8 @@ bindCrudForm("account-form", "account-form-title", "btn-add-account", "account-f
     ev.preventDefault();
     const data = Object.fromEntries(new FormData(form).entries());
     const isEdit = form.dataset.mode === "edit" && !!form.dataset.editId;
+    const submitBtn = form.querySelector('button[type="submit"]');
+    if (submitBtn) submitBtn.disabled = true;
     try {
       if (isEdit) {
         await api("PUT", "/api/budgets/" + encodeURIComponent(form.dataset.editId), {
@@ -754,7 +795,9 @@ bindCrudForm("account-form", "account-form-title", "btn-add-account", "account-f
       openBudgetCreate(); // restore defaults for the next open
       hideExceptionBanner();
       await refreshAll();
-    } catch (e) { /* banner already shown by api() */ }
+    } catch (e) { /* banner already shown by api() */ } finally {
+      if (submitBtn) submitBtn.disabled = false;
+    }
   });
 })();
 
@@ -768,7 +811,7 @@ $("tx-form-type").addEventListener("change", () => {
 bindCrudForm("tx-form", "tx-form-title", "btn-add-tx", "tx-form-cancel",
   (d) => api("POST", "/api/transactions", {
     id: d.id, type: d.type, accountId: d.accountId,
-    secondaryAccountId: d.secondaryAccountId || null,
+    targetAccountId: d.secondaryAccountId || null,
     category: d.category || null, amount: d.amount,
     date: d.date, description: d.description || "",
     allowOverBudget: !!d.allowOverBudget,
@@ -870,7 +913,7 @@ function renderTransactionsTable(txs) {
       `<td class="amt">${esc(t.id)}${flagBadge}</td>` +
       `<td class="amt">${esc(t.date || "")}</td>` +
       `<td><span class="type-pill type-${esc(t.type || "")}">${esc(t.type || "")}</span></td>` +
-      `<td class="amt">${esc(t.accountId || "")}${t.secondaryAccountId ? " → " + esc(t.secondaryAccountId) : ""}</td>` +
+      `<td class="amt">${esc(t.accountId || "")}${t.targetAccountId ? " → " + esc(t.targetAccountId) : ""}</td>` +
       `<td>${esc(t.category || "—")}</td>` +
       `<td class="amt ${amtCls}">${sign}${fmtRM(t.amount)}</td>` +
       `<td>${esc(t.description || "")}</td>` +
@@ -902,11 +945,335 @@ function syncCategoryFilter() {
   fs.value = cur;
 }
 
+/* ---------- banking: payees, loans, cash, bills, DuitNow, officer, statements ---------- */
+let payeesCache = [];
+let loansCache = [];
+const KNOWN_LOAN_STATUSES = new Set(["PENDING", "ACTIVE", "REJECTED", "PAID"]);
+
+function readOfficerToken() {
+  const token = $("officer-token").value.trim();
+  if (!token) {
+    showExceptionBanner("OfficerTokenMissing", 0, "Enter the bank officer token first.");
+    return null;
+  }
+  if (/[^\x20-\x7E]/.test(token)) {
+    showExceptionBanner("OfficerTokenInvalid", 0, "Officer token contains invalid characters.");
+    return null;
+  }
+  return token;
+}
+
+async function refreshPayees() {
+  try {
+    const list = await api("GET", "/api/payees");
+    payeesCache = Array.isArray(list) ? list : [];
+    renderPayeesTable();
+    syncPayeeSelect();
+  } catch (e) {}
+}
+
+function renderPayeesTable() {
+  const tb = $("payees-tbody");
+  tb.innerHTML = "";
+  if (!payeesCache.length) {
+    tb.appendChild(el("tr")).appendChild(el("td", { colspan: "6", class: "empty-cell" }, "No payees yet."));
+    return;
+  }
+  payeesCache.forEach((p) => {
+    const tr = document.createElement("tr");
+    const del = el("button", { class: "btn-danger-ghost", type: "button", title: "DELETE /api/payees/" + p.id }, "Delete");
+    del.addEventListener("click", async () => {
+      if (!confirm(`Delete payee ${p.id} (${p.name})?`)) return;
+      del.disabled = true;
+      try {
+        await api("DELETE", "/api/payees/" + encodeURIComponent(p.id));
+        hideExceptionBanner();
+        await refreshAll();
+      } catch (e) {} finally {
+        del.disabled = false;
+      }
+    });
+    tr.innerHTML =
+      `<td class="amt payee-id-cell" title="${esc(p.id)}">${esc(p.id)}</td>` +
+      `<td>${esc(p.name)}</td>` +
+      `<td class="amt">${esc(p.proxyType)}</td>` +
+      `<td class="amt">${esc(p.proxyValue)}</td>` +
+      `<td>${esc(p.bankName)}</td>` +
+      `<td></td>`;
+    tr.lastElementChild.appendChild(del);
+    tb.appendChild(tr);
+  });
+}
+
+function syncPayeeSelect() {
+  const sel = $("duitnow-payee");
+  const prev = sel.value;
+  if (!payeesCache.length) {
+    sel.innerHTML = `<option value="">(no payees)</option>`;
+    return;
+  }
+  sel.innerHTML = payeesCache
+    .map((p) => `<option value="${esc(p.id)}">${esc(p.id)} — ${esc(p.name)} (${esc(p.proxyType)}: ${esc(p.proxyValue)})</option>`)
+    .join("");
+  if (prev && payeesCache.some((p) => p.id === prev)) sel.value = prev;
+}
+
+async function refreshLoans() {
+  try {
+    const list = await api("GET", "/api/loans");
+    loansCache = Array.isArray(list) ? list : [];
+    renderLoansTable();
+  } catch (e) {}
+}
+
+function renderLoansTable() {
+  const tb = $("loans-tbody");
+  tb.innerHTML = "";
+  if (!loansCache.length) {
+    tb.appendChild(el("tr")).appendChild(el("td", { colspan: "11", class: "empty-cell" }, "No loans yet."));
+    return;
+  }
+  loansCache.forEach((l) => {
+    const tr = document.createElement("tr");
+    const statusHtml = KNOWN_LOAN_STATUSES.has(l.status)
+      ? `<span class="type-pill status-${esc(l.status)}">${esc(l.status)}</span>`
+      : esc(l.status || "");
+    const startText = l.startDate != null && l.startDate !== "" ? esc(l.startDate) : "—";
+    tr.innerHTML =
+      `<td class="amt">${esc(l.id)}</td>` +
+      `<td class="amt">${esc(l.accountId)}</td>` +
+      `<td>${esc(l.loanType)}</td>` +
+      `<td class="amt">${fmtRM(l.principal)}</td>` +
+      `<td class="amt">${esc(l.annualRatePct)}%</td>` +
+      `<td class="amt">${esc(l.termMonths)}</td>` +
+      `<td class="amt">${fmtRM(l.monthlyInstalment)}</td>` +
+      `<td class="amt">${fmtRM(l.outstanding)}</td>` +
+      `<td>${statusHtml}</td>` +
+      `<td class="amt">${startText}</td>` +
+      `<td></td>`;
+
+    const actionsTd = tr.lastElementChild;
+    if (l.status === "ACTIVE") {
+      const wrap = el("div", { class: "row-actions" });
+      const payBtn = el("button", { class: "btn btn-small btn-primary", type: "button" }, "Pay");
+      payBtn.addEventListener("click", async () => {
+        const amt = prompt(`Amount to pay (RM) for loan ${l.id}:`, l.monthlyInstalment || "");
+        if (amt == null) return;
+        payBtn.disabled = true;
+        try {
+          await api("POST", "/api/loans/" + encodeURIComponent(l.id) + "/pay", { amount: amt.trim() });
+          hideExceptionBanner();
+          await refreshAll();
+        } catch (e) {} finally {
+          payBtn.disabled = false;
+        }
+      });
+      wrap.appendChild(payBtn);
+      actionsTd.appendChild(wrap);
+    } else if (l.status === "PENDING") {
+      const wrap = el("div", { class: "row-actions" });
+      const approveBtn = el("button", { class: "btn btn-small btn-primary", type: "button" }, "Approve");
+      const rejectBtn = el("button", { class: "btn-danger-ghost", type: "button" }, "Reject");
+      const runDecision = async (action) => {
+        const token = readOfficerToken();
+        if (!token) return;
+        approveBtn.disabled = true;
+        rejectBtn.disabled = true;
+        try {
+          await api(
+            "POST",
+            "/api/loans/" + encodeURIComponent(l.id) + "/" + action,
+            {},
+            { Authorization: "Bearer " + token }
+          );
+          hideExceptionBanner();
+          await refreshAll();
+        } catch (e) {} finally {
+          approveBtn.disabled = false;
+          rejectBtn.disabled = false;
+        }
+      };
+      approveBtn.addEventListener("click", () => runDecision("approve"));
+      rejectBtn.addEventListener("click", () => runDecision("reject"));
+      wrap.appendChild(approveBtn);
+      wrap.appendChild(rejectBtn);
+      actionsTd.appendChild(wrap);
+    }
+    tb.appendChild(tr);
+  });
+}
+
+function resetFormKeepSelects(form) {
+  const saved = Array.from(form.querySelectorAll("select")).map((s) => [s, s.value]);
+  form.reset();
+  saved.forEach(([s, val]) => {
+    if (Array.from(s.options).some((o) => o.value === val)) s.value = val;
+  });
+}
+
+function bindBankForm(formId, submitFn, opts = {}) {
+  const form = $(formId);
+  const shouldReset = opts.reset !== false;
+  form.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const data = Object.fromEntries(new FormData(form).entries());
+    data.allowOverBudget = form.elements.allowOverBudget != null && form.elements.allowOverBudget.checked;
+    const submitBtn = form.querySelector('button[type="submit"]');
+    if (submitBtn) submitBtn.disabled = true;
+    try {
+      const ok = await submitFn(data, form);
+      if (ok === false) return;
+      if (shouldReset) resetFormKeepSelects(form);
+      hideExceptionBanner();
+      await refreshAll();
+    } catch (e) { /* banner already shown by api() */ } finally {
+      if (submitBtn) submitBtn.disabled = false;
+    }
+  });
+}
+
+(function initDefaultMonths() {
+  const im = $("interest-form").elements.month;
+  im.defaultValue = prevMonthYM();
+  im.value = im.defaultValue;
+  const sm = $("statement-form").elements.month;
+  sm.defaultValue = currentMonthYM();
+  sm.value = sm.defaultValue;
+})();
+
+bindBankForm("cash-form", async (d) => {
+  const body = {
+    amount: d.amount,
+    allowOverBudget: !!d.allowOverBudget,
+  };
+  if (d.description && d.description.trim()) body.description = d.description.trim();
+  await api(
+    "POST",
+    "/api/accounts/" + encodeURIComponent(d.accountId || "") + "/" + encodeURIComponent(d.action || ""),
+    body
+  );
+});
+
+bindBankForm("bill-form", async (d) => {
+  await api("POST", "/api/payments/bill", {
+    accountId: d.accountId || "",
+    biller: d.biller,
+    billAccountNo: (d.billAccountNo || "").trim(),
+    amount: d.amount,
+    allowOverBudget: !!d.allowOverBudget,
+  });
+});
+
+bindBankForm("payee-form", async (d) => {
+  const body = {
+    name: (d.name || "").trim(),
+    proxyType: d.proxyType,
+    proxyValue: (d.proxyValue || "").trim(),
+    bankName: (d.bankName || "").trim(),
+  };
+  if (d.id && d.id.trim()) body.id = d.id.trim();
+  await api("POST", "/api/payees", body);
+});
+
+bindBankForm("duitnow-form", async (d) => {
+  const body = {
+    payeeId: d.payeeId || "",
+    accountId: d.accountId || "",
+    amount: d.amount,
+    allowOverBudget: !!d.allowOverBudget,
+  };
+  if (d.description && d.description.trim()) body.description = d.description.trim();
+  await api("POST", "/api/payments/duitnow", body);
+});
+
+bindBankForm("loan-form", async (d) => {
+  await api("POST", "/api/loans", {
+    accountId: d.accountId || "",
+    loanType: d.loanType,
+    principal: d.principal,
+    termMonths: d.termMonths,
+  });
+});
+
+bindBankForm("interest-form", async (d) => {
+  const box = $("interest-result");
+  const token = readOfficerToken();
+  if (!token) {
+    box.innerHTML = "";
+    return false;
+  }
+  try {
+    const res = await api(
+      "POST",
+      "/api/interest",
+      { month: (d.month || "").trim() },
+      { Authorization: "Bearer " + token }
+    );
+    const extra = Number(res && res.credited) === 0
+      ? " Nothing new to credit (already credited or no savings balance)."
+      : "";
+    box.innerHTML = `Credited ${esc(res && res.credited)} account(s) for ${esc(res && res.month)}.${extra}`;
+  } catch (e) {
+    box.innerHTML = "";
+    throw e;
+  }
+});
+
+function renderStatementResult(s) {
+  const box = $("statement-result");
+  const txs = Array.isArray(s.transactions) ? s.transactions : [];
+  const rows = txs.length
+    ? txs.map((t) =>
+        `<tr>` +
+          `<td class="amt">${esc(t.date || "")}</td>` +
+          `<td><span class="type-pill type-${esc(t.type || "")}">${esc(t.type || "")}</span></td>` +
+          `<td class="amt">${fmtRM(t.amount)}</td>` +
+          `<td>${esc(t.description || "")}</td>` +
+        `</tr>`
+      ).join("")
+    : `<tr><td colspan="4" class="empty-cell">No transactions for ${esc(s.month || "")}.</td></tr>`;
+  box.innerHTML =
+    `<p class="form-hint">Statement for <code>${esc(s.accountId)}</code> · ${esc(s.month)} (${esc(s.count)} transactions)</p>` +
+    `<div class="statement-totals">` +
+      `<div><span>Opening</span><strong>${fmtRM(s.openingBalance)}</strong></div>` +
+      `<div><span>Total in</span><strong>${fmtRM(s.totalIn)}</strong></div>` +
+      `<div><span>Total out</span><strong>${fmtRM(s.totalOut)}</strong></div>` +
+      `<div><span>Closing</span><strong>${fmtRM(s.closingBalance)}</strong></div>` +
+    `</div>` +
+    `<div class="table-wrap">` +
+      `<table class="data-table">` +
+        `<thead><tr><th>Date</th><th>Type</th><th>Amount RM</th><th>Description</th></tr></thead>` +
+        `<tbody>${rows}</tbody>` +
+      `</table>` +
+    `</div>` +
+    `<p class="form-hint">Saved to <code>${esc(s.reportFile || "")}</code></p>`;
+}
+
+bindBankForm("statement-form", async (d) => {
+  try {
+    const s = await api(
+      "GET",
+      "/api/accounts/" + encodeURIComponent(d.accountId || "") + "/statement?month=" + encodeURIComponent((d.month || "").trim())
+    );
+    renderStatementResult(s);
+  } catch (e) {
+    $("statement-result").innerHTML = "";
+    throw e;
+  }
+}, { reset: false });
+
 /* ============================================================
    Boot & auto-refresh
    ============================================================ */
 async function refreshAll() {
-  await Promise.allSettled([refreshAccounts(), refreshBudgets(), refreshAnalytics(), refreshPersistence()]);
+  await Promise.allSettled([
+    refreshAccounts(),
+    refreshBudgets(),
+    refreshPayees(),
+    refreshLoans(),
+    refreshAnalytics(),
+    refreshPersistence(),
+  ]);
   syncCategoryFilter();
   refreshTransactions();
 }
