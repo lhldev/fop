@@ -197,6 +197,8 @@ function selectTab(name) {
    TAB 1 — AI Financial Harness
    ============================================================ */
 const chatLog = $("chat-log");
+const chatHistory = [];
+const MAX_CHAT_HISTORY = 24;
 
 function pushMsg(role, html, meta) {
   const wrap = el("div", { class: "chat-msg " + role });
@@ -358,7 +360,7 @@ async function sendChat(prompt) {
     const res = await fetch(API_BASE + "/api/ai/chat/stream", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ prompt: prompt })
+      body: JSON.stringify({ prompt: prompt, history: chatHistory })
     });
     if (!res.ok) {
       const errText = await res.text();
@@ -440,6 +442,11 @@ async function sendChat(prompt) {
     renderCitations(r.citations);
     renderToolActions(finalTools);
     hideExceptionBanner();
+    chatHistory.push({ role: "user", content: prompt });
+    chatHistory.push({ role: "assistant", content: finalAnswer });
+    while (chatHistory.length > MAX_CHAT_HISTORY) {
+      chatHistory.shift();
+    }
     await refreshAnalytics();  // Tab 2 auto-refresh after MCP mutations
     await refreshAccounts();   // AI may have mutated accounts/transactions
   } catch (e) {
