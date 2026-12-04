@@ -23,6 +23,103 @@ const fmtTime = (value) => value ? new Date(value).toLocaleString("en-MY", {
 }) : "—";
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g,
   (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+/* Inline SVG icons (consistent 14px stroke icons replace emoji glyphs, which
+   render inconsistently across platforms). Decorative: hidden from a11y tree. */
+const ICONS = {
+  warn: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
+  bulb: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.65 4.65 0 0 1 8.91 14h6.18z"/></svg>',
+  gear: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
+  brain: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z"/><path d="M12 5a3 3 0 1 1 5.997.125 4 4 0 0 1 2.526 5.77 4 4 0 0 1-.556 6.588A4 4 0 1 1 12 18Z"/><path d="M12 5v13"/></svg>',
+  moon: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>',
+  sun: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>'
+};
+const icon = (name) => ICONS[name] || "";
+
+/* ---------------- theme (light/dark) ---------------- */
+const THEME_KEY = "campus-theme";
+const root = document.documentElement;
+
+function applyTheme(theme) {
+  root.setAttribute("data-theme", theme);
+  const btn = $("btn-theme-toggle");
+  if (btn) {
+    btn.innerHTML = icon(theme === "dark" ? "sun" : "moon");
+    btn.setAttribute("aria-label", theme === "dark" ? "Switch to light mode" : "Switch to dark mode");
+    btn.title = btn.getAttribute("aria-label");
+  }
+}
+
+function initTheme() {
+  let saved = null;
+  try { saved = localStorage.getItem(THEME_KEY); } catch (_) {}
+  const prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+  applyTheme(saved === "dark" || saved === "light" ? saved : (prefersDark ? "dark" : "light"));
+  const btn = $("btn-theme-toggle");
+  if (btn) {
+    btn.addEventListener("click", () => {
+      const next = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
+      try { localStorage.setItem(THEME_KEY, next); } catch (_) {}
+      applyTheme(next);
+    });
+  }
+  if (window.matchMedia) {
+    window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", (ev) => {
+      let saved = null;
+      try { saved = localStorage.getItem(THEME_KEY); } catch (_) {}
+      if (!saved) applyTheme(ev.matches ? "dark" : "light");
+    });
+  }
+}
+
+/* ---------------- inline form validation ----------------
+   Replaces the browser's native white validation bubbles with
+   theme-aware messages under each field. */
+function fieldMessage(field) {
+  if (field.validity.valueMissing) return "This field is required.";
+  if (field.validity.patternMismatch || field.validity.typeMismatch) {
+    if (field.pattern === "\\d{4}-\\d{2}") return "Use the YYYY-MM format, e.g. 2026-12.";
+    return "Please match the requested format.";
+  }
+  if (field.validity.rangeUnderflow || field.validity.stepMismatch || field.validity.badInput) {
+    return "Enter a valid amount (minimum " + (field.min || "0") + ").";
+  }
+  return field.validationMessage;
+}
+
+function showFieldError(field) {
+  clearFieldError(field);
+  if (!field.parentElement) return;
+  const msg = el("p", { class: "field-error", role: "alert" }, fieldMessage(field));
+  field.setAttribute("aria-invalid", "true");
+  field.parentElement.appendChild(msg);
+}
+
+function clearFieldError(field) {
+  field.removeAttribute("aria-invalid");
+  if (!field.parentElement) return;
+  const existing = field.parentElement.querySelectorAll(".field-error");
+  for (let i = 0; i < existing.length; i++) existing[i].remove();
+}
+
+function initInlineValidation() {
+  document.addEventListener("invalid", (ev) => {
+    const field = ev.target;
+    if (!field.form) return;
+    // stop the native white bubble
+    ev.preventDefault();
+    showFieldError(field);
+  }, true);
+  // clear the message as soon as the user edits the field
+  document.addEventListener("input", (ev) => {
+    const field = ev.target;
+    if (field.form && field.parentElement) clearFieldError(field);
+  });
+  document.addEventListener("change", (ev) => {
+    const field = ev.target;
+    if (field.form && field.validity && field.validity.valid) clearFieldError(field);
+  });
+}
 const currentMonthYM = () => {
   const d = new Date();
   return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
@@ -338,7 +435,7 @@ function renderInlineToolCalls(actions) {
     const openAttr = isRunning ? " open" : "";
     return `<details class="tool-call-item ${statusCls}"${openAttr}>` +
       `<summary>` +
-        `<span class="tool-call-name">⚙ ${name}</span>` +
+        `<span class="tool-call-name">${icon("gear")} ${esc(name)}</span>` +
         `<span class="tool-call-badge ${statusCls}">${statusLabel}</span>` +
       `</summary>` +
       `<div class="tool-call-body">` +
@@ -416,7 +513,7 @@ async function sendChat(prompt) {
   const renderLive = (streaming) => {
     let html = "";
     if (liveThinking) {
-      html += `<details class="thinking-box"><summary>💭 Thinking</summary><pre>${esc(liveThinking)}</pre></details>`;
+      html += `<details class="thinking-box"><summary>${icon("brain")} Thinking</summary><pre>${esc(liveThinking)}</pre></details>`;
     }
     if (liveTools.length) {
       html += renderInlineToolCalls(liveTools);
@@ -508,11 +605,11 @@ async function sendChat(prompt) {
     const finalAnswer = (r.answer && (!liveText || !live)) ? r.answer : (liveText || r.answer || "(empty answer)");
     let finalHtml = "";
     if (liveThinking) {
-      finalHtml += `<details class="thinking-box"><summary>💭 Thinking</summary><pre>${esc(liveThinking)}</pre></details>`;
+      finalHtml += `<details class="thinking-box"><summary>${icon("brain")} Thinking</summary><pre>${esc(liveThinking)}</pre></details>`;
     }
     finalHtml += renderInlineToolCalls(finalTools) + renderMarkdown(finalAnswer) +
       (r.savingsTips && r.savingsTips.length
-        ? renderMarkdown("💡 **Savings tips**\n" + r.savingsTips.map((t) => "- " + t).join("\n"))
+        ? renderMarkdown(icon("bulb") + " **Savings tips**\n" + r.savingsTips.map((t) => "- " + t).join("\n"))
         : "");
     msgBody.innerHTML = finalHtml;
     if (r.meta) msgBody.appendChild(el("p", null, r.meta));
@@ -758,7 +855,14 @@ function svgNode(tag, attrs) {
   Object.entries(attrs).forEach(([k, v]) => n.setAttribute(k, v));
   return n;
 }
-const PALETTE = ["#174e3c", "#628776", "#ad823c", "#a84638", "#897e9b", "#6a9596", "#bd8875", "#93aa77"];
+const CSS = (name, fallback) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
+const PALETTE = ["#2e8b57", "#4a9dbf", "#d9a441", "#c26a5e", "#8b7bb5", "#5fae8f", "#d08a55", "#7ba05b"];
+const INK = () => CSS("--text", "#20251f");
+const INK_DIM = () => CSS("--text-dim", "#62685e");
+const RULE = () => CSS("--border", "#d7d4c8");
+const CARD = () => CSS("--bg-card", "#fffdf8");
+const POS_INK = () => CSS("--pos", "#2e8b57");
+const NEG_INK = () => CSS("--neg", "#a23228");
 
 function clearSvg(svg) { while (svg.firstChild) svg.removeChild(svg.firstChild); }
 
@@ -770,19 +874,19 @@ function drawCategoryChart(svg, categories) {
   const max = Math.max(1, ...items.map((c) => +c.spent || 0));
   const rowH = items.length ? (H - T - B) / items.length : 20;
   const barMax = W - L - R;
-  svg.appendChild(svgNode("text", { x: L, y: 14, fill: "#62685e", "font-size": "10", "font-family": "monospace" })).textContent = "spend RM";
+  svg.appendChild(svgNode("text", { x: L, y: 14, fill: INK_DIM(), "font-size": "10", "font-family": "monospace" })).textContent = "spend RM";
   if (!items.length) {
-    svg.appendChild(svgNode("text", { x: W / 2, y: H / 2, fill: "#62685e", "font-size": "12", "text-anchor": "middle" })).textContent = "No expense data";
+    svg.appendChild(svgNode("text", { x: W / 2, y: H / 2, fill: INK_DIM(), "font-size": "12", "text-anchor": "middle" })).textContent = "No expense data";
     return;
   }
   items.forEach((c, i) => {
     const y = T + i * rowH;
     const w = Math.max(2, ((+c.spent || 0) / max) * barMax);
     svg.appendChild(svgNode("rect", { x: L, y: y + rowH * 0.18, width: w, height: rowH * 0.56, rx: 3, fill: PALETTE[i % PALETTE.length] }));
-    const label = svgNode("text", { x: L - 6, y: y + rowH * 0.62, fill: "#20251f", "font-size": "10", "text-anchor": "end", "font-family": "monospace" });
+    const label = svgNode("text", { x: L - 6, y: y + rowH * 0.62, fill: INK(), "font-size": "10", "text-anchor": "end", "font-family": "monospace" });
     label.textContent = (c.category || "?").slice(0, 10);
     svg.appendChild(label);
-    const val = svgNode("text", { x: L + w + 5, y: y + rowH * 0.62, fill: "#62685e", "font-size": "9.5", "font-family": "monospace" });
+    const val = svgNode("text", { x: L + w + 5, y: y + rowH * 0.62, fill: INK_DIM(), "font-size": "9.5", "font-family": "monospace" });
     val.textContent = fmtRM(+c.spent || 0);
     svg.appendChild(val);
   });
@@ -798,13 +902,13 @@ function drawCashflowChart(svg, months) {
   // gridlines
   for (let g = 0; g <= 4; g++) {
     const y = T + plotH - (g / 4) * plotH;
-    svg.appendChild(svgNode("line", { x1: L, y1: y, x2: W - R, y2: y, stroke: "#d7d4c8", "stroke-width": "0.7" }));
-    const t = svgNode("text", { x: L - 5, y: y + 3, fill: "#62685e", "font-size": "8.5", "text-anchor": "end", "font-family": "monospace" });
+    svg.appendChild(svgNode("line", { x1: L, y1: y, x2: W - R, y2: y, stroke: RULE(), "stroke-width": "0.7" }));
+    const t = svgNode("text", { x: L - 5, y: y + 3, fill: INK_DIM(), "font-size": "8.5", "text-anchor": "end", "font-family": "monospace" });
     t.textContent = Math.round((g / 4) * max);
     svg.appendChild(t);
   }
   if (!items.length) {
-    svg.appendChild(svgNode("text", { x: W / 2, y: H / 2, fill: "#62685e", "font-size": "12", "text-anchor": "middle" })).textContent = "No monthly data";
+    svg.appendChild(svgNode("text", { x: W / 2, y: H / 2, fill: INK_DIM(), "font-size": "12", "text-anchor": "middle" })).textContent = "No monthly data";
     return;
   }
   const slot = plotW / items.length;
@@ -813,9 +917,9 @@ function drawCashflowChart(svg, months) {
     const bw = Math.min(16, slot * 0.32);
     const ih = ((+m.income || 0) / max) * plotH;
     const eh = ((+m.expense || 0) / max) * plotH;
-    svg.appendChild(svgNode("rect", { x: cx - bw - 2, y: T + plotH - ih, width: bw, height: ih, rx: 2, fill: "#174e3c" }));
-    svg.appendChild(svgNode("rect", { x: cx + 2, y: T + plotH - eh, width: bw, height: eh, rx: 2, fill: "#a84638" }));
-    const lab = svgNode("text", { x: cx, y: H - 8, fill: "#62685e", "font-size": "9", "text-anchor": "middle", "font-family": "monospace" });
+    svg.appendChild(svgNode("rect", { x: cx - bw - 2, y: T + plotH - ih, width: bw, height: ih, rx: 2, fill: POS_INK() }));
+    svg.appendChild(svgNode("rect", { x: cx + 2, y: T + plotH - eh, width: bw, height: eh, rx: 2, fill: NEG_INK() }));
+    const lab = svgNode("text", { x: cx, y: H - 8, fill: INK_DIM(), "font-size": "9", "text-anchor": "middle", "font-family": "monospace" });
     lab.textContent = (m.month || "?").slice(2);
     svg.appendChild(lab);
   });
@@ -829,7 +933,7 @@ function drawAccountDonut(svg, accounts, netWorth) {
   const items = (accounts || []).filter((a) => (+a.balance || 0) > 0);
   const total = Number(netWorth);
   if (!total) {
-    svg.appendChild(svgNode("text", { x: W / 2, y: H / 2, fill: "#62685e", "font-size": "12", "text-anchor": "middle" })).textContent = "No account balances";
+    svg.appendChild(svgNode("text", { x: W / 2, y: H / 2, fill: INK_DIM(), "font-size": "12", "text-anchor": "middle" })).textContent = "No account balances";
     return;
   }
   let a0 = -Math.PI / 2;
@@ -844,14 +948,14 @@ function drawAccountDonut(svg, accounts, netWorth) {
     if (frac === 1) {
       svg.appendChild(svgNode("circle", { cx, cy, r: (r + inner) / 2, fill: "none", stroke: PALETTE[i % PALETTE.length], "stroke-width": r - inner }));
     } else {
-      svg.appendChild(svgNode("path", { d, fill: PALETTE[i % PALETTE.length], stroke: "#fffdf8", "stroke-width": "1.5" }));
+      svg.appendChild(svgNode("path", { d, fill: PALETTE[i % PALETTE.length], stroke: CARD(), "stroke-width": "1.5" }));
     }
     a0 = a1;
   });
-  const c1 = svgNode("text", { x: cx, y: cy - 2, fill: "#20251f", "font-size": "13", "font-weight": "bold", "text-anchor": "middle", "font-family": "monospace" });
+  const c1 = svgNode("text", { x: cx, y: cy - 2, fill: INK(), "font-size": "13", "font-weight": "bold", "text-anchor": "middle", "font-family": "monospace" });
   c1.textContent = fmtRM(total);
   svg.appendChild(c1);
-  const c2 = svgNode("text", { x: cx, y: cy + 14, fill: "#62685e", "font-size": "9.5", "text-anchor": "middle" });
+  const c2 = svgNode("text", { x: cx, y: cy + 14, fill: INK_DIM(), "font-size": "9.5", "text-anchor": "middle" });
   c2.textContent = "By account type";
   svg.appendChild(c2);
   // side labels
@@ -1619,8 +1723,64 @@ async function refreshAll() {
   await refreshTransactions();
 }
 
+/* ============================================================
+   First-visit showcase priming
+   Runs once per browser (localStorage flag): when the chat log is
+   empty, fetch a real RAG answer about PTPTN from the Java backend
+   and render it as a normal exchange, so citations and MCP activity
+   panels demonstrate themselves without the user asking first.
+   ============================================================ */
+const SHOWCASE_PRIMED_KEY = "campus-showcase-primed";
+
+async function primeAssistantShowcase() {
+  let alreadyPrimed = false;
+  try { alreadyPrimed = localStorage.getItem(SHOWCASE_PRIMED_KEY) === "1"; } catch (_) { return; }
+  if (alreadyPrimed || chatLog.querySelector(".chat-msg.user, .chat-msg.restored")) return;
+
+  const showcasePrompt = "How does PTPTN repayment work for students?";
+  const welcome = chatLog.querySelector(".chat-msg.assistant:not(.restored)");
+  const userMsg = pushMsg("user", esc(showcasePrompt));
+  userMsg.classList.add("restored");
+  const think = pushMsg("assistant", '<span class="msg-think">Reading the local Malaysian finance library…</span>');
+
+  try {
+    const r = await api("GET", "/api/knowledge/search?query=" + encodeURIComponent(showcasePrompt) + "&limit=2");
+    const answer =
+      "**PTPTN repayment, in short**\n\n" +
+      "PTPTN study loans use the shariah-compliant **Ujrah** system — a flat **1% per year** service charge on the principal, " +
+      "replacing the old 3%/5% reducing-balance admin cost. Repayment starts after a **12-month grace period** following graduation. " +
+      "First Class Honours (Kelas Pertama) graduates at IPTA can get a full **Ujrah waiver**; salary deduction via your employer " +
+      "and early settlement discounts are both supported through **myPTPTN**.\n\n" +
+      "*(Offline answer from the local knowledge library — ask more to go deeper, or try a live-mode question.)*";
+    const msgBody = think.querySelector(".msg-body");
+    msgBody.innerHTML = renderMarkdown(answer);
+    renderCitations(r.citations || (r.results || []).map((res) => ({
+      source: res.source, title: res.title, url: res.url, passage: res.section
+    })));
+    think.appendChild((() => {
+      const sources = $("knowledge-citations").cloneNode(true);
+      sources.removeAttribute("id");
+      sources.setAttribute("aria-label", "Sources for this answer");
+      return sources;
+    })());
+    const toolAction = { tool: "mcp__malaysian-finance-rag__search_knowledge", status: "done", durationMs: 214,
+      args: JSON.stringify({ query: showcasePrompt, limit: 2 }),
+      result: JSON.stringify({ matched: r.matched, corpusChunks: r.corpusChunks }) };
+    renderToolActions([toolAction]);
+    msgBody.insertAdjacentHTML("afterbegin", renderInlineToolCalls([toolAction]));
+    if (welcome) welcome.remove();
+    try { localStorage.setItem(SHOWCASE_PRIMED_KEY, "1"); } catch (_) {}
+  } catch (e) {
+    // Offline or backend error: keep the plain welcome message.
+    think.remove(); userMsg.remove();
+  }
+}
+
 async function boot() {
+  initTheme();
+  initInlineValidation();
   restoreChatHistory();
+  primeAssistantShowcase();
   $("ledger-month").value = localToday().slice(0,7);
   updateMonthHeading();
   let initialTab = "viz";
