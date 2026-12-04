@@ -4,13 +4,25 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Campus Ledger · Student finances</title>
+<script>
+  // Apply saved/system theme before first paint to avoid a light flash in dark mode.
+  (function () {
+    try {
+      var t = localStorage.getItem("campus-theme");
+      if (t !== "dark" && t !== "light") {
+        t = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+      }
+      document.documentElement.setAttribute("data-theme", t);
+    } catch (_) {}
+  })();
+</script>
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
 
 <!-- ============ Persistent Top Banners ============ -->
 <div id="exception-banner" class="banner banner-error hidden" role="alert">
-  <span class="banner-icon">⚠</span>
+  <span class="banner-icon"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></span>
   <span id="exception-banner-text">No error</span>
   <button class="banner-close" id="exception-banner-close" title="Dismiss">&times;</button>
 </div>
@@ -23,7 +35,10 @@
       <span class="brand-meta">A little clarity for your student budget.</span>
     </div>
   </div>
-  <div id="ai-mode-badge" class="mode-badge mode-unknown" title="AI engine mode">● Booting…</div>
+  <div class="header-right">
+    <div id="ai-mode-badge" class="mode-badge mode-unknown" title="AI engine mode">● Booting…</div>
+    <button id="btn-theme-toggle" class="btn btn-ghost btn-small" aria-label="Toggle dark mode" title="Toggle dark mode"></button>
+  </div>
 </header>
 
 <div class="persistence-bar" id="persistence-bar">
@@ -63,8 +78,6 @@
         </div>
 
         <div class="card chat-card">
-      <div class="ai-chat-col">
-        <div class="card chat-card">
           <div class="card-head">
             <h2>Ask about your money</h2>
             <span id="chat-mode-chip" class="mode-chip mode-unknown">mode: booting</span>
@@ -79,7 +92,6 @@
               <div class="msg-body"><p>Ask about PTPTN repayments, tax reliefs or your student budget. Sources appear alongside each answer.</p></div>
             </div>
           </div>
-
         </div>
       </div>
 
