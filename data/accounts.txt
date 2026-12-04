@@ -1,3 +1,3 @@
-SAVINGS|A001|Maybank Student Savings|5846.56|50.00
-STUDENT_EWALLET|A002|Touch n Go eWallet|99.00|
+SAVINGS|A001|Maybank Student Savings|5746.56|50.00
+STUDENT_EWALLET|A002|Touch n Go eWallet|124.00|
 STABLECOIN|A003|USDT Stablecoin Wallet|359.00|
