@@ -33,6 +33,7 @@ out/
 out-test/
 target/
 build/
+data/personas/
 .idea/
 .vscode/
 node_modules/
