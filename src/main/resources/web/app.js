@@ -1768,6 +1768,276 @@ $("banking-task").addEventListener("change", event => {
     panel.hidden = panel.dataset.bankingTask !== event.target.value;
   }
 });
+
+/* ---------- TAB 3: personas + director mode ---------- */
+
+let personaActive = null;
+let directorPlaying = false;
+
+async function refreshPersonas() {
+  try {
+    const data = await api("GET", "/api/system/personas");
+    personaActive = data.active;
+    renderPersonaChip(data);
+    renderPersonaCards(data);
+    $("director-card").hidden = !data.active;
+    if (data.active) refreshDirector();
+  } catch (e) { /* banner already shown by api() */ }
+}
+
+function renderPersonaChip(data) {
+  const chip = $("persona-chip");
+  const note = $("persona-active-note");
+  const active = data.active;
+  chip.classList.toggle("hidden", !active);
+  note.classList.toggle("hidden", !active);
+  if (!active) return;
+  const persona = (data.personas || []).find(p => p.id === active);
+  const label = persona ? persona.name : active;
+  $("persona-chip-text").textContent = `Demo: ${label} — your data is safe`;
+  $("persona-active-text").textContent = `Demo persona active: ${label}. Your own ledger is untouched and can be restored any time.`;
+}
+
+function renderPersonaCards(data) {
+  const grid = $("persona-grid");
+  grid.textContent = "";
+  for (const p of data.personas || []) {
+    const card = document.createElement("div");
+    card.className = "persona-card" + (p.id === data.active ? " persona-card-active" : "");
+    const title = document.createElement("h4");
+    title.textContent = p.name;
+    const desc = document.createElement("p");
+    desc.className = "persona-desc";
+    desc.textContent = p.description;
+    const stats = document.createElement("p");
+    stats.className = "persona-stats";
+    stats.textContent = `${p.accounts} accounts · ${p.transactions} transactions · ${p.budgets} budgets`
+      + (p.loans ? ` · ${p.loans} loans` : "") + (p.payees ? ` · ${p.payees} payees` : "");
+    const actions = document.createElement("div");
+    actions.className = "form-actions";
+    const loadBtn = document.createElement("button");
+    loadBtn.type = "button";
+    loadBtn.className = "btn btn-primary";
+    loadBtn.textContent = p.id === data.active ? "Reload demo" : "Load demo";
+    loadBtn.addEventListener("click", () => activatePersona(p));
+    const resetBtn = document.createElement("button");
+    resetBtn.type = "button";
+    resetBtn.className = "btn btn-ghost";
+    resetBtn.textContent = "Reset demo";
+    resetBtn.title = "Rebuild this demo from its factory template";
+    resetBtn.addEventListener("click", () => resetPersona(p));
+    actions.append(loadBtn, resetBtn);
+    card.append(title, desc, stats, actions);
+    grid.append(card);
+  }
+}
+
+async function activatePersona(p) {
+  if (!confirm(`Switch to the ${p.name} demo ledger? Your own data is kept safe and untouched.`)) return;
+  try {
+    await api("POST", "/api/system/personas", {action: "activate", persona: p.id, confirm: true});
+    hideExceptionBanner();
+    await refreshAll();
+    await refreshPersonas();
+  } catch (e) { /* banner already shown by api() */ }
+}
+
+async function resetPersona(p) {
+  if (!confirm(`Reset the ${p.name} demo to its original state? Changes made inside this demo will be discarded.`)) return;
+  try {
+    await api("POST", "/api/system/personas", {action: "reset", persona: p.id, confirm: true});
+    hideExceptionBanner();
+    await refreshAll();
+    await refreshPersonas();
+  } catch (e) { /* banner already shown by api() */ }
+}
+
+async function restoreOwnData() {
+  try {
+    await api("POST", "/api/system/personas", {action: "restore", confirm: true});
+    hideExceptionBanner();
+    $("director-card").hidden = true;
+    await refreshAll();
+    await refreshPersonas();
+  } catch (e) { /* banner already shown by api() */ }
+}
+
+$("btn-persona-restore").addEventListener("click", restoreOwnData);
+$("btn-chip-restore").addEventListener("click", restoreOwnData);
+$("btn-persona-reset-active").addEventListener("click", () => {
+  if (!personaActive) return;
+  const p = {id: personaActive, name: personaActive};
+  resetPersona(p);
+});
+
+/* ---------- director mode: trigger console + event log + approval gate ---------- */
+
+const DIRECTOR_EVENTS = [
+  {id: "shopee_payment", label: "🟢 New Shopee payment"},
+  {id: "customer_refund", label: "🔴 Customer refund"},
+  {id: "unusual_transfer", label: "⚠️ Unusual transfer"},
+  {id: "pay_supplier", label: "📦 Pay supplier"},
+  {id: "ads_spend", label: "📢 Ads spend"}
+];
+
+function renderDirectorTriggers() {
+  const wrap = $("director-triggers");
+  wrap.textContent = "";
+  for (const ev of DIRECTOR_EVENTS) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "btn btn-ghost director-trigger";
+    btn.textContent = ev.label;
+    btn.addEventListener("click", () => directorAction({action: "trigger", event: ev.id}));
+    wrap.append(btn);
+  }
+}
+
+async function refreshDirector() {
+  try {
+    const s = await api("GET", "/api/system/personas/director");
+    if (!s.active) { $("director-card").hidden = true; return; }
+    $("director-card").hidden = false;
+    directorPlaying = !!s.autoplay;
+    $("chk-director-autoplay").checked = directorPlaying;
+    $("chk-director-random").checked = !!s.randomize;
+    renderDirectorLog(s.log || []);
+    renderDirectorPending(s.pending);
+    if (s.nextEvent) {
+      $("btn-director-next").textContent = `Next event: ${s.nextEvent.label} ${s.nextEvent.about}`;
+    } else {
+      $("btn-director-next").textContent = "Next event";
+    }
+    // Rebuild the chip text from scratch each poll so the playing indicator never stacks.
+    const chipLabel = $("persona-chip-text").textContent.split(" · Director:")[0];
+    $("persona-chip-text").textContent = directorPlaying
+      ? chipLabel + " · Director: playing"
+      : chipLabel;
+  } catch (e) { /* banner already shown by api() */ }
+}
+
+const DIRECTOR_KIND_BADGES = {
+  event: "·",
+  recorded: "Recorded",
+  pending: "Pending",
+  approved: "Approved",
+  rejected: "Rejected",
+  director: ""
+};
+
+let lastLogLength = 0;
+let freshTxId = null;
+
+function renderDirectorLog(entries) {
+  const log = $("director-log");
+  log.textContent = "";
+  if (!entries.length) {
+    const hint = document.createElement("p");
+    hint.className = "form-hint";
+    hint.textContent = "No events yet. Trigger an event or enable autoplay to start the simulation.";
+    log.append(hint);
+    lastLogLength = 0;
+    return;
+  }
+  for (const entry of entries) {
+    const p = document.createElement("p");
+    const badge = DIRECTOR_KIND_BADGES[entry.kind] !== undefined ? DIRECTOR_KIND_BADGES[entry.kind] : "";
+    p.className = "director-log-entry director-log-" + (entry.kind || "event");
+    if (badge && entry.kind !== "event") {
+      const b = document.createElement("span");
+      b.className = "director-badge director-badge-" + entry.kind;
+      b.textContent = badge;
+      p.append(b);
+    }
+    p.append(entry.text || "");
+    if (entry.balanceBefore && entry.balanceAfter) {
+      const chip = document.createElement("span");
+      chip.className = "director-balance";
+      chip.textContent = ` RM ${entry.balanceBefore} → RM ${entry.balanceAfter}`;
+      p.append(chip);
+    }
+    // Fresh entries flash so the user can spot what just changed.
+    if (entries.length > lastLogLength || (freshTxId && entry.txId === freshTxId)) {
+      p.classList.add("director-fresh");
+    }
+    // Recorded entries deep-link to the matching transaction row in the Ledger tab.
+    if (entry.txId) {
+      p.classList.add("director-log-clickable");
+      p.title = "View this transaction in the Ledger tab";
+      p.tabIndex = 0;
+      const jump = () => jumpToTransaction(entry.txId);
+      p.addEventListener("click", jump);
+      p.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); jump(); } });
+    }
+    log.append(p);
+  }
+  lastLogLength = entries.length;
+  freshTxId = null;
+  log.scrollTop = log.scrollHeight;
+}
+
+/** Deep-link: reuse the app's own transaction reveal; a 404 means the entry belongs to another persona. */
+async function jumpToTransaction(txId) {
+  if (typeof revealTransaction !== "function") { selectTab("viz"); return; }
+  try {
+    await api("GET", "/api/transactions/" + encodeURIComponent(txId));
+    await revealTransaction(txId);
+  } catch (e) {
+    // The transaction lives in a different demo persona's directory; show a friendly note instead of the error banner.
+    hideExceptionBanner();
+    const log = $("director-log");
+    const note = document.createElement("p");
+    note.className = "form-hint";
+    note.textContent = "That transaction belongs to another persona's demo. Switch back to that persona to view it.";
+    log.prepend(note);
+    setTimeout(() => note.remove(), 6000);
+  }
+}
+
+function renderDirectorPending(pending) {
+  const box = $("director-pending");
+  box.classList.toggle("hidden", !pending);
+  if (pending) {
+    $("director-pending-text").textContent = `${pending.label} · RM${pending.amount} — not recorded yet`;
+  }
+}
+
+async function directorAction(body) {
+  try {
+    await api("POST", "/api/system/personas/director", body);
+    hideExceptionBanner();
+    await refreshAll();
+    await refreshDirector();
+  } catch (e) { /* banner already shown by api() */ }
+}
+
+$("btn-director-next").addEventListener("click", () => directorAction({action: "next"}));
+$("chk-director-autoplay").addEventListener("change", event => {
+  directorAction({action: "autoplay", on: event.target.checked});
+});
+$("chk-director-random").addEventListener("change", event => {
+  directorAction({action: "randomize", on: event.target.checked});
+});
+$("btn-director-approve").addEventListener("click", async () => {
+  try {
+    await api("POST", "/api/system/personas/director/approve", {});
+    hideExceptionBanner();
+    await refreshAll();
+    await refreshDirector();
+  } catch (e) { /* banner already shown by api() */ }
+});
+$("btn-director-reject").addEventListener("click", async () => {
+  try {
+    await api("POST", "/api/system/personas/director/reject", {});
+    hideExceptionBanner();
+    await refreshDirector();
+  } catch (e) { /* banner already shown by api() */ }
+});
+
+renderDirectorTriggers();
+setInterval(() => { if (personaActive) refreshDirector(); }, 5000);
+refreshPersonas();
+
 $("btn-first-account").addEventListener("click", () => {
   $("btn-add-account").click();
   $("account-form").scrollIntoView({block:"center"});

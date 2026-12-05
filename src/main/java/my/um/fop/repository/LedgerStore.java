@@ -17,18 +17,29 @@ public final class LedgerStore {
     private static final String[] FILES = {"accounts.txt", "transactions.txt", "budgets.txt", "loans.txt", "payees.txt"};
     private static final int LEGACY_TABLE_COUNT = 3;
     private static final String DEFERRED_COMMIT = "Commit recorded; finishing on next request: ";
-    private final File directory;
-    private final File pending;
-    private final File bankFormat;
-    private final File stagedBankFormat;
+    private File directory;
+    private File pending;
+    private File bankFormat;
+    private File stagedBankFormat;
     private boolean snapshotExpected;
     private String lastLoad, lastSave, lastSaveError;
 
     public LedgerStore(File directory) {
-        this.directory = directory;
+        retarget(directory);
+    }
+
+    /**
+     * Switches the active data directory for persona demos. The caller reloads state afterwards;
+     * no save is attempted on the old directory, so switching never mutates the operator's files.
+     */
+    public synchronized void retarget(File newDirectory) {
+        this.directory = newDirectory;
         this.pending = new File(directory, ".finance-pending");
         this.bankFormat = new File(directory, ".finance-v2");
         this.stagedBankFormat = new File(directory, ".finance-v2.tmp");
+        lastSave = null;
+        lastSaveError = null;
+        snapshotExpected = false;
     }
 
     public boolean needsRecovery() { return pending.exists(); }
