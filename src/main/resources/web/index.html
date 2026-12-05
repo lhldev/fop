@@ -470,19 +470,8 @@
     <span class="sim-banner-icon" aria-hidden="true">🧪</span>
     <span><strong>Simulated data</strong> · No bank connection or real money movement. Events below are demo fixtures processed by built-in rules.</span>
   </div>
-  <div class="card ledger-card" id="demos-card">
-    <div class="card-head">
-      <h2>Scenario Demos</h2>
-    </div>
-    <p class="form-hint">Pick a persona to load a ready-made ledger and explore the app as that user, or let the director play the scenario for you. Your own data files are never modified while a demo is active.</p>
-    <div id="persona-active-note" class="persona-active-note hidden" role="status">
-      <span id="persona-active-text">Demo active</span>
-      <button type="button" id="btn-persona-restore" class="btn btn-ghost btn-small">Return to my data</button>
-      <button type="button" id="btn-persona-reset-active" class="btn btn-ghost btn-small" title="Reset the active demo to its factory template">Reset demo</button>
-    </div>
-    <div id="persona-grid" class="persona-grid" aria-label="Demo personas"></div>
-  </div>
-
+  <!-- When a demo is active the director console shows first (the running scenario),
+       and the persona grid sits below so switching demos stays one scroll away. -->
   <div class="card ledger-card" id="director-card" hidden>
     <div class="card-head">
       <h2>Director Mode</h2>
@@ -511,6 +500,19 @@
     <div id="director-log" class="director-log" aria-live="polite" aria-label="Simulation event log">
       <p class="form-hint">No events yet. Trigger an event or enable autoplay to start the simulation.</p>
     </div>
+  </div>
+
+  <div class="card ledger-card" id="demos-card">
+    <div class="card-head">
+      <h2>Scenario Demos</h2>
+    </div>
+    <p class="form-hint">Pick a persona to load a ready-made ledger and explore the app as that user, or let the director play the scenario for you. Your own data files are never modified while a demo is active.</p>
+    <div id="persona-active-note" class="persona-active-note hidden" role="status">
+      <span id="persona-active-text">Demo active</span>
+      <button type="button" id="btn-persona-restore" class="btn btn-ghost btn-small">Return to my data</button>
+      <button type="button" id="btn-persona-reset-active" class="btn btn-ghost btn-small" title="Reset the active demo to its factory template">Reset demo</button>
+    </div>
+    <div id="persona-grid" class="persona-grid" aria-label="Demo personas"></div>
   </div>
 </section>
 
