@@ -1343,3 +1343,54 @@ body:has(dialog[open]) .banner { z-index:6; }
   background: var(--bg-card);
   font-size: 12.5px;
 }
+
+/* ---------- director demo: clarity styles ---------- */
+.sim-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  font-size: 12.5px;
+  color: var(--text);
+}
+.sim-banner-icon { font-size: 16px; }
+
+.pending-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  background: var(--bg-card);
+  border: 1px solid #c83c28;
+  border-left: 4px solid #c83c28;
+  border-radius: var(--radius);
+}
+.pending-title { margin: 0; font-weight: 600; color: var(--text); }
+.pending-meta { margin: 0; font-size: 11.5px; color: var(--text-dim); }
+
+.director-log-entry { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.director-badge {
+  display: inline-block;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .3px;
+  text-transform: uppercase;
+}
+.director-badge-recorded { background: rgba(46,139,87,.16); color: var(--accent); border: 1px solid var(--accent); }
+.director-badge-pending  { background: rgba(200,120,20,.14); color: #b37514; border: 1px solid #b37514; }
+.director-badge-approved { background: rgba(46,139,87,.16); color: var(--accent); border: 1px solid var(--accent); }
+.director-badge-rejected { background: rgba(200,60,40,.12); color: #c83c28; border: 1px solid #c83c28; }
+.director-balance { color: var(--accent); font-weight: 700; }
+.director-log-clickable { cursor: pointer; }
+.director-log-clickable:hover { text-decoration: underline; }
+@keyframes director-flash {
+  0% { background: var(--accent-soft); }
+  100% { background: transparent; }
+}
+.director-fresh { animation: director-flash 2.5s ease-out 1; }

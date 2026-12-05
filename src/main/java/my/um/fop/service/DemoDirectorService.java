@@ -30,15 +30,19 @@ public final class DemoDirectorService {
     };
 
     private static final int LOG_LIMIT = 100;
-    private static final long[] SPEEDS_MS = {20000, 12000, 5000};
+    private static final String AUTO_RECORD_LIMIT = "1,000";
+    private static final long AUTOPLAY_INTERVAL_MS = 12000;
 
     private final LedgerService ledger;
-    private final String[] logLines = new String[LOG_LIMIT];
+    private final String[] logKinds = new String[LOG_LIMIT];
+    private final String[] logTexts = new String[LOG_LIMIT];
+    private final String[] logTxIds = new String[LOG_LIMIT];
+    private final String[] logBefore = new String[LOG_LIMIT];
+    private final String[] logAfter = new String[LOG_LIMIT];
     private int logCount;
     private String activePersona;
     private boolean randomize;
     private boolean autoplay;
-    private int speedIndex = 1;
     private int scriptPosition;
     private String pendingEventId;
     private String pendingAmount;
@@ -75,7 +79,6 @@ public final class DemoDirectorService {
         StringBuilder json = new StringBuilder(512);
         json.append("{\"active\":true,\"persona\":").append(quote(activePersona))
             .append(",\"autoplay\":").append(autoplay)
-            .append(",\"speedMs\":").append(SPEEDS_MS[speedIndex])
             .append(",\"randomize\":").append(randomize)
             .append(",\"scriptPosition\":").append(scriptPosition)
             .append(",\"nextEvent\":").append(nextEventPreview())
@@ -114,7 +117,6 @@ public final class DemoDirectorService {
             case "autoplay" -> {
                 String on = fields.getBoolean("on");
                 if ("true".equals(on)) {
-                    applySpeed(fields.get("speedMs"));
                     startAutoplay();
                 } else if ("false".equals(on)) {
                     stopAutoplay();
@@ -127,7 +129,7 @@ public final class DemoDirectorService {
                 String on = fields.getBoolean("on");
                 if (on == null) throw new FinanceException(400, "Randomize requires \"on\": true or false.");
                 randomize = "true".equals(on);
-                log("Director: randomize " + (randomize ? "on — events shuffle and amounts vary" : "off — deterministic script"));
+                log("director", "Director: randomize " + (randomize ? "on — events shuffle and amounts vary" : "off — deterministic script"), null, null, null);
             }
             default -> throw new FinanceException(400, "Unknown director action: " + action);
         }
@@ -138,7 +140,7 @@ public final class DemoDirectorService {
     public synchronized String approve() throws java.io.IOException {
         if (pendingEventId == null) throw new FinanceException(422, "Nothing is waiting for approval.");
         String[] event = findEvent(pendingEventId);
-        log("Approved: you accepted the " + event[1].toLowerCase() + " — now recording it");
+        log("approved", "Approved: you accepted the " + event[1].toLowerCase() + " — recording it now", null, null, null);
         String result = commit(event, pendingAmount);
         clearPending();
         return result;
@@ -147,7 +149,7 @@ public final class DemoDirectorService {
     /** Rejects the pending unusual transfer: discarded, nothing committed. */
     public synchronized String reject() {
         if (pendingEventId == null) throw new FinanceException(422, "Nothing is waiting for approval.");
-        log("Rejected: the unusual transfer was discarded — the ledger was never changed");
+        log("rejected", "Rejected: discarded — nothing was recorded, the ledger is unchanged", null, null, null);
         clearPending();
         return status();
     }
@@ -174,16 +176,20 @@ public final class DemoDirectorService {
         String category = classify(event);
         String accountId = accountIdFor(event);
         String description = descriptionFor(event, amount);
+        String balanceBefore = balanceOf(accountId);
         FinanceInput input = new FinanceInput("{\"accountId\":\"" + accountId + "\",\"type\":\"" + event[2]
             + "\",\"category\":\"" + category + "\",\"amount\":\"" + amount + "\",\"date\":\"" + java.time.LocalDate.now() + "\""
             + ",\"description\":" + quote(description) + ",\"allowOverBudget\":true}");
         try {
             String result = ledger.directorCommit(input);
-            log("Event: " + event[1] + " RM" + amount);
-            log("Recorded: classified as " + category + " → entered the demo ledger (" + accountName(accountId) + ")");
+            String txId = extractJsonString(result, "id");
+            String balanceAfter = balanceOf(accountId);
+            log("event", "Event: " + event[1] + " RM" + amount, txId, balanceBefore, balanceAfter);
+            log("recorded", "Recorded: classified as " + category + " → entered the demo ledger ("
+                + accountName(accountId) + ", balance RM" + balanceBefore + " → RM" + balanceAfter + ")", txId, null, null);
             return result;
         } catch (FinanceException ex) {
-            log("Event: " + event[1] + " RM" + amount + " — rejected by backend: " + ex.getMessage());
+            log("event", "Event: " + event[1] + " RM" + amount + " — rejected by backend: " + ex.getMessage(), null, null, null);
             throw ex;
         }
     }
@@ -191,8 +197,9 @@ public final class DemoDirectorService {
     private void stagePending(String[] event, String amount) {
         pendingEventId = event[0];
         pendingAmount = amount;
-        log("Event: " + event[1] + " RM" + amount);
-        log("Pending: too large to auto-record — waiting for your approval (nothing entered the ledger yet)");
+        log("event", "Event: " + event[1] + " RM" + amount, null, null, null);
+        log("pending", "Pending: the amount exceeds the auto-record limit (RM" + AUTO_RECORD_LIMIT
+            + "), so it is paused for approval — not recorded yet", null, null, null);
     }
 
     private void clearPending() {
@@ -203,41 +210,20 @@ public final class DemoDirectorService {
     private synchronized void startAutoplay() {
         autoplay = true;
         ticking.set(true);
-        log("Director: autoplay on (" + (SPEEDS_MS[speedIndex] / 1000) + "s per event)");
-    }
-
-    /** Maps a requested speed in milliseconds onto the closest supported speed slot. */
-    private void applySpeed(String speedMs) {
-        if (speedMs == null || speedMs.isBlank()) return;
-        long requested;
-        try {
-            requested = Long.parseLong(speedMs.trim());
-        } catch (NumberFormatException ex) {
-            throw new FinanceException(400, "speedMs must be a number of milliseconds.");
-        }
-        int best = 0;
-        long bestGap = Long.MAX_VALUE;
-        for (int i = 0; i < SPEEDS_MS.length; i++) {
-            long gap = Math.abs(SPEEDS_MS[i] - requested);
-            if (gap < bestGap) {
-                bestGap = gap;
-                best = i;
-            }
-        }
-        speedIndex = best;
+        log("director", "Director: autoplay on (" + (AUTOPLAY_INTERVAL_MS / 1000) + "s per event)", null, null, null);
     }
 
     private synchronized void stopAutoplay() {
-        if (autoplay) log("Director: autoplay off");
+        if (autoplay) log("director", "Director: autoplay off", null, null, null);
         autoplay = false;
     }
 
-    /** Timer tick: fires one event per speed interval while autoplay is on and a persona is active. */
+    /** Timer tick: fires one event per interval while autoplay is on and a persona is active. */
     private void tick() {
         if (!ticking.compareAndSet(true, false)) return;
         try {
             // Wait out the interval first; re-arm only when autoplay survived the whole wait.
-            long deadline = System.currentTimeMillis() + SPEEDS_MS[speedIndex];
+            long deadline = System.currentTimeMillis() + AUTOPLAY_INTERVAL_MS;
             while (System.currentTimeMillis() < deadline) {
                 Thread.sleep(250);
                 synchronized (this) {
@@ -249,7 +235,7 @@ public final class DemoDirectorService {
                     // Autoplay pauses while a transfer waits for approval so the pending state stays unambiguous.
                     if (pendingEventId != null) {
                         if (tickingHoldoff++ % 20 == 0) {
-                            log("Autoplay paused: an event is waiting for your approval");
+                            log("director", "Autoplay paused: an event is waiting for your approval", null, null, null);
                         }
                         ticking.set(true);
                         return;
@@ -259,7 +245,7 @@ public final class DemoDirectorService {
                     try {
                         fire(event);
                     } catch (Exception ex) {
-                        log("Director: autoplay event failed — " + ex.getMessage());
+                        log("director", "Director: autoplay event failed — " + ex.getMessage(), null, null, null);
                     }
                     // Re-arm only after the event fired, so exactly one tick chain ever runs.
                     if (autoplay && activePersona != null && pendingEventId == null) ticking.set(true);
@@ -357,21 +343,38 @@ public final class DemoDirectorService {
         if (pendingEventId == null) return "null";
         String[] event = findEvent(pendingEventId);
         return "{\"id\":" + quote(pendingEventId) + ",\"label\":" + quote(event[1])
-            + ",\"amount\":\"" + pendingAmount + "\"}";
+            + ",\"amount\":\"" + pendingAmount + "\",\"source\":\"simulated event\"}";
     }
 
-    private void log(String line) {
-        String stamped = LocalTime.now().withNano(0) + " · " + line;
+    /** Adds one structured timeline entry; kind drives the GUI styling and icon. */
+    private void log(String kind, String text, String txId, String balanceBefore, String balanceAfter) {
         if (logCount == LOG_LIMIT) {
-            for (int i = 0; i < LOG_LIMIT - 1; i++) logLines[i] = logLines[i + 1];
+            for (int i = 0; i < logCount - 1; i++) {
+                logKinds[i] = logKinds[i + 1];
+                logTexts[i] = logTexts[i + 1];
+                logTxIds[i] = logTxIds[i + 1];
+                logBefore[i] = logBefore[i + 1];
+                logAfter[i] = logAfter[i + 1];
+            }
             logCount--;
         }
-        logLines[logCount++] = stamped;
+        logKinds[logCount] = kind;
+        logTexts[logCount] = LocalTime.now().withNano(0) + " · " + text;
+        logTxIds[logCount] = txId;
+        logBefore[logCount] = balanceBefore;
+        logAfter[logCount] = balanceAfter;
+        logCount++;
     }
 
     private void clearLog() {
         logCount = 0;
-        for (int i = 0; i < LOG_LIMIT; i++) logLines[i] = null;
+        for (int i = 0; i < LOG_LIMIT; i++) {
+            logKinds[i] = null;
+            logTexts[i] = null;
+            logTxIds[i] = null;
+            logBefore[i] = null;
+            logAfter[i] = null;
+        }
     }
 
     private String logJson(int limit) {
@@ -381,9 +384,38 @@ public final class DemoDirectorService {
         boolean first = true;
         for (int i = from; i < logCount; i++) {
             if (!first) json.append(",");
-            json.append(quote(logLines[i]));
+            json.append("{\"kind\":").append(quote(logKinds[i]))
+                .append(",\"text\":").append(quote(logTexts[i]))
+                .append(",\"txId\":").append(logTxIds[i] == null ? "null" : quote(logTxIds[i]));
+            if (logBefore[i] != null && logAfter[i] != null) {
+                json.append(",\"balanceBefore\":\"").append(logBefore[i]).append("\",\"balanceAfter\":\"").append(logAfter[i]).append("\"");
+            }
+            json.append("}");
             first = false;
         }
         return json.append("]").toString();
+    }
+
+    /** Current balance of one account as a plain string, or "?" when unreadable. */
+    private String balanceOf(String accountId) {
+        try {
+            my.um.fop.model.Account[] accounts = ledger.accountList();
+            for (int i = 0; i < accounts.length; i++) {
+                if (accounts[i].id().equals(accountId)) return accounts[i].balance().toPlainString();
+            }
+        } catch (java.io.IOException ex) {
+            return "?";
+        }
+        return "?";
+    }
+
+    /** Extracts one top-level string field from a flat JSON object without collections. */
+    private static String extractJsonString(String json, String key) {
+        String needle = "\"" + key + "\":\"";
+        int start = json.indexOf(needle);
+        if (start < 0) return null;
+        start += needle.length();
+        int end = json.indexOf('"', start);
+        return end > start ? json.substring(start, end) : null;
     }
 }
