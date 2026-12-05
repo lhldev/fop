@@ -50,6 +50,10 @@
 
 <div class="persistence-bar" id="persistence-bar">
   <span id="persistence-status-text">Persistence: loading…</span>
+  <span id="persona-chip" class="persona-chip hidden" role="status">
+    <span id="persona-chip-text">Demo</span>
+    <button type="button" id="btn-chip-restore" class="btn btn-ghost btn-small" title="Return to your own ledger">Return to my data</button>
+  </span>
   <button id="btn-reload-data" class="btn btn-ghost btn-small" title="POST /api/system/reload">Reload files</button>
 </div>
 
@@ -280,6 +284,7 @@
           <option value="loans">Loans</option>
           <option value="officer">Bank Officer</option>
           <option value="statement">Monthly Statement</option>
+          <option value="personas">Demo Personas</option>
         </select>
       </label>
       <div class="banking-grid">
@@ -450,6 +455,18 @@
             </div>
           </form>
           <div id="statement-result"></div>
+        </div>
+
+        <!-- h. Demo Personas -->
+        <div class="banking-section banking-section-wide" data-banking-task="personas" hidden>
+          <h3>Demo Personas</h3>
+          <p class="form-hint">Load a ready-made ledger to explore the app as a different user. Your own data files are never modified while a demo is active.</p>
+          <div id="persona-active-note" class="persona-active-note hidden" role="status">
+            <span id="persona-active-text">Demo active</span>
+            <button type="button" id="btn-persona-restore" class="btn btn-ghost btn-small">Return to my data</button>
+            <button type="button" id="btn-persona-reset-active" class="btn btn-ghost btn-small" title="Reset the active demo to its factory template">Reset demo</button>
+          </div>
+          <div id="persona-grid" class="persona-grid" aria-label="Demo personas"></div>
         </div>
       </div>
     </div>

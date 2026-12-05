@@ -1767,7 +1767,107 @@ $("banking-task").addEventListener("change", event => {
   for (const panel of document.querySelectorAll("[data-banking-task]")) {
     panel.hidden = panel.dataset.bankingTask !== event.target.value;
   }
+  if (event.target.value === "personas") refreshPersonas();
 });
+
+/* ---------- personas: isolated demo ledgers (activate / restore / reset) ---------- */
+
+let personaActive = null;
+
+async function refreshPersonas() {
+  try {
+    const data = await api("GET", "/api/system/personas");
+    personaActive = data.active;
+    renderPersonaChip(data);
+    renderPersonaCards(data);
+  } catch (e) { /* banner already shown by api() */ }
+}
+
+function renderPersonaChip(data) {
+  const chip = $("persona-chip");
+  const note = $("persona-active-note");
+  const active = data.active;
+  chip.classList.toggle("hidden", !active);
+  note.classList.toggle("hidden", !active);
+  if (!active) return;
+  const persona = (data.personas || []).find(p => p.id === active);
+  const label = persona ? persona.name : active;
+  $("persona-chip-text").textContent = `Demo: ${label} — your data is safe`;
+  $("persona-active-text").textContent = `Demo persona active: ${label}. Your own ledger is untouched and can be restored any time.`;
+}
+
+function renderPersonaCards(data) {
+  const grid = $("persona-grid");
+  grid.textContent = "";
+  for (const p of data.personas || []) {
+    const card = document.createElement("div");
+    card.className = "persona-card" + (p.id === data.active ? " persona-card-active" : "");
+    const title = document.createElement("h4");
+    title.textContent = p.name;
+    const desc = document.createElement("p");
+    desc.className = "persona-desc";
+    desc.textContent = p.description;
+    const stats = document.createElement("p");
+    stats.className = "persona-stats";
+    stats.textContent = `${p.accounts} accounts · ${p.transactions} transactions · ${p.budgets} budgets`
+      + (p.loans ? ` · ${p.loans} loans` : "") + (p.payees ? ` · ${p.payees} payees` : "");
+    const actions = document.createElement("div");
+    actions.className = "form-actions";
+    const loadBtn = document.createElement("button");
+    loadBtn.type = "button";
+    loadBtn.className = "btn btn-primary";
+    loadBtn.textContent = p.id === data.active ? "Reload demo" : "Load demo";
+    loadBtn.addEventListener("click", () => activatePersona(p));
+    const resetBtn = document.createElement("button");
+    resetBtn.type = "button";
+    resetBtn.className = "btn btn-ghost";
+    resetBtn.textContent = "Reset demo";
+    resetBtn.title = "Rebuild this demo from its factory template";
+    resetBtn.addEventListener("click", () => resetPersona(p));
+    actions.append(loadBtn, resetBtn);
+    card.append(title, desc, stats, actions);
+    grid.append(card);
+  }
+}
+
+async function activatePersona(p) {
+  if (!confirm(`Switch to the ${p.name} demo ledger? Your own data is kept safe and untouched.`)) return;
+  try {
+    await api("POST", "/api/system/personas", {action: "activate", persona: p.id, confirm: true});
+    hideExceptionBanner();
+    await refreshAll();
+    await refreshPersonas();
+  } catch (e) { /* banner already shown by api() */ }
+}
+
+async function resetPersona(p) {
+  if (!confirm(`Reset the ${p.name} demo to its original state? Changes made inside this demo will be discarded.`)) return;
+  try {
+    await api("POST", "/api/system/personas", {action: "reset", persona: p.id, confirm: true});
+    hideExceptionBanner();
+    await refreshAll();
+    await refreshPersonas();
+  } catch (e) { /* banner already shown by api() */ }
+}
+
+async function restoreOwnData() {
+  try {
+    await api("POST", "/api/system/personas", {action: "restore", confirm: true});
+    hideExceptionBanner();
+    await refreshAll();
+    await refreshPersonas();
+  } catch (e) { /* banner already shown by api() */ }
+}
+
+$("btn-persona-restore").addEventListener("click", restoreOwnData);
+$("btn-chip-restore").addEventListener("click", restoreOwnData);
+$("btn-persona-reset-active").addEventListener("click", () => {
+  if (!personaActive) return;
+  const p = {id: personaActive, name: personaActive};
+  resetPersona(p);
+});
+refreshPersonas();
+
 $("btn-first-account").addEventListener("click", () => {
   $("btn-add-account").click();
   $("account-form").scrollIntoView({block:"center"});
