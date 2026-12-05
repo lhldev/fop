@@ -57,6 +57,7 @@ public final class DemoDirectorService {
     /** Called by LedgerService whenever the active persona changes (activate/reset/restore). */
     public synchronized void personaChanged(String personaId, boolean reset) {
         activePersona = personaId;
+        // Any persona switch interrupts the running wait chain; it exits on the next 250ms poll.
         if (personaId == null || reset) {
             stopAutoplay();
             scriptPosition = 0;
@@ -112,6 +113,7 @@ public final class DemoDirectorService {
             case "autoplay" -> {
                 String on = fields.getBoolean("on");
                 if ("true".equals(on)) {
+                    applySpeed(fields.get("speedMs"));
                     startAutoplay();
                 } else if ("false".equals(on)) {
                     stopAutoplay();
@@ -203,6 +205,27 @@ public final class DemoDirectorService {
         log("Director: autoplay on (" + (SPEEDS_MS[speedIndex] / 1000) + "s per event)");
     }
 
+    /** Maps a requested speed in milliseconds onto the closest supported speed slot. */
+    private void applySpeed(String speedMs) {
+        if (speedMs == null || speedMs.isBlank()) return;
+        long requested;
+        try {
+            requested = Long.parseLong(speedMs.trim());
+        } catch (NumberFormatException ex) {
+            throw new FinanceException(400, "speedMs must be a number of milliseconds.");
+        }
+        int best = 0;
+        long bestGap = Long.MAX_VALUE;
+        for (int i = 0; i < SPEEDS_MS.length; i++) {
+            long gap = Math.abs(SPEEDS_MS[i] - requested);
+            if (gap < bestGap) {
+                bestGap = gap;
+                best = i;
+            }
+        }
+        speedIndex = best;
+    }
+
     private synchronized void stopAutoplay() {
         if (autoplay) log("Director: autoplay off");
         autoplay = false;
@@ -212,23 +235,16 @@ public final class DemoDirectorService {
     private void tick() {
         if (!ticking.compareAndSet(true, false)) return;
         try {
-            String persona;
-            synchronized (this) {
-                if (!autoplay || activePersona == null) return;
-                persona = activePersona;
-            }
-            long wait = SPEEDS_MS[speedIndex];
-            long waited = 0;
-            while (waited < wait) {
-                Thread.sleep(500);
-                waited += 500;
+            // Wait out the interval first; re-arm only when autoplay survived the whole wait.
+            long deadline = System.currentTimeMillis() + SPEEDS_MS[speedIndex];
+            while (System.currentTimeMillis() < deadline) {
+                Thread.sleep(250);
                 synchronized (this) {
-                    if (!autoplay || activePersona == null || !activePersona.equals(persona)) return;
+                    if (!autoplay || activePersona == null) return;
                 }
             }
             synchronized (this) {
-                if (autoplay && activePersona != null && activePersona.equals(persona)) {
-                    ticking.set(true);
+                if (autoplay && activePersona != null) {
                     String[] event = eventAt(scriptPosition);
                     scriptPosition = (scriptPosition + 1) % EVENTS.length;
                     try {
@@ -236,6 +252,8 @@ public final class DemoDirectorService {
                     } catch (Exception ex) {
                         log("Director: autoplay event failed — " + ex.getMessage());
                     }
+                    // Re-arm only after the event fired, so exactly one tick chain ever runs.
+                    if (autoplay && activePersona != null) ticking.set(true);
                 }
             }
         } catch (InterruptedException ex) {

@@ -1950,10 +1950,10 @@ async function directorAction(body) {
 
 $("btn-director-next").addEventListener("click", () => directorAction({action: "next"}));
 $("chk-director-autoplay").addEventListener("change", event => {
-  directorAction({action: "autoplay", on: event.target.checked, speedMs: Number($("director-speed").value)});
+  directorAction({action: "autoplay", on: event.target.checked, speedMs: $("director-speed").value});
 });
 $("director-speed").addEventListener("change", () => {
-  if (directorPlaying) directorAction({action: "autoplay", on: true, speedMs: Number($("director-speed").value)});
+  if (directorPlaying) directorAction({action: "autoplay", on: true, speedMs: $("director-speed").value});
 });
 $("chk-director-random").addEventListener("change", event => {
   directorAction({action: "randomize", on: event.target.checked});
