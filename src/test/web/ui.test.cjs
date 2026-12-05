@@ -73,6 +73,11 @@ async function fillExpense(page, amount, description) {
     await checkText(page,'#accounts-tbody','RM 87.50');
     assert.equal(creations,1);
     await checkText(page,'#gauges','25% used');
+    await checkText(page,'#stat-expense','RM 12.50');
+    const lunch = page.locator('#transactions-tbody tr').filter({hasText:'Nasi lemak'});
+    await lunch.locator('summary').click();
+    await lunch.getByText(/demo-wallet.*Food/).waitFor({state:'visible'});
+    await lunch.locator('summary').click();
     await page.locator('#btn-reload-data').click();
     await checkText(page,'#accounts-tbody','RM 87.50');
     await page.screenshot({path:path.join(root,'build/campus-ledger-desktop.png'),fullPage:true});
@@ -103,18 +108,67 @@ async function fillExpense(page, amount, description) {
     await page.locator('#save-feedback button').click();
     await checkText(page,'#transactions-tbody','Hidden entry');
     await page.locator('#tab-btn-ai').click();
-    await page.locator('#ai-chat-input').fill('How does PTPTN repayment work?');
-    await page.locator('#ai-chat-send').click();
+    await page.locator('.chat-welcome').waitFor({state:'visible'});
+    await page.screenshot({path:path.join(root,'build/campus-assistant-welcome.png')});
+    assert.equal(await page.locator('#chat-log .chat-msg.user').count(), 0);
+    const chatRequest = page.waitForRequest(request => request.url().endsWith('/api/ai/chat/stream') && request.method() === 'POST');
+    await page.locator('#quick-chips').getByRole('button', {name:'How does PTPTN repayment work?'}).click();
+    await page.locator('.chat-welcome').waitFor({state:'hidden'});
+    assert.match((await chatRequest).postData(), /How does PTPTN repayment work/);
     await checkText(page,'#chat-log .citation-list','PTPTN');
     await checkText(page,'#ai-mode-badge','Offline');
+    for (const width of [1440, 1024, 820, 768, 390, 320]) {
+      await page.setViewportSize({width, height:900});
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true, 'Assistant fits at ' + width);
+    }
+    await page.locator('#btn-theme-toggle').click();
+    await page.screenshot({path:path.join(root,'build/campus-assistant-dark.png')});
+    await page.locator('#btn-theme-toggle').click();
     await page.reload();
     // The transcript survives a reload (stored in sessionStorage next to the selected tab).
     await checkText(page,'#chat-log .chat-msg.user','How does PTPTN repayment work?');
     await page.locator('#chat-log .chat-msg.user.restored ~ .chat-msg.assistant.restored').first().waitFor();
+    assert.equal(await page.locator('.chat-welcome').isVisible(),false);
     assert.equal(await page.locator('#tab-btn-ai').getAttribute('aria-selected'),'true');
     await page.locator('#tab-btn-ai').focus();
     await page.keyboard.press('ArrowLeft');
     assert.equal(await page.locator('#tab-btn-viz').getAttribute('aria-selected'),'true');
+    for (const width of [1440, 1024, 820, 768, 390, 320]) {
+      await page.setViewportSize({width, height:900});
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth
+        ? [...document.querySelectorAll('body *')].filter(node => !node.parentElement?.closest('.table-wrap')
+            && node.getBoundingClientRect().right > innerWidth)
+          .slice(0, 12).map(node => node.id || node.className || node.tagName)
+        : []);
+      assert.deepEqual(overflow, [], 'Ledger fits at ' + width);
+      const artwork = page.locator('.month-illustration img');
+      const filename = width < 768 ? 'ledger-receipt.svg' : 'month-ledger.svg';
+      await page.waitForFunction(expected => {
+        const img = document.querySelector('.month-illustration img');
+        return img.currentSrc.endsWith(expected) && img.complete && img.naturalWidth > 0;
+      }, filename);
+      const bounds = await artwork.boundingBox();
+      assert.ok(bounds.width <= (width < 768 ? 48 : 160));
+      assert.ok(bounds.height <= (width < 768 ? 48 : 96));
+      assert.equal(await page.evaluate(() => {
+        const amount = document.querySelector('#stat-expense');
+        const previous = amount.textContent;
+        amount.textContent = 'RM 123,456,789.00';
+        try {
+          const summary = document.querySelector('.month-heading').getBoundingClientRect();
+          const button = document.querySelector('#btn-add-expense').getBoundingClientRect();
+          return amount.scrollWidth <= amount.clientWidth && button.right <= summary.right
+            && button.bottom <= summary.bottom;
+        } finally {
+          amount.textContent = previous;
+        }
+      }), true, 'Long amount and expense action fit at ' + width);
+    }
+    for (const task of ['bills', 'payees', 'duitnow', 'loans', 'officer', 'statement', 'cash']) {
+      await page.locator('#banking-task').selectOption(task);
+      assert.deepEqual(await page.locator('[data-banking-task]:visible').evaluateAll(panels =>
+        panels.map(panel => panel.dataset.bankingTask)), [task]);
+    }
     await page.setViewportSize({width:390,height:844});
     await page.emulateMedia({reducedMotion:'reduce'});
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);

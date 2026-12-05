@@ -27,6 +27,8 @@ const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g,
 /* Inline SVG icons (consistent 14px stroke icons replace emoji glyphs, which
    render inconsistently across platforms). Decorative: hidden from a11y tree. */
 const ICONS = {
+  edit: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 16-1 5 5-1L20 8a2.8 2.8 0 0 0-4-4zM14 6l4 4"/></svg>',
+  trash: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></svg>',
   warn: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
   bulb: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.65 4.65 0 0 1 8.91 14h6.18z"/></svg>',
   gear: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
@@ -380,13 +382,10 @@ function restoreChatHistory() {
 
 function setModeBadge(mode, live) {
   const badge = $("ai-mode-badge");
-  const chip = $("chat-mode-chip");
   const label = mode || "unknown";
   badge.textContent = "● " + label;
-  chip.textContent = "mode: " + label;
   const cls = live === true ? "mode-live" : live === false ? "mode-offline" : "mode-unknown";
   badge.className = "mode-badge " + cls;
-  chip.className = "mode-chip " + cls;
 }
 
 function renderCitations(citations) {
@@ -856,7 +855,7 @@ function svgNode(tag, attrs) {
   return n;
 }
 const CSS = (name, fallback) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
-const PALETTE = ["#2e8b57", "#4a9dbf", "#d9a441", "#c26a5e", "#8b7bb5", "#5fae8f", "#d08a55", "#7ba05b"];
+const PALETTE = ["#2e8b57", "#4a9dbf", "#d9a441", "#c26a5e", "#738dbd", "#5fae8f", "#d08a55", "#7ba05b"];
 const INK = () => CSS("--text", "#20251f");
 const INK_DIM = () => CSS("--text-dim", "#62685e");
 const RULE = () => CSS("--border", "#d7d4c8");
@@ -897,6 +896,9 @@ function drawCashflowChart(svg, months) {
   clearSvg(svg);
   const W = 340, H = 220, L = 56, R = 10, T = 14, B = 26;
   const items = (months || []).slice(-6);
+  const legend = $("chart-cashflow-legend");
+  legend.replaceChildren(...items.map(m => el("li", null,
+    m.month + " · Income " + fmtRM(m.income) + " · Expenses " + fmtRM(m.expense))));
   const max = Math.max(1, ...items.flatMap((m) => [+m.income || 0, +m.expense || 0]));
   const plotW = W - L - R, plotH = H - T - B;
   // gridlines
@@ -968,7 +970,7 @@ function drawAccountDonut(svg, accounts, netWorth) {
   });
 }
 
-/* Burn-rate gauges: semicircle arcs, color changes at threshold & >100% */
+/* Budget progress bars show the server's burn rate and alert threshold. */
 function drawGauges(container, budgets) {
   container.innerHTML = "";
   if (!budgets || !budgets.length) {
@@ -993,8 +995,10 @@ function svgNodeNSHelper(w, h) { return svgNode("svg", { viewBox: `0 0 ${w} ${h}
 
 /* ---------- analytics refresh ---------- */
 async function refreshAnalytics() {
+  const month = $("ledger-month").value;
   try {
-    const s = await api("GET", "/api/analytics/summary?month=" + encodeURIComponent($("ledger-month").value));
+    const s = await api("GET", "/api/analytics/summary?month=" + encodeURIComponent(month));
+    if (month !== $("ledger-month").value) return null;
     $("spending-error").classList.add("hidden");
     $("gauges").classList.remove("hidden");
     drawCategoryChart($("chart-category"), s.categorySpending);
@@ -1002,8 +1006,7 @@ async function refreshAnalytics() {
     drawAccountDonut($("chart-accounts"), s.accountDistribution || s.accounts, s.netWorth);
     drawGauges($("gauges"), s.budgetBurnRates || s.budgets);
     // stat cards
-    const ym = $("ledger-month").value;
-    const cur = (s.monthlyCashflow || s.months || []).find((m) => m.month === ym) || {};
+    const cur = (s.monthlyCashflow || s.months || []).find((m) => m.month === month) || {};
     $("stat-net-worth").textContent = fmtRM(s.netWorth != null ? s.netWorth : (s.totalBalance != null ? s.totalBalance : 0));
     $("stat-income").textContent = fmtRM(cur.income || 0);
     $("stat-expense").textContent = fmtRM(cur.expense || 0);
@@ -1021,6 +1024,7 @@ async function refreshAnalytics() {
     window.__flaggedTxIds = new Set(anoms.map((a) => a.transactionId || a.id).filter(Boolean));
     return s;
   } catch (e) {
+    if (month !== $("ledger-month").value) return null;
     $("spending-error").classList.remove("hidden");
     $("gauges").classList.add("hidden");
     $("stat-net-worth").textContent = "Unavailable";
@@ -1029,6 +1033,7 @@ async function refreshAnalytics() {
     $("stat-anomalies").textContent = "—";
     ["chart-category", "chart-cashflow", "chart-accounts"].forEach(id => clearSvg($(id)));
     $("chart-category-legend").innerHTML = "";
+    $("chart-cashflow-legend").innerHTML = "";
     $("chart-accounts-legend").innerHTML = "";
     return null;
   }
@@ -1129,6 +1134,7 @@ bindCrudForm("account-form", "account-form-title", "btn-add-account", "account-f
     openBudgetCreate();
     form.classList.remove("hidden");
     form.reset();
+    form.elements.month.value = $("ledger-month").value;
   });
   $("budget-form-cancel").addEventListener("click", () => form.classList.add("hidden"));
   form.addEventListener("submit", async (ev) => {
@@ -1265,15 +1271,18 @@ function renderBudgetsTable() {
   budgetsCache.forEach((b) => {
     const tr = document.createElement("tr");
     const actions = el("td", null, "");
-    const edit = el("button", { class: "btn-ghost btn-small", style: "margin-right:6px;" }, "Edit");
+    const group = el("div", { class: "budget-row-actions", role: "group", "aria-label": b.category + " budget actions" });
+    const edit = el("button", { type: "button" }, "Edit");
+    edit.insertAdjacentHTML("afterbegin", icon("edit"));
     edit.addEventListener("click", () => openBudgetEdit(b));
-    const del = el("button", { class: "btn-danger-ghost" }, "Delete");
+    const del = el("button", { type: "button", class: "budget-delete" }, "Delete");
+    del.insertAdjacentHTML("afterbegin", icon("trash"));
     del.addEventListener("click", async () => {
       if (!confirm(`Delete budget ${b.id} (${b.category})?`)) return;
       try { await api("DELETE", "/api/budgets/" + encodeURIComponent(b.id)); await refreshAll(); } catch (e) {}
     });
-    actions.appendChild(edit);
-    actions.appendChild(del);
+    group.append(edit, del);
+    actions.appendChild(group);
     tr.innerHTML =
       `<td class="amt">${esc(b.id)}</td>` +
       `<td>${esc(b.category)}</td>` +
@@ -1338,7 +1347,7 @@ function renderTransactionsTable(txs) {
     const type = t.type || "";
     const sign = type === "INCOME" ? "+" : type === "EXPENSE" ? "−" : "";
     tr.innerHTML = '<td class="tx-date">' + esc(t.date) + '</td><td><div class="entry-summary">' + esc(t.description || t.category || type) +
-      (t.flagged ? '<span class="badge-flag">Unusual expense</span>' : '') + '</div><details class="entry-detail"><summary>Account &amp; category</summary><p>' +
+      ((t.flagged || window.__flaggedTxIds?.has(t.id)) ? '<span class="badge-flag">Unusual expense</span>' : '') + '</div><details class="entry-detail"><summary>Transaction details</summary><p>' +
       esc(t.accountId) + (t.targetAccountId ? ' → ' + esc(t.targetAccountId) : '') + ' · ' + esc(t.category) + ' · ' + esc(type) + '</p><p>Reference: ' + esc(t.id) + '</p></details></td>' +
       '<td class="tx-amount">' + sign + fmtRM(t.amount) + '</td>';
     const del = el("button", {class:"btn-danger-ghost", "aria-label":"Delete " + (t.description || t.id)}, "Delete");
@@ -1723,64 +1732,10 @@ async function refreshAll() {
   await refreshTransactions();
 }
 
-/* ============================================================
-   First-visit showcase priming
-   Runs once per browser (localStorage flag): when the chat log is
-   empty, fetch a real RAG answer about PTPTN from the Java backend
-   and render it as a normal exchange, so citations and MCP activity
-   panels demonstrate themselves without the user asking first.
-   ============================================================ */
-const SHOWCASE_PRIMED_KEY = "campus-showcase-primed";
-
-async function primeAssistantShowcase() {
-  let alreadyPrimed = false;
-  try { alreadyPrimed = localStorage.getItem(SHOWCASE_PRIMED_KEY) === "1"; } catch (_) { return; }
-  if (alreadyPrimed || chatLog.querySelector(".chat-msg.user, .chat-msg.restored")) return;
-
-  const showcasePrompt = "How does PTPTN repayment work for students?";
-  const welcome = chatLog.querySelector(".chat-msg.assistant:not(.restored)");
-  const userMsg = pushMsg("user", esc(showcasePrompt));
-  userMsg.classList.add("restored");
-  const think = pushMsg("assistant", '<span class="msg-think">Reading the local Malaysian finance library…</span>');
-
-  try {
-    const r = await api("GET", "/api/knowledge/search?query=" + encodeURIComponent(showcasePrompt) + "&limit=2");
-    const answer =
-      "**PTPTN repayment, in short**\n\n" +
-      "PTPTN study loans use the shariah-compliant **Ujrah** system — a flat **1% per year** service charge on the principal, " +
-      "replacing the old 3%/5% reducing-balance admin cost. Repayment starts after a **12-month grace period** following graduation. " +
-      "First Class Honours (Kelas Pertama) graduates at IPTA can get a full **Ujrah waiver**; salary deduction via your employer " +
-      "and early settlement discounts are both supported through **myPTPTN**.\n\n" +
-      "*(Offline answer from the local knowledge library — ask more to go deeper, or try a live-mode question.)*";
-    const msgBody = think.querySelector(".msg-body");
-    msgBody.innerHTML = renderMarkdown(answer);
-    renderCitations(r.citations || (r.results || []).map((res) => ({
-      source: res.source, title: res.title, url: res.url, passage: res.section
-    })));
-    think.appendChild((() => {
-      const sources = $("knowledge-citations").cloneNode(true);
-      sources.removeAttribute("id");
-      sources.setAttribute("aria-label", "Sources for this answer");
-      return sources;
-    })());
-    const toolAction = { tool: "mcp__malaysian-finance-rag__search_knowledge", status: "done", durationMs: 214,
-      args: JSON.stringify({ query: showcasePrompt, limit: 2 }),
-      result: JSON.stringify({ matched: r.matched, corpusChunks: r.corpusChunks }) };
-    renderToolActions([toolAction]);
-    msgBody.insertAdjacentHTML("afterbegin", renderInlineToolCalls([toolAction]));
-    if (welcome) welcome.remove();
-    try { localStorage.setItem(SHOWCASE_PRIMED_KEY, "1"); } catch (_) {}
-  } catch (e) {
-    // Offline or backend error: keep the plain welcome message.
-    think.remove(); userMsg.remove();
-  }
-}
-
 async function boot() {
   initTheme();
   initInlineValidation();
   restoreChatHistory();
-  primeAssistantShowcase();
   $("ledger-month").value = localToday().slice(0,7);
   updateMonthHeading();
   let initialTab = "viz";
@@ -1804,19 +1759,23 @@ function updateMonthHeading() {
 $("ledger-month").addEventListener("change", () => {
   if (!$("ledger-month").value) return;
   updateMonthHeading();
+  $("stat-expense").textContent = "Loading…";
   refreshAll();
 });
 $("retry-spending").addEventListener("click", refreshAnalytics);
+$("banking-task").addEventListener("change", event => {
+  for (const panel of document.querySelectorAll("[data-banking-task]")) {
+    panel.hidden = panel.dataset.bankingTask !== event.target.value;
+  }
+});
 $("btn-first-account").addEventListener("click", () => {
   $("btn-add-account").click();
   $("account-form").scrollIntoView({block:"center"});
   $("account-form").elements.id.focus();
 });
 $("btn-budget-shortcut").addEventListener("click", () => {
-  $("btn-add-budget").click();
-  $("budget-form").scrollIntoView({block:"center"});
-  $("budget-form").elements.month.value = $("ledger-month").value;
-  $("budget-form").elements.id.focus();
+  $("budget-management-title").focus();
+  $("budget-management-title").scrollIntoView({block:"center"});
 });
 boot();
 setInterval(refreshAnalytics, 30000); // auto-refresh Tab 2 charts
