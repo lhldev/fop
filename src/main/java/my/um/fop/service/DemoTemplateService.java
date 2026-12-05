@@ -41,7 +41,9 @@ public final class DemoTemplateService {
         {"freelancer", "Freelancer",
             "Irregular gig income swinging between RM400 and RM3800 months; emergency fund and LHDN tax-saving categories."},
         {"family", "Small Family",
-            "Shared household ledger with spouse DuitNow transfers, groceries and school fees on a joint savings account."}
+            "Shared household ledger with spouse DuitNow transfers, groceries and school fees on a joint savings account."},
+        {"investor", "Investor",
+            "Retail investor funding a USDT brokerage wallet from savings; DCA buys, a dip-buy splurge and trading-fee budgets."}
     };
 
     public File directoryFor(String personaId) {
@@ -185,6 +187,7 @@ public final class DemoTemplateService {
             case "fresh-graduate" -> { return graduateTemplate(); }
             case "freelancer" -> { return freelancerTemplate(); }
             case "family" -> { return familyTemplate(); }
+            case "investor" -> { return investorTemplate(); }
             default -> throw new IllegalArgumentException("Unknown persona: " + personaId);
         }
     }
@@ -347,6 +350,31 @@ public final class DemoTemplateService {
         addBudget(state, "HB04", "Rent", "1800.00", 100, "2026-12");
         addBudget(state, "HB05", "Groceries", "1000.00", 80, "2026-11");
         state.addPayee(new Payee("HP01", "School Bursar", "ACCOUNT", "555566667777", ""));
+        return state;
+    }
+
+    // ---------- investor ----------
+
+    private static LedgerState investorTemplate() {
+        LedgerState state = new LedgerState();
+        addAccount(state, "SAVINGS", "V001", "Funding Savings Account", "2800.00", "200.00");
+        addAccount(state, "STABLECOIN", "V002", "USDT Brokerage Wallet", "1150.00", "");
+        addTx(state, "INCOME", "VT01", "V001", "Salary", "3800.00", "2026-10-25", "Net salary", "");
+        addTx(state, "INCOME", "VT02", "V001", "Salary", "3800.00", "2026-11-25", "Net salary", "");
+        addTx(state, "INCOME", "VT03", "V001", "Trading Profit", "340.00", "2026-11-18", "Realized gain on partial position", "");
+        addTx(state, "TRANSFER", "VT04", "V001", "Transfer", "400.00", "2026-11-05", "Fund brokerage for DCA", "V002");
+        addTx(state, "EXPENSE", "VT06", "V002", "DCA Investing", "350.00", "2026-11-06", "Monthly DCA buy", "");
+        addTx(state, "EXPENSE", "VT07", "V002", "Trading Fees", "12.00", "2026-11-06", "Brokerage commission", "");
+        addTx(state, "TRANSFER", "VT05", "V001", "Transfer", "400.00", "2026-12-05", "Fund brokerage for DCA", "V002");
+        addTx(state, "EXPENSE", "VT08", "V002", "DCA Investing", "350.00", "2026-12-05", "Monthly DCA buy", "");
+        // Dip-buy splurge: more than double the usual RM350 DCA -> anomaly badge.
+        addTx(state, "EXPENSE", "VT09", "V002", "DCA Investing", "780.00", "2026-12-06", "Bought the dip", "");
+        addTx(state, "EXPENSE", "VT10", "V002", "Trading Fees", "18.00", "2026-12-06", "Brokerage commission on dip buy", "");
+        addTx(state, "EXPENSE", "VT11", "V001", "Living Expenses", "1400.00", "2026-11-20", "Rent food and transport", "");
+        addBudget(state, "VB01", "DCA Investing", "800.00", 85, "2026-12");
+        addBudget(state, "VB02", "Trading Fees", "60.00", 80, "2026-12");
+        addBudget(state, "VB03", "Living Expenses", "1500.00", 85, "2026-12");
+        state.addPayee(new Payee("VP01", "Brokerage Funding", "ACCOUNT", "777788889999", ""));
         return state;
     }
 }

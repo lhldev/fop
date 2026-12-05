@@ -95,11 +95,14 @@ public class Main {
         String dataDirectory = PiHarnessService.resolveSetting("FOP_DATA_DIR", "data");
         AssistantService assistantService = new AssistantService(new File(dataDirectory), ledger);
         ledger.attachAssistant(assistantService);
+        ledger.attachDirector(new my.um.fop.service.DemoDirectorService(ledger));
         FinanceHandler finance = new FinanceHandler(ledger, officerToken);
         HttpServer server = HttpServer.create(new InetSocketAddress(bindAddress, Integer.getInteger("fop.port", 8080)), 0);
         server.setExecutor(r -> new Thread(r).start());
         for (String route : new String[] {"accounts", "transactions", "budgets", "analytics/summary",
                 "system/persistence-status", "system/reload", "system/personas",
+                "system/personas/director", "system/personas/director/approve",
+                "system/personas/director/reject", "system/personas/director/log",
                 "payments", "payees", "loans", "interest"}) {
             server.createContext("/api/" + route, finance);
         }

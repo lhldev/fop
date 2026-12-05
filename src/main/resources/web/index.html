@@ -42,6 +42,7 @@
   <nav class="tab-nav" role="tablist" aria-label="Your finances">
 <button id="tab-btn-viz" class="tab-btn active" data-tab="viz" role="tab" aria-controls="tab-viz" aria-selected="true">Ledger</button>
 <button id="tab-btn-ai" class="tab-btn" data-tab="ai" role="tab" aria-controls="tab-ai" aria-selected="false" tabindex="-1">Assistant<span id="assistant-unread-badge" class="unread-badge hidden" aria-label="unread assistant messages">0</span></button>
+<button id="tab-btn-demos" class="tab-btn" data-tab="demos" role="tab" aria-controls="tab-demos" aria-selected="false" tabindex="-1">Demos</button>
 </nav>
   <div class="header-right">
     <button id="btn-theme-toggle" class="btn btn-ghost btn-small" aria-label="Toggle dark mode" title="Toggle dark mode"></button>
@@ -284,7 +285,6 @@
           <option value="loans">Loans</option>
           <option value="officer">Bank Officer</option>
           <option value="statement">Monthly Statement</option>
-          <option value="personas">Demo Personas</option>
         </select>
       </label>
       <div class="banking-grid">
@@ -456,23 +456,58 @@
           </form>
           <div id="statement-result"></div>
         </div>
-
-        <!-- h. Demo Personas -->
-        <div class="banking-section banking-section-wide" data-banking-task="personas" hidden>
-          <h3>Demo Personas</h3>
-          <p class="form-hint">Load a ready-made ledger to explore the app as a different user. Your own data files are never modified while a demo is active.</p>
-          <div id="persona-active-note" class="persona-active-note hidden" role="status">
-            <span id="persona-active-text">Demo active</span>
-            <button type="button" id="btn-persona-restore" class="btn btn-ghost btn-small">Return to my data</button>
-            <button type="button" id="btn-persona-reset-active" class="btn btn-ghost btn-small" title="Reset the active demo to its factory template">Reset demo</button>
-          </div>
-          <div id="persona-grid" class="persona-grid" aria-label="Demo personas"></div>
-        </div>
       </div>
     </div>
     </section>
 
-</section><dialog id="receipt" aria-labelledby="tx-form-title">
+</section>
+
+<!-- ============ TAB 3: DEMOS (personas + director) ============ -->
+<section id="tab-demos" class="tab-panel" hidden role="tabpanel" aria-labelledby="tab-btn-demos">
+  <div class="card ledger-card" id="demos-card">
+    <div class="card-head">
+      <h2>Scenario Demos</h2>
+    </div>
+    <p class="form-hint">Pick a persona to load a ready-made ledger and explore the app as that user, or let the director play the scenario for you. Your own data files are never modified while a demo is active.</p>
+    <div id="persona-active-note" class="persona-active-note hidden" role="status">
+      <span id="persona-active-text">Demo active</span>
+      <button type="button" id="btn-persona-restore" class="btn btn-ghost btn-small">Return to my data</button>
+      <button type="button" id="btn-persona-reset-active" class="btn btn-ghost btn-small" title="Reset the active demo to its factory template">Reset demo</button>
+    </div>
+    <div id="persona-grid" class="persona-grid" aria-label="Demo personas"></div>
+  </div>
+
+  <div class="card ledger-card" id="director-card" hidden>
+    <div class="card-head">
+      <h2>Director Mode</h2>
+    </div>
+    <p class="form-hint">Optional: let the demo play itself. Trigger events manually or switch on autoplay and watch the ledger react — the agent classifies, commits and raises real alerts.</p>
+    <div class="director-controls">
+      <div class="director-triggers" id="director-triggers" aria-label="Director trigger events"></div>
+      <div class="director-row">
+        <button type="button" id="btn-director-next" class="btn btn-primary">Next event</button>
+        <label class="director-toggle"><input type="checkbox" id="chk-director-autoplay"> Auto-play</label>
+        <select id="director-speed" aria-label="Autoplay speed">
+          <option value="20000">Slow (20s)</option>
+          <option value="12000" selected>Normal (12s)</option>
+          <option value="5000">Fast (5s)</option>
+        </select>
+        <label class="director-toggle"><input type="checkbox" id="chk-director-random"> 🎲 Randomize</label>
+      </div>
+      <div id="director-pending" class="director-pending hidden" role="alert">
+        <span id="director-pending-text">Pending approval</span>
+        <button type="button" id="btn-director-approve" class="btn btn-primary btn-small">Approve</button>
+        <button type="button" id="btn-director-reject" class="btn btn-ghost btn-small">Reject</button>
+      </div>
+    </div>
+    <h3 class="director-log-title">Simulation event log</h3>
+    <div id="director-log" class="director-log" aria-live="polite" aria-label="Simulation event log">
+      <p class="form-hint">No events yet. Trigger an event or enable autoplay to start the simulation.</p>
+    </div>
+  </div>
+</section>
+
+<dialog id="receipt" aria-labelledby="tx-form-title">
 <form id="tx-form" data-mode="create">
 <div class="receipt-header"><h2 id="tx-form-title">Add expense</h2><button type="button" class="receipt-close" id="tx-form-cancel" aria-label="Close receipt">&times;</button></div>
 <div class="receipt-body">

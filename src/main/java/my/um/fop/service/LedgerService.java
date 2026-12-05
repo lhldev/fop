@@ -36,6 +36,7 @@ public final class LedgerService {
     private Exception loadError;
     private AssistantService assistant;
     private DemoTemplateService personas;
+    private DemoDirectorService director;
     private final File ownDataDirectory;
     private String activePersonaId;
 
@@ -85,12 +86,14 @@ public final class LedgerService {
         } catch (CorruptedDataFileException ex) {
             loadError = ex;
         }
+        if (director != null) director.personaChanged(personaId, false);
         return listPersonas();
     }
 
     /** Returns to the operator's own data directory and reloads it. */
     public synchronized String activateOwnData() throws IOException {
         if (activePersonaId != null) persistOwnFeedState();
+        if (director != null) director.personaChanged(null, false);
         store.retarget(ownDataDirectory);
         activePersonaId = null;
         if (assistant != null) assistant.retarget(ownDataDirectory);
@@ -115,8 +118,24 @@ public final class LedgerService {
             } catch (CorruptedDataFileException ex) {
                 loadError = ex;
             }
+            if (director != null) director.personaChanged(personaId, true);
         }
         return listPersonas();
+    }
+
+    /** Director Mode engine; attached after construction to avoid a constructor cycle. */
+    public void attachDirector(DemoDirectorService directorService) {
+        this.director = directorService;
+    }
+
+    public DemoDirectorService director() { return director; }
+
+    /**
+     * Commits one director event through the normal createTransaction path so validation,
+     * budget enforcement, assistant alerts and persistence behave exactly like user input.
+     */
+    public synchronized String directorCommit(FinanceInput fields) throws IOException {
+        return edit("createTransaction", null, fields);
     }
 
     /** Persists the assistant feed before leaving a persona directory so no alerts are lost. */

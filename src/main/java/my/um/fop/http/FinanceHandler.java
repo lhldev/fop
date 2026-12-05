@@ -50,6 +50,11 @@ public final class FinanceHandler implements HttpHandler {
         if (path.equals("/api/system/reload") && method.equals("POST")) return ledger.reload();
         if (path.equals("/api/system/personas") && method.equals("GET")) return ledger.listPersonas();
         if (path.equals("/api/system/personas") && method.equals("POST")) return personaAction(input(exchange));
+        if (path.equals("/api/system/personas/director") && method.equals("GET")) return requireDirector().status();
+        if (path.equals("/api/system/personas/director") && method.equals("POST")) return requireDirector().action(input(exchange));
+        if (path.equals("/api/system/personas/director/approve") && method.equals("POST")) return requireDirector().approve();
+        if (path.equals("/api/system/personas/director/reject") && method.equals("POST")) return requireDirector().reject();
+        if (path.equals("/api/system/personas/director/log") && method.equals("GET")) return requireDirector().fullLog();
         if (path.equals("/api/analytics/summary") && method.equals("GET"))
             return ledger.summary(param(exchange.getRequestURI().getRawQuery(), "month"));
 
@@ -123,6 +128,13 @@ public final class FinanceHandler implements HttpHandler {
                 !MessageDigest.isEqual(officerAuthorization, authorization.getBytes(StandardCharsets.UTF_8))) {
             throw new FinanceException(403, "Bank officer authorization required.");
         }
+    }
+
+    /** Director engine accessor; the server always attaches one before routes go live. */
+    private my.um.fop.service.DemoDirectorService requireDirector() {
+        my.um.fop.service.DemoDirectorService director = ledger.director();
+        if (director == null) throw new FinanceException(503, "Director engine is not attached.");
+        return director;
     }
 
     /**
