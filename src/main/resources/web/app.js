@@ -1767,12 +1767,12 @@ $("banking-task").addEventListener("change", event => {
   for (const panel of document.querySelectorAll("[data-banking-task]")) {
     panel.hidden = panel.dataset.bankingTask !== event.target.value;
   }
-  if (event.target.value === "personas") refreshPersonas();
 });
 
-/* ---------- personas: isolated demo ledgers (activate / restore / reset) ---------- */
+/* ---------- TAB 3: personas + director mode ---------- */
 
 let personaActive = null;
+let directorPlaying = false;
 
 async function refreshPersonas() {
   try {
@@ -1780,6 +1780,8 @@ async function refreshPersonas() {
     personaActive = data.active;
     renderPersonaChip(data);
     renderPersonaCards(data);
+    $("director-card").hidden = !data.active;
+    if (data.active) refreshDirector();
   } catch (e) { /* banner already shown by api() */ }
 }
 
@@ -1854,6 +1856,7 @@ async function restoreOwnData() {
   try {
     await api("POST", "/api/system/personas", {action: "restore", confirm: true});
     hideExceptionBanner();
+    $("director-card").hidden = true;
     await refreshAll();
     await refreshPersonas();
   } catch (e) { /* banner already shown by api() */ }
@@ -1866,6 +1869,113 @@ $("btn-persona-reset-active").addEventListener("click", () => {
   const p = {id: personaActive, name: personaActive};
   resetPersona(p);
 });
+
+/* ---------- director mode: trigger console + event log + approval gate ---------- */
+
+const DIRECTOR_EVENTS = [
+  {id: "shopee_payment", label: "🟢 New Shopee payment"},
+  {id: "customer_refund", label: "🔴 Customer refund"},
+  {id: "unusual_transfer", label: "⚠️ Unusual transfer"},
+  {id: "pay_supplier", label: "📦 Pay supplier"},
+  {id: "ads_spend", label: "📢 Ads spend"}
+];
+
+function renderDirectorTriggers() {
+  const wrap = $("director-triggers");
+  wrap.textContent = "";
+  for (const ev of DIRECTOR_EVENTS) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "btn btn-ghost director-trigger";
+    btn.textContent = ev.label;
+    btn.addEventListener("click", () => directorAction({action: "trigger", event: ev.id}));
+    wrap.append(btn);
+  }
+}
+
+async function refreshDirector() {
+  try {
+    const s = await api("GET", "/api/system/personas/director");
+    if (!s.active) { $("director-card").hidden = true; return; }
+    $("director-card").hidden = false;
+    directorPlaying = !!s.autoplay;
+    $("chk-director-autoplay").checked = directorPlaying;
+    $("chk-director-random").checked = !!s.randomize;
+    renderDirectorLog(s.log || []);
+    renderDirectorPending(s.pending);
+    if (s.nextEvent) {
+      $("btn-director-next").textContent = `Next event: ${s.nextEvent.label} ${s.nextEvent.about}`;
+    } else {
+      $("btn-director-next").textContent = "Next event";
+    }
+    $("persona-chip-text").textContent += directorPlaying ? " · Director: playing" : "";
+  } catch (e) { /* banner already shown by api() */ }
+}
+
+function renderDirectorLog(lines) {
+  const log = $("director-log");
+  log.textContent = "";
+  if (!lines.length) {
+    const hint = document.createElement("p");
+    hint.className = "form-hint";
+    hint.textContent = "No events yet. Trigger an event or enable autoplay to start the simulation.";
+    log.append(hint);
+    return;
+  }
+  for (const line of lines) {
+    const p = document.createElement("p");
+    p.className = line.includes("Agent:") ? "director-log-agent" : "director-log-event";
+    p.textContent = line;
+    log.append(p);
+  }
+  log.scrollTop = log.scrollHeight;
+}
+
+function renderDirectorPending(pending) {
+  const box = $("director-pending");
+  box.classList.toggle("hidden", !pending);
+  if (pending) {
+    $("director-pending-text").textContent = `Agent held an unusually large transfer: ${pending.label} RM${pending.amount} — approve or reject?`;
+  }
+}
+
+async function directorAction(body) {
+  try {
+    await api("POST", "/api/system/personas/director", body);
+    hideExceptionBanner();
+    await refreshAll();
+    await refreshDirector();
+  } catch (e) { /* banner already shown by api() */ }
+}
+
+$("btn-director-next").addEventListener("click", () => directorAction({action: "next"}));
+$("chk-director-autoplay").addEventListener("change", event => {
+  directorAction({action: "autoplay", on: event.target.checked, speedMs: Number($("director-speed").value)});
+});
+$("director-speed").addEventListener("change", () => {
+  if (directorPlaying) directorAction({action: "autoplay", on: true, speedMs: Number($("director-speed").value)});
+});
+$("chk-director-random").addEventListener("change", event => {
+  directorAction({action: "randomize", on: event.target.checked});
+});
+$("btn-director-approve").addEventListener("click", async () => {
+  try {
+    await api("POST", "/api/system/personas/director/approve", {});
+    hideExceptionBanner();
+    await refreshAll();
+    await refreshDirector();
+  } catch (e) { /* banner already shown by api() */ }
+});
+$("btn-director-reject").addEventListener("click", async () => {
+  try {
+    await api("POST", "/api/system/personas/director/reject", {});
+    hideExceptionBanner();
+    await refreshDirector();
+  } catch (e) { /* banner already shown by api() */ }
+});
+
+renderDirectorTriggers();
+setInterval(() => { if (personaActive) refreshDirector(); }, 5000);
 refreshPersonas();
 
 $("btn-first-account").addEventListener("click", () => {
