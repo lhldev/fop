@@ -466,6 +466,10 @@
 
 <!-- ============ TAB 3: DEMOS (personas + director) ============ -->
 <section id="tab-demos" class="tab-panel" hidden role="tabpanel" aria-labelledby="tab-btn-demos">
+  <div class="sim-banner" role="note">
+    <span class="sim-banner-icon" aria-hidden="true">🧪</span>
+    <span><strong>Simulated data</strong> · No bank connection or real money movement. Events below are demo fixtures processed by built-in rules.</span>
+  </div>
   <div class="card ledger-card" id="demos-card">
     <div class="card-head">
       <h2>Scenario Demos</h2>
@@ -489,20 +493,21 @@
       <div class="director-row">
         <button type="button" id="btn-director-next" class="btn btn-primary">Next event</button>
         <label class="director-toggle"><input type="checkbox" id="chk-director-autoplay"> Auto-play</label>
-        <select id="director-speed" aria-label="Autoplay speed">
-          <option value="20000">Slow (20s)</option>
-          <option value="12000" selected>Normal (12s)</option>
-          <option value="5000">Fast (5s)</option>
-        </select>
         <label class="director-toggle"><input type="checkbox" id="chk-director-random"> 🎲 Randomize</label>
       </div>
       <div id="director-pending" class="director-pending hidden" role="alert">
-        <span id="director-pending-text">Pending approval</span>
-        <button type="button" id="btn-director-approve" class="btn btn-primary btn-small">Approve</button>
-        <button type="button" id="btn-director-reject" class="btn btn-ghost btn-small">Reject</button>
+        <div class="pending-card">
+          <p class="pending-title" id="director-pending-text">Pending approval</p>
+          <p class="pending-meta">Source: simulated event · The amount exceeds the auto-record limit, so it is paused for approval.</p>
+          <div class="form-actions">
+            <button type="button" id="btn-director-approve" class="btn btn-primary btn-small">Approve — record it</button>
+            <button type="button" id="btn-director-reject" class="btn btn-ghost btn-small">Reject — discard</button>
+          </div>
+        </div>
       </div>
     </div>
     <h3 class="director-log-title">Simulation event log</h3>
+    <p class="form-hint">Select a recorded entry to view the matching transaction in the Ledger tab.</p>
     <div id="director-log" class="director-log" aria-live="polite" aria-label="Simulation event log">
       <p class="form-hint">No events yet. Trigger an event or enable autoplay to start the simulation.</p>
     </div>

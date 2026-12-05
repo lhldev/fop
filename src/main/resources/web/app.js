@@ -1916,30 +1916,77 @@ async function refreshDirector() {
   } catch (e) { /* banner already shown by api() */ }
 }
 
-function renderDirectorLog(lines) {
+const DIRECTOR_KIND_BADGES = {
+  event: "·",
+  recorded: "Recorded",
+  pending: "Pending",
+  approved: "Approved",
+  rejected: "Rejected",
+  director: ""
+};
+
+let lastLogLength = 0;
+let freshTxId = null;
+
+function renderDirectorLog(entries) {
   const log = $("director-log");
   log.textContent = "";
-  if (!lines.length) {
+  if (!entries.length) {
     const hint = document.createElement("p");
     hint.className = "form-hint";
     hint.textContent = "No events yet. Trigger an event or enable autoplay to start the simulation.";
     log.append(hint);
+    lastLogLength = 0;
     return;
   }
-  for (const line of lines) {
+  for (const entry of entries) {
     const p = document.createElement("p");
-    p.className = line.includes("Agent:") ? "director-log-agent" : "director-log-event";
-    p.textContent = line;
+    const badge = DIRECTOR_KIND_BADGES[entry.kind] !== undefined ? DIRECTOR_KIND_BADGES[entry.kind] : "";
+    p.className = "director-log-entry director-log-" + (entry.kind || "event");
+    if (badge && entry.kind !== "event") {
+      const b = document.createElement("span");
+      b.className = "director-badge director-badge-" + entry.kind;
+      b.textContent = badge;
+      p.append(b);
+    }
+    p.append(entry.text || "");
+    if (entry.balanceBefore && entry.balanceAfter) {
+      const chip = document.createElement("span");
+      chip.className = "director-balance";
+      chip.textContent = ` RM ${entry.balanceBefore} → RM ${entry.balanceAfter}`;
+      p.append(chip);
+    }
+    // Fresh entries flash so the user can spot what just changed.
+    if (entries.length > lastLogLength || (freshTxId && entry.txId === freshTxId)) {
+      p.classList.add("director-fresh");
+    }
+    // Recorded entries deep-link to the matching transaction row in the Ledger tab.
+    if (entry.txId) {
+      p.classList.add("director-log-clickable");
+      p.title = "View this transaction in the Ledger tab";
+      p.tabIndex = 0;
+      const jump = () => jumpToTransaction(entry.txId);
+      p.addEventListener("click", jump);
+      p.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); jump(); } });
+    }
     log.append(p);
   }
+  lastLogLength = entries.length;
+  freshTxId = null;
   log.scrollTop = log.scrollHeight;
+}
+
+/** Deep-link: reuse the app's own transaction reveal (resets filters, highlights the row). */
+function jumpToTransaction(txId) {
+  if (typeof revealTransaction === "function") revealTransaction(txId);
+  else selectTab("viz");
 }
 
 function renderDirectorPending(pending) {
   const box = $("director-pending");
   box.classList.toggle("hidden", !pending);
   if (pending) {
-    $("director-pending-text").textContent = `Large transfer ${pending.label} RM${pending.amount} — not recorded yet. Approve to record it in the demo ledger, or reject to discard it.`;
+    $("director-pending-text").textContent = `${pending.label} · RM${pending.amount} — not recorded yet`;
   }
 }
 
@@ -1954,10 +2001,7 @@ async function directorAction(body) {
 
 $("btn-director-next").addEventListener("click", () => directorAction({action: "next"}));
 $("chk-director-autoplay").addEventListener("change", event => {
-  directorAction({action: "autoplay", on: event.target.checked, speedMs: $("director-speed").value});
-});
-$("director-speed").addEventListener("change", () => {
-  if (directorPlaying) directorAction({action: "autoplay", on: true, speedMs: $("director-speed").value});
+  directorAction({action: "autoplay", on: event.target.checked});
 });
 $("chk-director-random").addEventListener("change", event => {
   directorAction({action: "randomize", on: event.target.checked});
