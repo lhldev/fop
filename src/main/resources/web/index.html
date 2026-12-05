@@ -42,6 +42,7 @@
   <nav class="tab-nav" role="tablist" aria-label="Your finances">
 <button id="tab-btn-viz" class="tab-btn active" data-tab="viz" role="tab" aria-controls="tab-viz" aria-selected="true">Ledger</button>
 <button id="tab-btn-ai" class="tab-btn" data-tab="ai" role="tab" aria-controls="tab-ai" aria-selected="false" tabindex="-1">Assistant<span id="assistant-unread-badge" class="unread-badge hidden" aria-label="unread assistant messages">0</span></button>
+<button id="tab-btn-demos" class="tab-btn" data-tab="demos" role="tab" aria-controls="tab-demos" aria-selected="false" tabindex="-1">Demos</button>
 </nav>
   <div class="header-right">
     <button id="btn-theme-toggle" class="btn btn-ghost btn-small" aria-label="Toggle dark mode" title="Toggle dark mode"></button>
@@ -50,6 +51,10 @@
 
 <div class="persistence-bar" id="persistence-bar">
   <span id="persistence-status-text">Persistence: loading…</span>
+  <span id="persona-chip" class="persona-chip hidden" role="status">
+    <span id="persona-chip-text">Demo</span>
+    <button type="button" id="btn-chip-restore" class="btn btn-ghost btn-small" title="Return to your own ledger">Return to my data</button>
+  </span>
   <button id="btn-reload-data" class="btn btn-ghost btn-small" title="POST /api/system/reload">Reload files</button>
 </div>
 
@@ -455,7 +460,74 @@
     </div>
     </section>
 
-</section><dialog id="receipt" aria-labelledby="tx-form-title">
+</section>
+
+</section>
+
+<!-- ============ TAB 3: DEMOS (personas + director) ============ -->
+<section id="tab-demos" class="tab-panel" hidden role="tabpanel" aria-labelledby="tab-btn-demos">
+  <div class="sim-banner" role="note">
+    <span class="sim-banner-icon" aria-hidden="true">🧪</span>
+    <span><strong>Simulated data</strong> · No bank connection or real money movement. Events below are demo fixtures processed by built-in rules.</span>
+  </div>
+  <details class="card ledger-card demo-guide">
+    <summary>Demo guide — suggested 60-second walkthrough</summary>
+    <ol>
+      <li><strong>Load a scenario.</strong> Pick <em>Shopee Seller</em> on a card below and confirm. The whole app becomes that persona's ledger; your own data is untouched.</li>
+      <li><strong>Record an event.</strong> In Director Mode (shown above), click <em>🟢 New Shopee payment</em> — watch the event log show the classification and the balance change (e.g. RM 4,800 → RM 5,100).</li>
+      <li><strong>Approve a large transfer.</strong> Click <em>⚠️ Unusual transfer</em> — it is held, <em>not recorded</em>. Press <em>Approve</em> to commit it or <em>Reject</em> to discard.</li>
+      <li><strong>See a live exception.</strong> Click <em>🔥 Over-budget spend</em> — the app rejects it with <code>BudgetLimitExceededException</code> (HTTP 422) in the red banner, exactly as it would for a real user.</li>
+      <li><strong>Explore, then return.</strong> Check the Ledger tab charts and the Assistant, then press <em>Return to my data</em> — everything is restored.</li>
+    </ol>
+    <p class="form-hint">For the scripted walkthrough with a fresh fixture, run <code>docs/demo/Start-Demo.ps1</code> (port 8090).</p>
+  </details>
+  <!-- When a demo is active the director console shows first (the running scenario),
+       and the persona grid sits below so switching demos stays one scroll away. -->
+  <div class="card ledger-card" id="director-card" hidden>
+    <div class="card-head">
+      <h2>Director Mode</h2>
+    </div>
+    <p class="form-hint">Optional: let the demo play itself. Trigger events manually or switch on autoplay. Each event is processed by the demo's built-in rules on this simulated ledger only — no real bank is involved. Large transfers need your approval before anything is recorded.</p>
+    <div class="director-controls">
+      <div class="director-triggers" id="director-triggers" aria-label="Director trigger events"></div>
+      <div class="director-row">
+        <button type="button" id="btn-director-next" class="btn btn-primary">Next event</button>
+        <label class="director-toggle"><input type="checkbox" id="chk-director-autoplay"> Auto-play</label>
+        <label class="director-toggle"><input type="checkbox" id="chk-director-random"> 🎲 Randomize</label>
+      </div>
+      <div id="director-pending" class="director-pending hidden" role="alert">
+        <div class="pending-card">
+          <p class="pending-title" id="director-pending-text">Pending approval</p>
+          <p class="pending-meta">Source: simulated event · The amount exceeds the auto-record limit, so it is paused for approval.</p>
+          <div class="form-actions">
+            <button type="button" id="btn-director-approve" class="btn btn-primary btn-small">Approve — record it</button>
+            <button type="button" id="btn-director-reject" class="btn btn-ghost btn-small">Reject — discard</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <h3 class="director-log-title">Simulation event log</h3>
+    <p class="form-hint">Select a recorded entry to view the matching transaction in the Ledger tab.</p>
+    <div id="director-log" class="director-log" aria-live="polite" aria-label="Simulation event log">
+      <p class="form-hint">No events yet. Trigger an event or enable autoplay to start the simulation.</p>
+    </div>
+  </div>
+
+  <div class="card ledger-card" id="demos-card">
+    <div class="card-head">
+      <h2>Scenario Demos</h2>
+    </div>
+    <p class="form-hint">Pick a persona to load a ready-made ledger and explore the app as that user, or let the director play the scenario for you. Your own data files are never modified while a demo is active.</p>
+    <div id="persona-active-note" class="persona-active-note hidden" role="status">
+      <span id="persona-active-text">Demo active</span>
+      <button type="button" id="btn-persona-restore" class="btn btn-ghost btn-small">Return to my data</button>
+      <button type="button" id="btn-persona-reset-active" class="btn btn-ghost btn-small" title="Reset the active demo to its factory template">Reset demo</button>
+    </div>
+    <div id="persona-grid" class="persona-grid" aria-label="Demo personas"></div>
+  </div>
+</section>
+
+<dialog id="receipt" aria-labelledby="tx-form-title">
 <form id="tx-form" data-mode="create">
 <div class="receipt-header"><h2 id="tx-form-title">Add expense</h2><button type="button" class="receipt-close" id="tx-form-cancel" aria-label="Close receipt">&times;</button></div>
 <div class="receipt-body">

@@ -49,7 +49,7 @@ public final class AssistantService {
 
     /** A date override so acceptance tests can pin "today"; the product calendar is Malaysian. */
     private volatile LocalDate todayOverride;
-    private final File file;
+    private File file;
     private final LedgerService ledger;
 
     private AssistantMessage[] messages = new AssistantMessage[8];
@@ -64,6 +64,22 @@ public final class AssistantService {
     public AssistantService(File dataDirectory, LedgerService ledger) {
         this.file = new File(dataDirectory, "assistant.txt");
         this.ledger = ledger;
+        load();
+    }
+
+    /**
+     * Switches the feed to another data directory for persona demos: the in-memory feed is
+     * cleared and reloaded from the new directory's assistant.txt, so each persona carries its
+     * own alerts and the operator's feed stays untouched in their own directory.
+     */
+    public synchronized void retarget(File dataDirectory) {
+        this.file = new File(dataDirectory, "assistant.txt");
+        messages = new AssistantMessage[8];
+        count = 0;
+        weeklyOptIn = "false";
+        monthlyOptIn = "false";
+        lastWeeklyDelivered = "";
+        lastMonthlyDelivered = "";
         load();
     }
 
