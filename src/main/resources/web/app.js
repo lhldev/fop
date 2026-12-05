@@ -1908,7 +1908,11 @@ async function refreshDirector() {
     } else {
       $("btn-director-next").textContent = "Next event";
     }
-    $("persona-chip-text").textContent += directorPlaying ? " · Director: playing" : "";
+    // Rebuild the chip text from scratch each poll so the playing indicator never stacks.
+    const chipLabel = $("persona-chip-text").textContent.split(" · Director:")[0];
+    $("persona-chip-text").textContent = directorPlaying
+      ? chipLabel + " · Director: playing"
+      : chipLabel;
   } catch (e) { /* banner already shown by api() */ }
 }
 
@@ -1935,7 +1939,7 @@ function renderDirectorPending(pending) {
   const box = $("director-pending");
   box.classList.toggle("hidden", !pending);
   if (pending) {
-    $("director-pending-text").textContent = `Agent held an unusually large transfer: ${pending.label} RM${pending.amount} — approve or reject?`;
+    $("director-pending-text").textContent = `Large transfer ${pending.label} RM${pending.amount} — not recorded yet. Approve to record it in the demo ledger, or reject to discard it.`;
   }
 }
 

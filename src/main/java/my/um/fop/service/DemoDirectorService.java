@@ -48,6 +48,7 @@ public final class DemoDirectorService {
             return thread;
         });
     private final AtomicBoolean ticking = new AtomicBoolean(false);
+    private int tickingHoldoff;
 
     public DemoDirectorService(LedgerService ledger) {
         this.ledger = ledger;
@@ -137,7 +138,7 @@ public final class DemoDirectorService {
     public synchronized String approve() throws java.io.IOException {
         if (pendingEventId == null) throw new FinanceException(422, "Nothing is waiting for approval.");
         String[] event = findEvent(pendingEventId);
-        log("Director: user approved the " + event[1].toLowerCase() + " — committing");
+        log("Approved: you accepted the " + event[1].toLowerCase() + " — now recording it");
         String result = commit(event, pendingAmount);
         clearPending();
         return result;
@@ -146,7 +147,7 @@ public final class DemoDirectorService {
     /** Rejects the pending unusual transfer: discarded, nothing committed. */
     public synchronized String reject() {
         if (pendingEventId == null) throw new FinanceException(422, "Nothing is waiting for approval.");
-        log("Director: user rejected the unusual transfer — discarded, no ledger change");
+        log("Rejected: the unusual transfer was discarded — the ledger was never changed");
         clearPending();
         return status();
     }
@@ -179,7 +180,7 @@ public final class DemoDirectorService {
         try {
             String result = ledger.directorCommit(input);
             log("Event: " + event[1] + " RM" + amount);
-            log("Agent: classified as " + category + " → committed to " + accountName(accountId));
+            log("Recorded: classified as " + category + " → entered the demo ledger (" + accountName(accountId) + ")");
             return result;
         } catch (FinanceException ex) {
             log("Event: " + event[1] + " RM" + amount + " — rejected by backend: " + ex.getMessage());
@@ -191,7 +192,7 @@ public final class DemoDirectorService {
         pendingEventId = event[0];
         pendingAmount = amount;
         log("Event: " + event[1] + " RM" + amount);
-        log("Agent: unusually large — held for approval, awaiting your decision");
+        log("Pending: too large to auto-record — waiting for your approval (nothing entered the ledger yet)");
     }
 
     private void clearPending() {
@@ -245,6 +246,14 @@ public final class DemoDirectorService {
             }
             synchronized (this) {
                 if (autoplay && activePersona != null) {
+                    // Autoplay pauses while a transfer waits for approval so the pending state stays unambiguous.
+                    if (pendingEventId != null) {
+                        if (tickingHoldoff++ % 20 == 0) {
+                            log("Autoplay paused: an event is waiting for your approval");
+                        }
+                        ticking.set(true);
+                        return;
+                    }
                     String[] event = eventAt(scriptPosition);
                     scriptPosition = (scriptPosition + 1) % EVENTS.length;
                     try {
@@ -253,7 +262,7 @@ public final class DemoDirectorService {
                         log("Director: autoplay event failed — " + ex.getMessage());
                     }
                     // Re-arm only after the event fired, so exactly one tick chain ever runs.
-                    if (autoplay && activePersona != null) ticking.set(true);
+                    if (autoplay && activePersona != null && pendingEventId == null) ticking.set(true);
                 }
             }
         } catch (InterruptedException ex) {
