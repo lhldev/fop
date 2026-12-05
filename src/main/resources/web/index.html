@@ -470,6 +470,17 @@
     <span class="sim-banner-icon" aria-hidden="true">🧪</span>
     <span><strong>Simulated data</strong> · No bank connection or real money movement. Events below are demo fixtures processed by built-in rules.</span>
   </div>
+  <details class="card ledger-card demo-guide">
+    <summary>Demo guide — suggested 60-second walkthrough</summary>
+    <ol>
+      <li><strong>Load a scenario.</strong> Pick <em>Shopee Seller</em> on a card below and confirm. The whole app becomes that persona's ledger; your own data is untouched.</li>
+      <li><strong>Record an event.</strong> In Director Mode (shown above), click <em>🟢 New Shopee payment</em> — watch the event log show the classification and the balance change (e.g. RM 4,800 → RM 5,100).</li>
+      <li><strong>Approve a large transfer.</strong> Click <em>⚠️ Unusual transfer</em> — it is held, <em>not recorded</em>. Press <em>Approve</em> to commit it or <em>Reject</em> to discard.</li>
+      <li><strong>See a live exception.</strong> Click <em>🔥 Over-budget spend</em> — the app rejects it with <code>BudgetLimitExceededException</code> (HTTP 422) in the red banner, exactly as it would for a real user.</li>
+      <li><strong>Explore, then return.</strong> Check the Ledger tab charts and the Assistant, then press <em>Return to my data</em> — everything is restored.</li>
+    </ol>
+    <p class="form-hint">For the scripted walkthrough with a fresh fixture, run <code>docs/demo/Start-Demo.ps1</code> (port 8090).</p>
+  </details>
   <!-- When a demo is active the director console shows first (the running scenario),
        and the persona grid sits below so switching demos stays one scroll away. -->
   <div class="card ledger-card" id="director-card" hidden>

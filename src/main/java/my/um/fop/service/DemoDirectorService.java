@@ -7,7 +7,6 @@ import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
 import my.um.fop.exception.FinanceException;
 import my.um.fop.util.FinanceInput;
 import static my.um.fop.util.Json.quote;
@@ -26,7 +25,10 @@ public final class DemoDirectorService {
         {"customer_refund", "Customer refund", "EXPENSE", "Refunds", "40", "90", "false"},
         {"unusual_transfer", "Unusual transfer", "INCOME", "Other Income", "3000", "5000", "true"},
         {"pay_supplier", "Pay supplier", "EXPENSE", "Stock", "200", "400", "false"},
-        {"ads_spend", "Ads spend", "EXPENSE", "Ads", "80", "150", "false"}
+        {"ads_spend", "Ads spend", "EXPENSE", "Ads", "80", "150", "false"},
+        // Fires WITHOUT the override flag so the backend rejects it with BudgetLimitExceededException,
+        // demonstrating the live 422 exception banner to the judge.
+        {"budget_buster", "Over-budget spend", "EXPENSE", "Ads", "2500", "2500", "false"}
     };
 
     private static final int LOG_LIMIT = 100;
@@ -51,7 +53,7 @@ public final class DemoDirectorService {
             Thread thread = new Thread(r, "demo-director");
             return thread;
         });
-    private final AtomicBoolean ticking = new AtomicBoolean(false);
+    private boolean ticking;
     private int tickingHoldoff;
 
     public DemoDirectorService(LedgerService ledger) {
@@ -177,9 +179,11 @@ public final class DemoDirectorService {
         String accountId = accountIdFor(event);
         String description = descriptionFor(event, amount);
         String balanceBefore = balanceOf(accountId);
+        // The budget buster intentionally omits the override flag so the backend rejects it.
+        boolean override = !"budget_buster".equals(event[0]);
         FinanceInput input = new FinanceInput("{\"accountId\":\"" + accountId + "\",\"type\":\"" + event[2]
             + "\",\"category\":\"" + category + "\",\"amount\":\"" + amount + "\",\"date\":\"" + java.time.LocalDate.now() + "\""
-            + ",\"description\":" + quote(description) + ",\"allowOverBudget\":true}");
+            + ",\"description\":" + quote(description) + ",\"allowOverBudget\":" + override + "}");
         try {
             String result = ledger.directorCommit(input);
             String txId = extractJsonString(result, "id");
@@ -188,6 +192,12 @@ public final class DemoDirectorService {
             log("recorded", "Recorded: classified as " + category + " → entered the demo ledger ("
                 + accountName(accountId) + ", balance RM" + balanceBefore + " → RM" + balanceAfter + ")", txId, null, null);
             return result;
+        } catch (my.um.fop.exception.BudgetLimitExceededException ex) {
+            // The intended outcome for the buster: the live 422 exception is the demo.
+            log("event", "Event: " + event[1] + " RM" + amount, null, null, null);
+            log("rejected", "Rejected: the backend refused the expense — monthly limit exceeded for " + category
+                + ". This is the live BudgetLimitExceededException (HTTP 422) shown in the banner above.", null, null, null);
+            throw ex;
         } catch (FinanceException ex) {
             log("event", "Event: " + event[1] + " RM" + amount + " — rejected by backend: " + ex.getMessage(), null, null, null);
             throw ex;
@@ -209,7 +219,7 @@ public final class DemoDirectorService {
 
     private synchronized void startAutoplay() {
         autoplay = true;
-        ticking.set(true);
+        ticking = true;
         log("director", "Director: autoplay on (" + (AUTOPLAY_INTERVAL_MS / 1000) + "s per event)", null, null, null);
     }
 
@@ -220,7 +230,11 @@ public final class DemoDirectorService {
 
     /** Timer tick: fires one event per interval while autoplay is on and a persona is active. */
     private void tick() {
-        if (!ticking.compareAndSet(true, false)) return;
+        synchronized (this) {
+            // Claim the single wait chain; a competing tick returns immediately.
+            if (!ticking) return;
+            ticking = false;
+        }
         try {
             // Wait out the interval first; re-arm only when autoplay survived the whole wait.
             long deadline = System.currentTimeMillis() + AUTOPLAY_INTERVAL_MS;
@@ -237,7 +251,7 @@ public final class DemoDirectorService {
                         if (tickingHoldoff++ % 20 == 0) {
                             log("director", "Autoplay paused: an event is waiting for your approval", null, null, null);
                         }
-                        ticking.set(true);
+                        ticking = true;
                         return;
                     }
                     String[] event = eventAt(scriptPosition);
@@ -248,7 +262,7 @@ public final class DemoDirectorService {
                         log("director", "Director: autoplay event failed — " + ex.getMessage(), null, null, null);
                     }
                     // Re-arm only after the event fired, so exactly one tick chain ever runs.
-                    if (autoplay && activePersona != null && pendingEventId == null) ticking.set(true);
+                    if (autoplay && activePersona != null && pendingEventId == null) ticking = true;
                 }
             }
         } catch (InterruptedException ex) {
@@ -293,6 +307,7 @@ public final class DemoDirectorService {
             case "unusual_transfer" -> "Other Income";
             case "pay_supplier" -> "Stock";
             case "ads_spend" -> "Ads";
+            case "budget_buster" -> "Ads";
             default -> "Other";
         };
     }
