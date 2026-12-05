@@ -1976,10 +1976,22 @@ function renderDirectorLog(entries) {
   log.scrollTop = log.scrollHeight;
 }
 
-/** Deep-link: reuse the app's own transaction reveal (resets filters, highlights the row). */
-function jumpToTransaction(txId) {
-  if (typeof revealTransaction === "function") revealTransaction(txId);
-  else selectTab("viz");
+/** Deep-link: reuse the app's own transaction reveal; a 404 means the entry belongs to another persona. */
+async function jumpToTransaction(txId) {
+  if (typeof revealTransaction !== "function") { selectTab("viz"); return; }
+  try {
+    await api("GET", "/api/transactions/" + encodeURIComponent(txId));
+    await revealTransaction(txId);
+  } catch (e) {
+    // The transaction lives in a different demo persona's directory; show a friendly note instead of the error banner.
+    hideExceptionBanner();
+    const log = $("director-log");
+    const note = document.createElement("p");
+    note.className = "form-hint";
+    note.textContent = "That transaction belongs to another persona's demo. Switch back to that persona to view it.";
+    log.prepend(note);
+    setTimeout(() => note.remove(), 6000);
+  }
 }
 
 function renderDirectorPending(pending) {

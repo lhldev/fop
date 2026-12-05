@@ -62,13 +62,13 @@ public final class DemoDirectorService {
     /** Called by LedgerService whenever the active persona changes (activate/reset/restore). */
     public synchronized void personaChanged(String personaId, boolean reset) {
         activePersona = personaId;
-        // Any persona switch interrupts the running wait chain; it exits on the next 250ms poll.
-        if (personaId == null || reset) {
-            stopAutoplay();
-            scriptPosition = 0;
-            clearPending();
-            if (reset) clearLog();
-        }
+        // Every persona change resets the scenario state; the old log entries reference
+        // transactions in the previous persona's directory and must not linger.
+        stopAutoplay();
+        scriptPosition = 0;
+        clearPending();
+        clearLog();
+        tickingHoldoff = 0;
     }
 
     /** Director state for GET /api/system/personas/director. */
