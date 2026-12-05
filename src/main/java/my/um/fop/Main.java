@@ -99,7 +99,8 @@ public class Main {
         HttpServer server = HttpServer.create(new InetSocketAddress(bindAddress, Integer.getInteger("fop.port", 8080)), 0);
         server.setExecutor(r -> new Thread(r).start());
         for (String route : new String[] {"accounts", "transactions", "budgets", "analytics/summary",
-                "system/persistence-status", "system/reload", "payments", "payees", "loans", "interest"}) {
+                "system/persistence-status", "system/reload", "system/personas",
+                "payments", "payees", "loans", "interest"}) {
             server.createContext("/api/" + route, finance);
         }
 

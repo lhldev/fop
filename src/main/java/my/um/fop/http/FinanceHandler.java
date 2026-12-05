@@ -48,6 +48,8 @@ public final class FinanceHandler implements HttpHandler {
     private String dispatch(String method, String path, HttpExchange exchange) throws IOException {
         if (path.equals("/api/system/persistence-status") && method.equals("GET")) return ledger.status();
         if (path.equals("/api/system/reload") && method.equals("POST")) return ledger.reload();
+        if (path.equals("/api/system/personas") && method.equals("GET")) return ledger.listPersonas();
+        if (path.equals("/api/system/personas") && method.equals("POST")) return personaAction(input(exchange));
         if (path.equals("/api/analytics/summary") && method.equals("GET"))
             return ledger.summary(param(exchange.getRequestURI().getRawQuery(), "month"));
 
@@ -120,6 +122,37 @@ public final class FinanceHandler implements HttpHandler {
         if (officerAuthorization == null || authorization == null ||
                 !MessageDigest.isEqual(officerAuthorization, authorization.getBytes(StandardCharsets.UTF_8))) {
             throw new FinanceException(403, "Bank officer authorization required.");
+        }
+    }
+
+    /**
+     * Persona demo actions from POST /api/system/personas. Every action requires an explicit
+     * confirm so a stray request can never swap the ledger; wrong payloads surface as the
+     * normal FinanceException error banner in the GUI.
+     */
+    private String personaAction(FinanceInput fields) throws IOException {
+        String action = fields.get("action");
+        if (action == null || action.isBlank()) action = "activate";
+        if (!"true".equals(fields.getBoolean("confirm"))) {
+            throw new FinanceException(422, "Persona actions require \"confirm\": true.");
+        }
+        switch (action) {
+            case "activate" -> {
+                String persona = fields.get("persona");
+                if (persona == null || persona.isBlank()) {
+                    throw new FinanceException(400, "Activate requires a \"persona\" id.");
+                }
+                return ledger.activatePersona(persona.trim());
+            }
+            case "restore" -> { return ledger.activateOwnData(); }
+            case "reset" -> {
+                String persona = fields.get("persona");
+                if (persona == null || persona.isBlank()) {
+                    throw new FinanceException(400, "Reset requires a \"persona\" id.");
+                }
+                return ledger.resetPersona(persona.trim());
+            }
+            default -> throw new FinanceException(400, "Unknown persona action: " + action);
         }
     }
 

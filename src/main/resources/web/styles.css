@@ -1212,3 +1212,66 @@ body:has(dialog[open]) .banner { z-index:6; }
   font-size: 13.5px;
   color: var(--text);
 }
+
+/* ---------- demo personas ---------- */
+.persona-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 12px;
+  margin-top: 8px;
+}
+.persona-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.persona-card-active {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+.persona-card h4 {
+  margin: 0;
+  font-size: 16px;
+  color: var(--text);
+}
+.persona-desc {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-dim);
+  flex: 1;
+}
+.persona-stats {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--text-dim);
+}
+.persona-active-note {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0;
+  padding: 8px 12px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  font-size: 12.5px;
+}
+.persona-active-note.hidden { display: none; }
+.persona-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 10px;
+  padding: 2px 10px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  font-size: 11.5px;
+}
+.persona-chip.hidden { display: none; }
