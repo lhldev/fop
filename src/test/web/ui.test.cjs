@@ -405,6 +405,16 @@ async function fillExpense(page, amount, description) {
     assert.equal(await page.locator('#budget-form [name=category]').inputValue(),'Study');
     assert.equal(await page.locator('#budget-form [name=monthlyLimit]').inputValue(),'5.00');
     assert.equal((await (await fetch(url + '/api/budgets')).json()).some(b => b.category === 'Study'),false);
+    await page.locator('#tab-btn-viz').press('End');
+    await page.locator('#tab-demos').waitFor();
+    await page.getByRole('button', {name:'Load demo', exact:true}).first().click();
+    await page.locator('#persona-chip').waitFor();
+    assert.deepEqual(await (await fetch(url + '/api/goals')).json(), []);
+    await page.locator('#btn-chip-restore').click();
+    await page.locator('#persona-chip').waitFor({state:'hidden'});
+    assert.equal((await (await fetch(url + '/api/goals')).json())[0].name, 'Laptop Tabung');
+    await page.locator('#tab-btn-demos').press('Home');
+    await page.locator('#tab-viz').waitFor();
     assert.deepEqual(errors,[]);
     console.log('PASS: Ledger and Assistant regressions, Theme 3 responsive layouts, Tabung, PTPTN, relief tags and budget proposal.');
   } finally {

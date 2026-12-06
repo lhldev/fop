@@ -46,6 +46,10 @@ public final class LedgerService {
     private volatile LedgerState state = new LedgerState();
     private Exception loadError;
     private AssistantService assistant;
+    private DemoTemplateService personas;
+    private DemoDirectorService director;
+    private final File ownDataDirectory;
+    private String activePersonaId;
     private volatile LocalDate todayOverride;
 
     private static final class ReviewedFeedFixture {
@@ -61,6 +65,8 @@ public final class LedgerService {
 
     public LedgerService(File directory) throws IOException {
         store = new LedgerStore(directory);
+        ownDataDirectory = directory;
+        personas = new DemoTemplateService(new File(directory, "personas"));
         try { reload(); } catch (CorruptedDataFileException ex) { System.err.println(ex.getMessage()); }
     }
 
@@ -73,6 +79,92 @@ public final class LedgerService {
             loadError = ex;
             throw ex;
         }
+    }
+
+    // ---------- persona demo switching ----------
+
+    /** Persona catalogue for the GUI cards; includes which persona (if any) is active. */
+    public synchronized String listPersonas() {
+        return "{\"active\":" + (activePersonaId == null ? "null" : quote(activePersonaId))
+            + ",\"ownDirectory\":" + quote(ownDataDirectory.getPath()) + "," + personas.listPersonas().substring(1);
+    }
+
+    /**
+     * Activates a persona demo: materialises the persona's isolated data directory (rebuilt from
+     * the Java template when absent), swaps the ledger's data directory to it and reloads state.
+     * The operator's own data files are never read or written while a persona is active.
+     */
+    public synchronized String activatePersona(String personaId) throws IOException {
+        if (!DemoTemplateService.isKnown(personaId)) {
+            throw new my.um.fop.exception.FinanceException(404, "Unknown persona: " + personaId);
+        }
+        if (activePersonaId != null && !activePersonaId.equals(personaId)) persistOwnFeedState();
+        personas.materialise(personaId);
+        store.retarget(personas.directoryFor(personaId));
+        activePersonaId = personaId;
+        if (assistant != null) assistant.retarget(personas.directoryFor(personaId));
+        try {
+            state = store.load();
+            loadError = null;
+        } catch (CorruptedDataFileException ex) {
+            loadError = ex;
+        }
+        if (director != null) director.personaChanged(personaId, false);
+        return listPersonas();
+    }
+
+    /** Returns to the operator's own data directory and reloads it. */
+    public synchronized String activateOwnData() throws IOException {
+        if (activePersonaId != null) persistOwnFeedState();
+        if (director != null) director.personaChanged(null, false);
+        store.retarget(ownDataDirectory);
+        activePersonaId = null;
+        if (assistant != null) assistant.retarget(ownDataDirectory);
+        reload();
+        return listPersonas();
+    }
+
+    /**
+     * Resets one persona back to its factory template. When that persona is active it is
+     * reactivated immediately so the GUI reflects the reset without extra clicks.
+     */
+    public synchronized String resetPersona(String personaId) throws IOException {
+        if (!DemoTemplateService.isKnown(personaId)) {
+            throw new my.um.fop.exception.FinanceException(404, "Unknown persona: " + personaId);
+        }
+        personas.materialise(personaId);
+        if (personaId.equals(activePersonaId)) {
+            store.retarget(personas.directoryFor(personaId));
+            try {
+                state = store.load();
+                loadError = null;
+            } catch (CorruptedDataFileException ex) {
+                loadError = ex;
+            }
+            if (director != null) director.personaChanged(personaId, true);
+        }
+        return listPersonas();
+    }
+
+    /** Director Mode engine; attached after construction to avoid a constructor cycle. */
+    public void attachDirector(DemoDirectorService directorService) {
+        this.director = directorService;
+    }
+
+    public DemoDirectorService director() { return director; }
+
+    /**
+     * Commits one director event through the normal createTransaction path so validation,
+     * budget enforcement, assistant alerts and persistence behave exactly like user input.
+     */
+    public synchronized String directorCommit(FinanceInput fields) throws IOException {
+        return edit("createTransaction", null, fields);
+    }
+
+    /** Persists the assistant feed before leaving a persona directory so no alerts are lost. */
+    private void persistOwnFeedState() {
+        // The assistant writes through persist() on every mutation, so the feed is already
+        // durable; nothing to flush here. Kept as the single seam for future feed moves.
     }
 
     /** Read-only view for services that compute from the committed ledger. */

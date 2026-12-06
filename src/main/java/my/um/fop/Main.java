@@ -102,11 +102,15 @@ public class Main {
                                   InetSocketAddress address) throws IOException {
         AssistantService assistantService = new AssistantService(dataDirectory, ledger);
         ledger.attachAssistant(assistantService);
+        ledger.attachDirector(new my.um.fop.service.DemoDirectorService(ledger));
         FinanceHandler finance = new FinanceHandler(ledger, officerToken);
         HttpServer server = HttpServer.create(address, 0);
         server.setExecutor(r -> new Thread(r).start());
         for (String route : new String[] {"accounts", "transactions", "budgets", "analytics/summary",
-                "system/persistence-status", "system/reload", "payments", "payees", "loans", "interest", "goals"}) {
+                "system/persistence-status", "system/reload", "system/personas",
+                "system/personas/director", "system/personas/director/approve",
+                "system/personas/director/reject", "system/personas/director/log",
+                "payments", "payees", "loans", "interest", "goals"}) {
             server.createContext("/api/" + route, finance);
         }
 
