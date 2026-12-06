@@ -93,20 +93,27 @@ public class Main {
                                           String officerToken, LedgerService ledger) throws IOException {
         String bindAddress = PiHarnessService.resolveSetting("FOP_BIND_ADDRESS", "127.0.0.1");
         String dataDirectory = PiHarnessService.resolveSetting("FOP_DATA_DIR", "data");
-        AssistantService assistantService = new AssistantService(new File(dataDirectory), ledger);
+        InetSocketAddress address = new InetSocketAddress(bindAddress, Integer.getInteger("fop.port", 8080));
+        return startServer(harnessService, knowledgeRagService, officerToken, ledger, new File(dataDirectory), address);
+    }
+
+    static HttpServer startServer(PiHarnessService harnessService, KnowledgeRagService knowledgeRagService,
+                                  String officerToken, LedgerService ledger, File dataDirectory,
+                                  InetSocketAddress address) throws IOException {
+        AssistantService assistantService = new AssistantService(dataDirectory, ledger);
         ledger.attachAssistant(assistantService);
         FinanceHandler finance = new FinanceHandler(ledger, officerToken);
-        HttpServer server = HttpServer.create(new InetSocketAddress(bindAddress, Integer.getInteger("fop.port", 8080)), 0);
+        HttpServer server = HttpServer.create(address, 0);
         server.setExecutor(r -> new Thread(r).start());
         for (String route : new String[] {"accounts", "transactions", "budgets", "analytics/summary",
-                "system/persistence-status", "system/reload", "payments", "payees", "loans", "interest"}) {
+                "system/persistence-status", "system/reload", "payments", "payees", "loans", "interest", "goals"}) {
             server.createContext("/api/" + route, finance);
         }
 
         AssistantHandler assistantHandler = new AssistantHandler(assistantService);
         server.createContext("/api/assistant", assistantHandler);
 
-        AiChatHandler chatHandler = new AiChatHandler(harnessService);
+        AiChatHandler chatHandler = new AiChatHandler(harnessService, ledger);
         server.createContext("/api/ai/chat", chatHandler);
 
         KnowledgeHandler knowledgeHandler = new KnowledgeHandler(knowledgeRagService);

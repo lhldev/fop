@@ -1,11 +1,14 @@
 package my.um.fop.repository;
 
+import java.math.BigDecimal;
 import my.um.fop.exception.DuplicateAccountException;
 import my.um.fop.exception.FinanceException;
+import my.um.fop.exception.InsufficientBalanceException;
 import my.um.fop.model.Account;
 import my.um.fop.model.Budget;
 import my.um.fop.model.Loan;
 import my.um.fop.model.Payee;
+import my.um.fop.model.SavingsGoal;
 import my.um.fop.model.Transaction;
 
 public final class LedgerState {
@@ -14,6 +17,7 @@ public final class LedgerState {
     public final RecordTable<Budget> budgets = new RecordTable<>(Budget[]::new);
     public final RecordTable<Loan> loans = new RecordTable<>(Loan[]::new);
     public final RecordTable<Payee> payees = new RecordTable<>(Payee[]::new);
+    public final RecordTable<SavingsGoal> goals = new RecordTable<>(SavingsGoal[]::new);
 
     /** Accounts and loans have mutable fields. A failed edit cannot affect the committed ledger. */
     public LedgerState copy() {
@@ -26,7 +30,36 @@ public final class LedgerState {
         for (int i = 0; i < budgets.size(); i++) copy.budgets.add(budgets.at(i));
         for (int i = 0; i < loans.size(); i++) copy.loans.add(loans.at(i).snapshot());
         for (int i = 0; i < payees.size(); i++) copy.payees.add(payees.at(i));
+        for (int i = 0; i < goals.size(); i++) copy.goals.add(goals.at(i));
         return copy;
+    }
+
+    public BigDecimal reservedForGoals(String accountId) {
+        BigDecimal reserved = BigDecimal.ZERO;
+        for (int i = 0; i < goals.size(); i++) {
+            SavingsGoal goal = goals.at(i);
+            if (accountId.equals(goal.accountId)) reserved = reserved.add(goal.saved);
+        }
+        return reserved;
+    }
+
+    public void validateGoalFunds(Account account) {
+        BigDecimal reserved = reservedForGoals(account.id);
+        if (reserved.signum() > 0 && account.balance().subtract(account.minimumBalance()).compareTo(reserved) < 0) {
+            throw new InsufficientBalanceException("This change would spend money reserved for Tabung goals.");
+        }
+    }
+
+    public void putGoal(SavingsGoal goal, boolean replace) {
+        Account account = accounts.require(goal.accountId);
+        if (!"SAVINGS".equals(account.getRecordType())) throw new IllegalArgumentException("Choose a savings account for this goal.");
+        int index = goals.indexOf(goal.id);
+        if (replace) goals.replace(index, goal);
+        else {
+            if (index >= 0) throw new FinanceException(409, "Savings goal already exists: " + goal.id);
+            goals.add(goal);
+        }
+        validateGoalFunds(account);
     }
 
     public void addAccount(Account account) {

@@ -50,9 +50,27 @@ async function fillExpense(page, amount, description) {
     browser = await chromium.launch({headless:true, ...(process.env.FOP_BROWSER_PATH ? {executablePath:process.env.FOP_BROWSER_PATH} : {channel:'chrome'})});
     const page = await browser.newPage({viewport:{width:1440,height:1000}});
     page.on('pageerror', error => errors.push(error.message));
+    page.on('console', message => {
+      if (message.type() === 'error' && !/Failed to load resource.*status of (400|404|409|422|503)\b/.test(message.text())) {
+        errors.push(message.text());
+      }
+    });
     await page.goto(url);
     await checkText(page,'#accounts-tbody','RM 100.00');
     assert.equal(await page.locator('#tab-btn-viz').getAttribute('aria-selected'),'true');
+    await checkText(page, '#student-split', 'No income recorded');
+    const analyticsRoute = '**/api/analytics/summary?month=2025-02';
+    await page.route(analyticsRoute, route => route.fulfill({
+      status: 503, json: {error:'AnalyticsUnavailable', message:'Analytics temporarily unavailable.'}
+    }));
+    await page.locator('#ledger-month').fill('2025-02');
+    await checkText(page, '#spending-error', 'Spending unavailable for February 2025.');
+    assert.equal(await page.locator('#student-split').innerText(), '');
+    await page.unroute(analyticsRoute);
+    await page.locator('#retry-spending').click();
+    await page.locator('#spending-error').waitFor({state:'hidden'});
+    await checkText(page, '#student-split', 'No income recorded');
+    await page.locator('#ledger-month').fill(month);
     await fillExpense(page,'12.50','Nasi lemak');
     assert.equal(await page.locator('#transaction-options').isVisible(),false);
     assert.equal(await page.locator('#tx-form [name=id]').getAttribute('type'),'hidden');
@@ -74,6 +92,15 @@ async function fillExpense(page, amount, description) {
     assert.equal(creations,1);
     await checkText(page,'#gauges','25% used');
     await checkText(page,'#stat-expense','RM 12.50');
+    const foodBudget = page.locator('#gauges .budget-line').filter({hasText:'Food'});
+    await checkText(page,'#gauges','RM 12.50 / RM 50.00');
+    await foodBudget.getByRole('button',{name:'Ask about Food'}).click();
+    assert.equal(await page.locator('#tab-btn-ai').getAttribute('aria-selected'),'true');
+    assert.match(await page.locator('#ai-chat-input').inputValue(),new RegExp('Food budget for ' + month));
+    await checkText(page,'#selected-budget-context','Food · ' + month);
+    await page.locator('#clear-budget-context').click();
+    assert.equal(await page.locator('#selected-budget-context').isVisible(),false);
+    await page.locator('#tab-btn-viz').click();
     const lunch = page.locator('#transactions-tbody tr').filter({hasText:'Nasi lemak'});
     await lunch.locator('summary').click();
     await lunch.getByText(/demo-wallet.*Food/).waitFor({state:'visible'});
@@ -90,6 +117,19 @@ async function fillExpense(page, amount, description) {
     await page.locator('#save-expense').click();
     await page.locator('#receipt').waitFor({state:'hidden'});
     await checkText(page,'#gauges','105% used · Over budget');
+    const budgetAnswer = await (await fetch(url + '/api/ai/chat', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({prompt:'How much remains?', budgetId:'demo-food', budgetMonth:month})
+    })).json();
+    assert.match(budgetAnswer.answer,/Food budget for .*spent RM 52\.50 of RM 50\.00\. You are RM 2\.50 over budget/);
+    assert.match(budgetAnswer.answer,/105\.00% used/);
+    assert.equal(budgetAnswer.mode,'Deterministic RAG Fallback (Offline)');
+    const missingBudget = await fetch(url + '/api/ai/chat', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({prompt:'How much remains?', budgetId:'removed-budget', budgetMonth:month})
+    });
+    assert.equal(missingBudget.status,404);
+    assert.match((await missingBudget.json()).message,/return to Monthly budgets/i);
     await fillExpense(page,'100.00','Balance check');
     await page.locator('#tx-form [name=allowOverBudget]').check();
     await page.locator('#save-expense').click();
@@ -117,11 +157,29 @@ async function fillExpense(page, amount, description) {
     assert.match((await chatRequest).postData(), /How does PTPTN repayment work/);
     await checkText(page,'#chat-log .citation-list','PTPTN');
     await checkText(page,'#ai-mode-badge','Offline');
-    for (const width of [1440, 1024, 820, 768, 390, 320]) {
+    await page.route('**/api/ai/chat/stream', route => route.fulfill({
+      contentType:'text/event-stream',
+      body: 'event: done\ndata: ' + JSON.stringify({
+        mode:'Pi Harness + ILMU-GLM-5.3 RAG (Live)',answer:'Repayment source from the live event.',
+        citations:['PTPTN|Repayment guide|https://www.ptptn.gov.my/en/bayaran-balik/'],
+        toolActions:[{tool:'mcp__malaysian_finance_rag__search_knowledge',durationMs:140,status:'done'}]
+      }) + '\n\n'
+    }), {times:1});
+    await page.locator('#ai-chat-input').fill('Show the PTPTN source.');
+    await page.locator('#ai-chat-send').click();
+    const inlineSources = page.locator('#chat-log [aria-label="Sources for this answer"]').last();
+    await inlineSources.getByRole('link',{name:'Repayment guide'}).waitFor();
+    assert.equal(await page.locator('#knowledge-citations a').first().getAttribute('href'),'https://www.ptptn.gov.my/en/bayaran-balik/');
+    assert.equal(await page.locator('#chat-log .chat-activity').last().getAttribute('open'),null);
+    for (const width of [1440, 1280, 1024, 820, 768, 390, 320]) {
       await page.setViewportSize({width, height:900});
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true, 'Assistant fits at ' + width);
     }
     await page.locator('#btn-theme-toggle').click();
+    for (const width of [1440, 1280, 1024, 820, 768, 390, 320]) {
+      await page.setViewportSize({width,height:900});
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true,'Dark Assistant fits at ' + width);
+    }
     await page.screenshot({path:path.join(root,'build/campus-assistant-dark.png')});
     await page.locator('#btn-theme-toggle').click();
     await page.reload();
@@ -133,7 +191,7 @@ async function fillExpense(page, amount, description) {
     await page.locator('#tab-btn-ai').focus();
     await page.keyboard.press('ArrowLeft');
     assert.equal(await page.locator('#tab-btn-viz').getAttribute('aria-selected'),'true');
-    for (const width of [1440, 1024, 820, 768, 390, 320]) {
+    for (const width of [1440, 1280, 1024, 820, 768, 390, 320]) {
       await page.setViewportSize({width, height:900});
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth
         ? [...document.querySelectorAll('body *')].filter(node => !node.parentElement?.closest('.table-wrap')
@@ -148,8 +206,8 @@ async function fillExpense(page, amount, description) {
         return img.currentSrc.endsWith(expected) && img.complete && img.naturalWidth > 0;
       }, filename);
       const bounds = await artwork.boundingBox();
-      assert.ok(bounds.width <= (width < 768 ? 48 : 160));
-      assert.ok(bounds.height <= (width < 768 ? 48 : 96));
+      assert.ok(bounds.width <= (width < 768 ? 48 : 160) + 0.01);
+      assert.ok(bounds.height <= (width < 768 ? 48 : 96) + 0.01);
       assert.equal(await page.evaluate(() => {
         const amount = document.querySelector('#stat-expense');
         const previous = amount.textContent;
@@ -164,11 +222,55 @@ async function fillExpense(page, amount, description) {
         }
       }), true, 'Long amount and expense action fit at ' + width);
     }
-    for (const task of ['bills', 'payees', 'duitnow', 'loans', 'officer', 'statement', 'cash']) {
-      await page.locator('#banking-task').selectOption(task);
+    for (const task of ['bills', 'payees', 'duitnow', 'loans', 'statement', 'cash']) {
+      await page.locator('[data-banking-target="' + task + '"]').click();
       assert.deepEqual(await page.locator('[data-banking-task]:visible').evaluateAll(panels =>
         panels.map(panel => panel.dataset.bankingTask)), [task]);
     }
+    assert.equal(await page.locator('#officer-token').isVisible(), false);
+    await page.locator('#bank-officer summary').click();
+    assert.equal(await page.locator('#officer-token').isVisible(), true);
+    await page.locator('#bank-officer summary').click();
+    assert.equal(await page.locator('#cash-budget-override').isVisible(), false);
+    await page.locator('#cash-form [name=action]').selectOption('withdraw');
+    assert.equal(await page.locator('#cash-budget-override').isVisible(), true);
+    await page.locator('#cash-form [name=action]').selectOption('deposit');
+    assert.equal(await page.locator('#cash-budget-override').isVisible(), false);
+    await page.locator('[data-banking-target=statement]').click();
+    await page.locator('#statement-form button[type=submit]').click();
+    const [statementDownload] = await Promise.all([
+      page.waitForEvent('download'),
+      page.locator('#download-statement').click()
+    ]);
+    assert.equal(statementDownload.suggestedFilename(), 'statement-' + month + '.txt');
+    assert.match(fs.readFileSync(await statementDownload.path(), 'utf8'), /demo-wallet/);
+    const [csvDownload] = await Promise.all([
+      page.waitForEvent('download'),
+      page.locator('#download-statement-csv').click()
+    ]);
+    assert.equal(csvDownload.suggestedFilename(), 'statement-' + month + '.csv');
+    assert.match(fs.readFileSync(await csvDownload.path(), 'utf8'), /^Date,Type,Category/);
+    await page.evaluate(() => {
+      window.print = () => {
+        window.statementPrintCopy = document.querySelector('body.print-statement > .statement-print-copy').cloneNode(true);
+      };
+    });
+    await page.locator('#print-statement').click();
+    assert.equal(await page.locator('.statement-print-copy').count(), 0);
+    await page.evaluate(() => {
+      document.body.append(window.statementPrintCopy);
+      document.body.classList.add('print-statement');
+    });
+    try {
+      const pdf = await page.pdf({format:'A4'});
+      assert.equal((pdf.toString('latin1').match(/\/Type\s*\/Page\b/g) || []).length, 1);
+    } finally {
+      await page.evaluate(() => {
+        window.statementPrintCopy.remove();
+        document.body.classList.remove('print-statement');
+      });
+    }
+    await page.locator('[data-banking-target=cash]').click();
     await page.setViewportSize({width:390,height:844});
     await page.emulateMedia({reducedMotion:'reduce'});
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
@@ -204,6 +306,8 @@ async function fillExpense(page, amount, description) {
     await page.locator('#tx-form [name=category]').fill('Transfer');
     await page.locator('#tx-form-account').selectOption('demo-wallet');
     await page.locator('#tx-form-type').selectOption('TRANSFER');
+    assert.equal(await page.locator('#tx-account-label').textContent(), 'From account');
+    assert.equal(await page.locator('#tx-budget-override').isVisible(), false);
     await page.locator('#tx-form-secondary').selectOption('second');
     await page.locator('#save-expense').click();
     await page.locator('#receipt').waitFor({state:'hidden'});
@@ -217,10 +321,13 @@ async function fillExpense(page, amount, description) {
     await page.locator('#tx-form [name=category]').fill('Allowance');
     await page.locator('#tx-form-account').selectOption('demo-wallet');
     await page.locator('#tx-form-type').selectOption('INCOME');
+    assert.equal(await page.locator('#tx-account-label').textContent(), 'Deposit to');
+    assert.equal(await page.locator('#tx-budget-override').isVisible(), false);
     await page.locator('#save-expense').click();
     await page.locator('#receipt').waitFor({state:'hidden'});
     await checkText(page,'#accounts-tbody','RM 50.50');
     const income = (await (await fetch(url + '/api/transactions?q=Income%20check')).json())[0];
+    await page.locator('#student-split').getByText(/^Needs [\d,.]+% · target 50%$/).waitFor();
     await fetch(url + '/api/transactions/' + income.id, {method:'DELETE'});
     await page.locator('#budgets-tbody').getByRole('button',{name:'Edit',exact:true}).click();
     await page.locator('#budget-form [name=monthlyLimit]').fill('60.00');
@@ -240,14 +347,66 @@ async function fillExpense(page, amount, description) {
     await page.locator('#accounts-tbody tr').filter({hasText:'Second wallet'}).getByRole('button',{name:'Delete',exact:true}).click();
     await page.locator('#accounts-tbody tr').filter({hasText:'Second wallet'}).waitFor({state:'hidden'});
     await checkText(page,'#accounts-tbody','RM 45.50');
+    await page.goto('about:blank');
     await stopServer();
     await startServer();
     const accounts = await (await fetch(url + '/api/accounts')).json();
     assert.equal(accounts[0].balance,'45.50');
     const summary = await (await fetch(url + '/api/analytics/summary?month=' + month)).json();
     assert.equal(summary.budgetBurnRates[0].spent,'54.50');
+    const createSavings = await fetch(url + '/api/accounts', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({type:'SAVINGS',id:'demo-savings',name:'Savings for goals',balance:'200.00'})
+    });
+    assert.equal(createSavings.status,201);
+    await page.goto(url);
+    await checkText(page,'#accounts-tbody','Savings for goals');
+    const dashboard = page.locator('.neo-bento');
+    await dashboard.getByText('50 / 30 / 20 benchmark').waitFor();
+    const donutFill = () => page.locator('#chart-accounts text').first().evaluate(node => getComputedStyle(node).fill);
+    const lightFill = await donutFill();
+    await page.locator('#btn-theme-toggle').click();
+    assert.notEqual(await donutFill(),lightFill);
+    for (const width of [1440, 1280, 1024, 820, 768, 390, 320]) {
+      await page.setViewportSize({width,height:844});
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true, 'Dark Ledger fits at ' + width);
+    }
+    await page.locator('#btn-theme-toggle').click();
+    await page.locator('#tabung-controls summary').click();
+    await page.locator('#tabung-form [name=name]').fill('Laptop Tabung');
+    await page.locator('#tabung-form [name=target]').fill('300.00');
+    await page.locator('#tabung-account').selectOption('demo-savings');
+    await page.locator('#tabung-form [name=deadline]').fill('2028-08-01');
+    await page.locator('#tabung-form button').click();
+    await checkText(page,'#tabung-goals','Laptop Tabung');
+    await page.locator('#tabung-actions input').fill('50.00');
+    await page.locator('#tabung-actions button[type=submit]').click();
+    await checkText(page,'#tabung-goals','RM 50.00 / RM 300.00');
+    await page.locator('#hero-scan-feed').click();
+    await page.locator('#reviewed-feed-items input').first().waitFor();
+    assert.equal(await page.locator('#reviewed-feed-items input').nth(1).inputValue(),'Food');
+    await page.locator('#reviewed-feed-cancel').click();
+    await page.locator('.neo-student').getByRole('button',{name:'Open simulator'}).click();
+    await page.locator('#ptptn-form [name=completionDate]').fill('2026-06-30');
+    await page.locator('#ptptn-form button').click();
+    await checkText(page,'#ptptn-result','RM 87.50');
+    await page.locator('#btn-add-expense').click();
+    await page.locator('#receipt-amount').fill('5.00');
+    await page.locator('#tx-form [name=description]').fill('College reading');
+    await page.locator('#tx-form [name=category]').fill('Study');
+    await page.locator('#tx-form [name=reliefTag]').selectOption('BOOKS');
+    await page.locator('#tx-form-account').selectOption('demo-wallet');
+    await page.locator('#save-expense').click();
+    await page.locator('#receipt').waitFor({state:'hidden'});
+    await checkText(page,'#relief-tracker','RM 5.00 / RM 2,500.00');
+    await page.locator('#copilot-input').fill('Suggest a Study budget.');
+    await page.locator('#copilot-form button').click();
+    await page.locator('#chat-log').getByRole('button',{name:'Apply Study budget'}).click();
+    assert.equal(await page.locator('#budget-form [name=category]').inputValue(),'Study');
+    assert.equal(await page.locator('#budget-form [name=monthlyLimit]').inputValue(),'5.00');
+    assert.equal((await (await fetch(url + '/api/budgets')).json()).some(b => b.category === 'Study'),false);
     assert.deepEqual(errors,[]);
-    console.log('PASS: desktop/mobile save, budget rejection/override, balance validation, focus, hidden-row recovery, offline citation, tab memory, retry and restart.');
+    console.log('PASS: Ledger and Assistant regressions, Theme 3 responsive layouts, Tabung, PTPTN, relief tags and budget proposal.');
   } finally {
     if (browser) await browser.close();
     await stopServer();

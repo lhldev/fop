@@ -2,7 +2,9 @@ package my.um.fop.service;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
 import java.time.YearMonth;
+import java.time.ZoneId;
 import my.um.fop.model.Account;
 import my.um.fop.model.Budget;
 import my.um.fop.model.Transaction;
@@ -14,6 +16,54 @@ public final class AnalyticsService {
     private static final BigDecimal HUNDRED = new BigDecimal("100");
     private static final BigDecimal TWO = new BigDecimal("2");
     private static final BigDecimal ZERO = new BigDecimal("0.00");
+
+    public static final class BudgetSnapshot {
+        public final String category;
+        public final String month;
+        public final String spent;
+        public final String limit;
+        public final String remaining;
+        public final String thresholdPct;
+        public final String burnRatePct;
+        public final boolean overBudget;
+        public final boolean thresholdReached;
+
+        private BudgetSnapshot(String category, String month, BigDecimal spent, BigDecimal limit,
+            int thresholdPct, BigDecimal burnRatePct, boolean overBudget, boolean thresholdReached) {
+            this.category = category;
+            this.month = month;
+            this.spent = spent.setScale(2, RoundingMode.HALF_UP).toPlainString();
+            this.limit = limit.setScale(2, RoundingMode.HALF_UP).toPlainString();
+            this.remaining = limit.subtract(spent).setScale(2, RoundingMode.HALF_UP).toPlainString();
+            this.thresholdPct = Integer.toString(thresholdPct);
+            this.burnRatePct = burnRatePct.toPlainString();
+            this.overBudget = overBudget;
+            this.thresholdReached = thresholdReached;
+        }
+
+        public String offlineAnswer() {
+            StringBuilder answer = new StringBuilder(category).append(" budget for ").append(month)
+                .append(": spent RM ").append(spent).append(" of RM ").append(limit).append(". ");
+            if (overBudget) {
+                answer.append("You are RM ").append(new BigDecimal(remaining).negate().toPlainString())
+                    .append(" over budget. ");
+            } else {
+                answer.append("You have RM ").append(remaining).append(" remaining. ");
+            }
+            answer.append(burnRatePct).append("% used. Alert threshold is ").append(thresholdPct).append("%, ");
+            answer.append(thresholdReached ? "and it has been reached." : "and it has not been reached.");
+            return answer.toString();
+        }
+
+        public String promptContext() {
+            return "Authoritative current ledger data for the selected budget. Category: " + category
+                + ". Month: " + month + ". Spent MYR: " + spent + ". Limit MYR: " + limit
+                + ". Remaining MYR: " + remaining + ". Usage percent: " + burnRatePct
+                + ". Alert threshold percent: " + thresholdPct + ". Over budget: " + overBudget
+                + ". Threshold reached: " + thresholdReached
+                + ". Use these exact figures and do not calculate them from conversation history.";
+        }
+    }
 
     private static final class Total {
         final String key;
@@ -94,6 +144,23 @@ public final class AnalyticsService {
         return budgetSpend[index].multiply(HUNDRED).compareTo(budget.monthlyLimit.multiply(BigDecimal.valueOf(budget.alertThresholdPct))) >= 0;
     }
 
+    public BudgetSnapshot budgetSnapshot(String budgetId, String month) {
+        if (budgetId == null || month == null || month.isEmpty()) return null;
+        YearMonth selectedMonth = YearMonth.parse(month);
+        for (int i = 0; i < state.budgets.size(); i++) {
+            Budget budget = state.budgets.at(i);
+            if (!budget.id().equals(budgetId) || !budget.month.toString().equals(selectedMonth.toString())) continue;
+            BigDecimal spent = budgetSpend[i];
+            BigDecimal usage = spent.multiply(HUNDRED).divide(budget.monthlyLimit, 2, RoundingMode.HALF_UP);
+            boolean overBudget = spent.compareTo(budget.monthlyLimit) > 0;
+            boolean thresholdReached = spent.multiply(HUNDRED).compareTo(
+                budget.monthlyLimit.multiply(BigDecimal.valueOf(budget.alertThresholdPct))) >= 0;
+            return new BudgetSnapshot(budget.category, selectedMonth.toString(), spent, budget.monthlyLimit,
+                budget.alertThresholdPct, usage, overBudget, thresholdReached);
+        }
+        return null;
+    }
+
     /** Builds the analytics summary JSON, including netWorth (sum of all account balances) computed in Java. */
     public String summary() {
         return summary("");
@@ -157,6 +224,40 @@ public final class AnalyticsService {
         }
         BigDecimal netWorth = ZERO;
         for (int i = 0; i < state.accounts.size(); i++) netWorth = netWorth.add(state.accounts.at(i).balance());
-        return out.append("],\"netWorth\":").append(quote(netWorth.toPlainString())).append('}').toString();
+        LocalDate today = LocalDate.now(ZoneId.of("Asia/Kuala_Lumpur"));
+        return out.append("],\"netWorth\":").append(quote(netWorth.toPlainString()))
+            .append(",\"safeToSpend\":").append(safeToSpendJson(today))
+            .append(",\"benchmark\":").append(StudentFinance.benchmark(state, month.isEmpty() ? YearMonth.from(today) : YearMonth.parse(month)))
+            .append(",\"activeStudyLoan\":").append(StudentFinance.activeStudyLoan(state))
+            .append(",\"relief\":").append(StudentFinance.relief(state, today)).append('}').toString();
+    }
+
+    /**
+     * Current-month cash estimate for Malaysian local time. Stablecoin is excluded; savings reserves
+     * and any other polymorphic minimum balance remain unavailable. The daily figure is rounded down
+     * to a whole ringgit and the remaining-day count includes today.
+     */
+    public String safeToSpendJson(LocalDate today) {
+        if (today == null) throw new IllegalArgumentException("A safe-to-spend date is required.");
+        BigDecimal available = ZERO, liquidBalance = ZERO;
+        for (int i = 0; i < state.accounts.size(); i++) {
+            Account account = state.accounts.at(i);
+            String type = account.getRecordType();
+            if ("SAVINGS".equals(type) || "STUDENT_EWALLET".equals(type)) {
+                liquidBalance = liquidBalance.add(account.balance());
+                BigDecimal spendable = account.balance().subtract(account.minimumBalance()).subtract(state.reservedForGoals(account.id));
+                if (spendable.signum() > 0) available = available.add(spendable);
+            }
+        }
+        YearMonth month = YearMonth.from(today);
+        int daysRemaining = month.lengthOfMonth() - today.getDayOfMonth() + 1;
+        BigDecimal daily = available.divide(BigDecimal.valueOf(daysRemaining), 2, RoundingMode.FLOOR);
+        return "{\"month\":" + quote(month.toString())
+            + ",\"asOf\":" + quote(today.toString())
+            + ",\"liquidBalance\":" + quote(liquidBalance.toPlainString())
+            + ",\"liquidSpendable\":" + quote(available.setScale(2, RoundingMode.HALF_UP).toPlainString())
+            + ",\"daysRemaining\":" + daysRemaining
+            + ",\"safeDailySpend\":" + quote(available.divide(BigDecimal.valueOf(daysRemaining), 2, RoundingMode.HALF_UP).toPlainString())
+            + ",\"dailyLimit\":" + quote(daily.toPlainString()) + "}";
     }
 }

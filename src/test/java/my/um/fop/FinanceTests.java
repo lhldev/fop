@@ -4,6 +4,7 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.Locale;
 import my.um.fop.exception.BudgetLimitExceededException;
@@ -18,7 +19,9 @@ import my.um.fop.repository.LedgerState;
 import my.um.fop.repository.LedgerStore;
 import my.um.fop.service.AnalyticsService;
 import my.um.fop.service.LedgerService;
+import my.um.fop.service.StudentFinance;
 import my.um.fop.util.FinanceInput;
+import my.um.fop.util.Json;
 
 /** Plain-JDK checks for polymorphic reversal, array operations, and recoverable multi-file commits. */
 final class FinanceTests {
@@ -72,6 +75,170 @@ final class FinanceTests {
         checkFixedLocale();
         checkMonthView();
         checkSameDateEntryOrder();
+        checkSafeToSpend();
+        checkBudgetReview();
+        checkReviewedFeedImport();
+        checkNeoCampusFeatures();
+    }
+
+    private static void checkNeoCampusFeatures() throws IOException {
+        File dir = Files.createTempDirectory("fop-neo-campus-").toFile();
+        try {
+            LedgerService ledger = new LedgerService(dir);
+            LocalDate day = LocalDate.now(java.time.ZoneId.of("Asia/Kuala_Lumpur"));
+            String month = YearMonth.from(day).toString();
+            ledger.edit("createAccount", null, new FinanceInput(
+                "{\"id\":\"savings\",\"type\":\"SAVINGS\",\"name\":\"Savings\",\"balance\":\"300.00\",\"extraField\":\"50.00\"}"));
+            ledger.edit("createGoal", null, new FinanceInput(
+                "{\"id\":\"laptop\",\"name\":\"Laptop\",\"accountId\":\"savings\",\"target\":\"500.00\",\"deadline\":\"2028-08-01\"}"));
+            ledger.edit("contributeGoal", "laptop", new FinanceInput("{\"amount\":\"150.00\"}"));
+            try {
+                ledger.edit("withdraw", "savings", new FinanceInput("{\"amount\":\"100.01\"}"));
+                throw new AssertionError("Tabung contributions must stay reserved.");
+            } catch (InsufficientBalanceException expected) {
+                assert ledger.find("accounts", "savings").contains("\"balance\":\"300.00\"");
+            }
+            ledger.edit("createTransaction", null, new FinanceInput(
+                "{\"id\":\"salary\",\"accountId\":\"savings\",\"type\":\"INCOME\",\"amount\":\"200.00\",\"category\":\"Allowance\",\"date\":"
+                    + Json.quote(day.toString()) + "}"));
+            ledger.edit("createTransaction", null, new FinanceInput(
+                "{\"id\":\"books\",\"accountId\":\"savings\",\"type\":\"EXPENSE\",\"amount\":\"57.50\",\"category\":\"Study\","
+                    + "\"description\":\"=1+1\",\"reliefTag\":\"BOOKS\",\"date\":" + Json.quote(day.toString()) + "}"));
+            LedgerService restored = new LedgerService(dir);
+            assert restored.list("goals").contains("\"saved\":\"150.00\"");
+            assert restored.find("transactions", "books").contains("\"reliefTag\":\"BOOKS\"");
+            String analytics = restored.summary(month);
+            assert analytics.contains("\"liquidSpendable\":\"242.50\"") : analytics;
+            assert analytics.contains("\"needs\":{\"actual\":\"57.50\",\"actualPct\":28.75,\"targetPct\":50") : analytics;
+            assert analytics.contains("\"lifestyle\":{\"tagged\":\"57.50\",\"cap\":\"2500.00\"") : analytics;
+            String proposal = restored.suggestBudget("Suggest a Study budget");
+            assert proposal.contains("\"kind\":\"createBudget\"") && proposal.contains("\"monthlyLimit\":\"57.50\"");
+            assert "[]".equals(restored.list("budgets"));
+            String csv = restored.exportTransactions("", "Study", "", "", "date", "desc", month);
+            assert csv.contains("'=1+1") && !csv.contains("INCOME") : csv;
+            String schedule = StudentFinance.ptptnPreview("5000.00", "60", "2026-06-30", "3000.00");
+            assert schedule.contains("\"repaymentStarts\":\"2027-06-30\"") && schedule.contains("\"fee\":\"250.00\"")
+                && schedule.contains("\"monthly\":\"87.50\"") && schedule.contains("\"settlement15\":\"2550.00\"") : schedule;
+        } finally {
+            deleteTree(dir);
+        }
+    }
+
+    private static void checkSafeToSpend() {
+        LedgerState state = new LedgerState();
+        state.addAccount(Account.create("SAVINGS", "reserve", "Reserve", "100.00", "20.00"));
+        state.addAccount(Account.create("STUDENT_EWALLET", "wallet", "Wallet", "10.99", ""));
+        state.addAccount(Account.create("STABLECOIN", "coin", "Coin", "900.00", ""));
+        String safe = new AnalyticsService(state).safeToSpendJson(LocalDate.parse("2026-12-25"));
+        assert safe.contains("\"month\":\"2026-12\"") && safe.contains("\"asOf\":\"2026-12-25\"");
+        assert safe.contains("\"liquidSpendable\":\"90.99\"") : safe;
+        assert safe.contains("\"daysRemaining\":7") && safe.contains("\"dailyLimit\":\"12.99\"") : safe;
+    }
+
+    private static void checkBudgetReview() throws IOException {
+        File dir = Files.createTempDirectory("fop-budget-review-").toFile();
+        try {
+            LedgerService ledger = new LedgerService(dir);
+            account(ledger, "SAVINGS", "review-wallet", "100.00");
+            ledger.edit("createBudget", null, new FinanceInput(
+                "{\"id\":\"review-food\",\"category\":\"Food\",\"monthlyLimit\":\"100.00\",\"alertThresholdPct\":80,\"month\":\"2026-12\"}"));
+            ledger.edit("createTransaction", null, new FinanceInput(
+                "{\"type\":\"EXPENSE\",\"accountId\":\"review-wallet\",\"category\":\"Food\",\"amount\":\"25.00\",\"date\":\"2026-12-05\"}"));
+            String review = ledger.budgetReview("review-food", "2026-12");
+            assert review.contains("\"id\":\"review-food\"") && review.contains("\"spent\":\"25.00\"")
+                && review.contains("\"remaining\":\"75.00\"") && review.contains("\"burnRatePct\":25.00");
+        } finally {
+            deleteTree(dir);
+        }
+    }
+
+    private static void checkReviewedFeedImport() throws IOException {
+        File dir = Files.createTempDirectory("fop-reviewed-feed-").toFile();
+        try {
+            LedgerService ledger = new LedgerService(dir);
+            ledger.setTodayOverride("2026-12-05");
+            account(ledger, "SAVINGS", "feed-wallet", "100.00");
+            ledger.edit("createBudget", null, new FinanceInput(
+                "{\"id\":\"food-cap\",\"category\":\"Food\",\"monthlyLimit\":\"12.79\",\"alertThresholdPct\":80,\"month\":\"2026-12\"}"));
+            String preview = ledger.previewReviewedFeed("feed-wallet");
+            String previewId = Json.extractString(preview, "previewId");
+            assert Json.extractString(preview, "date").equals("2026-12-05") && preview.contains("\"batchStatus\":\"ready\"");
+            assert preview.contains("\"amount\":\"120.00\"") && preview.contains("\"suggestedCategory\":\"Food\"");
+            String firstRequest = reviewedFeedPayload("feed-wallet", "2026-12-05", "2026-12", previewId,
+                "Allowance", "Food", "Transport");
+            try {
+                ledger.edit("reviewedFeedImport", null, new FinanceInput(firstRequest));
+                throw new AssertionError("A reviewed expense above budget must reject the entire feed batch.");
+            } catch (BudgetLimitExceededException expected) {
+                assert expected.status == 422;
+            }
+            assert ledger.transactions("", "", "", "", "date", "desc").equals("[]");
+            assert ledger.find("accounts", "feed-wallet").contains("\"balance\":\"100.00\"");
+
+            ledger.edit("updateBudget", "food-cap", new FinanceInput(
+                "{\"category\":\"Food\",\"monthlyLimit\":\"15.00\",\"alertThresholdPct\":80,\"month\":\"2026-12\"}"));
+            my.um.fop.service.AssistantService assistant = new my.um.fop.service.AssistantService(dir, ledger);
+            assistant.setTodayOverride("2026-12-05");
+            ledger.attachAssistant(assistant);
+            String imported = ledger.edit("reviewedFeedImport", null, new FinanceInput(firstRequest));
+            assert imported.contains("\"imported\":3") && imported.contains("\"alreadyImported\":false");
+            assert ledger.transactions("", "", "", "", "date", "desc").contains("Rapid KL LRT fare");
+            assert ledger.find("accounts", "feed-wallet").contains("\"balance\":\"204.20\"");
+            assert assistant.feed().contains("BUDGET_ALERT") : "Reviewed batch expenses should use normal assistant alerts.";
+            String repeatedSameDay = ledger.edit("reviewedFeedImport", null, new FinanceInput(firstRequest));
+            assert repeatedSameDay.contains("\"imported\":0") && repeatedSameDay.contains("\"alreadyImported\":true");
+
+            // Simulate a process restart and midnight retry with the exact request whose success response was lost.
+            LedgerService restarted = new LedgerService(dir);
+            restarted.setTodayOverride("2026-12-06");
+            String retryAfterRestart = restarted.edit("reviewedFeedImport", null, new FinanceInput(firstRequest));
+            assert retryAfterRestart.contains("\"alreadyImported\":true") && retryAfterRestart.contains("\"imported\":0");
+            assert restarted.find("accounts", "feed-wallet").contains("\"balance\":\"204.20\"");
+            String nextDayPreview = restarted.previewReviewedFeed("feed-wallet");
+            assert nextDayPreview.contains("\"batchStatus\":\"alreadyImported\"")
+                && nextDayPreview.contains("\"importedDate\":\"2026-12-05\"");
+
+            Transaction[] committed = restarted.transactionList("", "", "", "", "date", "asc");
+            String deleteId = committed[0].id;
+            restarted.edit("deleteTransaction", deleteId, null);
+            try {
+                restarted.edit("reviewedFeedImport", null, new FinanceInput(firstRequest));
+                throw new AssertionError("A partial feed replay must not append another copy.");
+            } catch (FinanceException expected) {
+                assert expected.status == 409;
+            }
+            assert restarted.transactionList("", "", "", "", "date", "asc").length == 2;
+
+            File staleDir = Files.createTempDirectory("fop-stale-feed-").toFile();
+            try {
+                LedgerService stale = new LedgerService(staleDir);
+                stale.setTodayOverride("2026-12-05");
+                account(stale, "STUDENT_EWALLET", "stale-wallet", "20.00");
+                String stalePreview = stale.previewReviewedFeed("stale-wallet");
+                stale.setTodayOverride("2026-12-06");
+                try {
+                    stale.edit("reviewedFeedImport", null, new FinanceInput(reviewedFeedPayload("stale-wallet",
+                        "2026-12-05", "2026-12", Json.extractString(stalePreview, "previewId"),
+                        "Allowance", "Food", "Transport")));
+                    throw new AssertionError("A fresh batch cannot import a prior-day preview.");
+                } catch (FinanceException expected) {
+                    assert expected.status == 409 && expected.getMessage().contains("Refresh it");
+                }
+                assert stale.transactions("", "", "", "", "date", "desc").equals("[]");
+                assert stale.find("accounts", "stale-wallet").contains("\"balance\":\"20.00\"");
+            } finally {
+                deleteTree(staleDir);
+            }
+        } finally {
+            deleteTree(dir);
+        }
+    }
+
+    private static String reviewedFeedPayload(String accountId, String date, String month, String previewId,
+        String category0, String category1, String category2) {
+        return "{\"accountId\":\"" + accountId + "\",\"reviewDate\":\"" + date + "\",\"reviewMonth\":\"" + month
+            + "\",\"previewId\":\"" + previewId + "\",\"category0\":\"" + category0
+            + "\",\"category1\":\"" + category1 + "\",\"category2\":\"" + category2 + "\"}";
     }
 
     private static void checkSameDateEntryOrder() throws IOException {
@@ -131,7 +298,7 @@ final class FinanceTests {
         }
     }
 
-    private static void deleteTree(File dir) throws IOException {
+    static void deleteTree(File dir) throws IOException {
         File[] files = dir.listFiles();
         if (files != null) for (File f : files) {
             if (f.isDirectory()) deleteTree(f);
@@ -195,6 +362,9 @@ final class FinanceTests {
             String statement = ledger.statement("a", "2026-10");
             assert statement.contains("\"openingBalance\":\"100.00\"") && statement.contains("\"closingBalance\":\"150.00\"")
                 && statement.contains("\"currentBalance\":\"130.00\"");
+            File report = new File(Json.extractTopLevelString(statement, "reportFile"));
+            assert Files.readString(report.toPath(), StandardCharsets.UTF_8)
+                .equals(Json.extractTopLevelString(statement, "reportText")) : "Download text differs from saved statement";
         } finally {
             deleteTree(dir);
         }

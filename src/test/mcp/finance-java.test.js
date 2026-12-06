@@ -133,6 +133,10 @@ test("bank and analyzer MCP tools share a persistent Java ledger", { timeout: 60
   await fs.writeFile(path.join(data, "accounts.txt"), saved);
   assert.equal((await reload()).status, 200);
   assert.deepEqual((await restored("list_accounts")).map(row => row.balance), balances);
+  const preview = await restored("sync_duitnow_feed", { accountId: "W", mode: "preview" });
+  assert.equal(preview.batchStatus, "ready");
+  assert.equal(preview.transactions[1].suggestedCategory, "Food");
+  assert.equal((await restored("list_transactions")).length, 4);
   await second.stop();
   assert.equal(path.dirname(temp), path.resolve(os.tmpdir()));
   await fs.rm(temp, { recursive: true });

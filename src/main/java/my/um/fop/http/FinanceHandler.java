@@ -10,6 +10,7 @@ import java.time.Instant;
 import java.time.DateTimeException;
 import my.um.fop.exception.FinanceException;
 import my.um.fop.service.LedgerService;
+import my.um.fop.service.StudentFinance;
 import my.um.fop.util.FinanceInput;
 import static my.um.fop.util.Json.quote;
 
@@ -50,6 +51,15 @@ public final class FinanceHandler implements HttpHandler {
         if (path.equals("/api/system/reload") && method.equals("POST")) return ledger.reload();
         if (path.equals("/api/analytics/summary") && method.equals("GET"))
             return ledger.summary(param(exchange.getRequestURI().getRawQuery(), "month"));
+        if (path.equals("/api/transactions/duitnow/preview") && method.equals("GET"))
+            return ledger.previewReviewedFeed(param(exchange.getRequestURI().getRawQuery(), "accountId"));
+        if (path.equals("/api/transactions/duitnow/import") && method.equals("POST"))
+            return ledger.edit("reviewedFeedImport", null, input(exchange));
+        if (path.equals("/api/loans/ptptn-preview") && method.equals("GET")) {
+            String query = exchange.getRequestURI().getRawQuery();
+            return StudentFinance.ptptnPreview(param(query, "principal"), param(query, "termMonths"),
+                param(query, "completionDate"), param(query, "outstanding"));
+        }
 
         String[] parts = path.split("/", -1);
         if (parts.length < 3 || parts.length > 5) throw new FinanceException(404, "Unknown financial endpoint.");
@@ -70,6 +80,10 @@ public final class FinanceHandler implements HttpHandler {
             case "transactions" -> {
                 if (id == null && method.equals("GET")) {
                     String query = exchange.getRequestURI().getRawQuery();
+                    if ("csv".equals(param(query, "format"))) {
+                        return ledger.exportTransactions(param(query, "accountId"), param(query, "category"), param(query, "type"),
+                            param(query, "q"), param(query, "sortBy"), param(query, "order"), param(query, "month"));
+                    }
                     return ledger.transactions(param(query, "accountId"), param(query, "category"), param(query, "type"),
                         param(query, "q"), param(query, "sortBy"), param(query, "order"), param(query, "month"));
                 }
@@ -83,6 +97,8 @@ public final class FinanceHandler implements HttpHandler {
                 if (id == null && method.equals("POST")) return ledger.edit("createBudget", null, input(exchange));
                 if (id != null && method.equals("PUT")) return ledger.edit("updateBudget", id, input(exchange));
                 if (id != null && method.equals("DELETE")) return ledger.edit("deleteBudget", id, null);
+                if (id != null && "review".equals(action) && method.equals("GET"))
+                    return ledger.budgetReview(id, param(exchange.getRequestURI().getRawQuery(), "month"));
             }
             case "payments" -> {
                 if ("bill".equals(id) && method.equals("POST")) return ledger.edit("payBill", null, input(exchange));
@@ -93,6 +109,13 @@ public final class FinanceHandler implements HttpHandler {
                 if (id == null && method.equals("POST")) return ledger.edit("addPayee", null, input(exchange));
                 if (id != null && method.equals("DELETE")) return ledger.edit("deletePayee", id, null);
             }
+            case "goals" -> {
+                if (id == null && method.equals("GET")) return ledger.list("goals");
+                if (id == null && method.equals("POST")) return ledger.edit("createGoal", null, input(exchange));
+                if (id != null && action == null && method.equals("DELETE")) return ledger.edit("deleteGoal", id, null);
+                if (id != null && "contribute".equals(action) && method.equals("POST"))
+                    return ledger.edit("contributeGoal", id, input(exchange));
+            }
             case "loans" -> {
                 if (id == null && method.equals("GET")) return ledger.list("loans");
                 if (id == null && method.equals("POST")) return ledger.edit("applyLoan", null, input(exchange));
@@ -102,6 +125,8 @@ public final class FinanceHandler implements HttpHandler {
                     return ledger.edit("rejectLoan", id, null);
                 }
                 if (id != null && "pay".equals(action) && method.equals("POST")) return ledger.edit("payLoan", id, input(exchange));
+                if (id != null && "pay".equals(action) && method.equals("GET"))
+                    return ledger.previewLoanPayment(id, param(exchange.getRequestURI().getRawQuery(), "amount"));
                 if (id != null && action == null && method.equals("GET")) return ledger.find("loans", id);
             }
             case "interest" -> {

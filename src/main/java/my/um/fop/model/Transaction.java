@@ -63,6 +63,24 @@ public abstract class Transaction implements FinanceRecord {
     public String targetAccountId() { return null; }
     public boolean isExpense() { return false; }
     public boolean isIncome() { return false; }
+    public String reliefTag() {
+        if (!isExpense() || !extraField.startsWith("RELIEF:")) return "NONE";
+        String tag = extraField.substring(7).split(";", 2)[0];
+        return switch (tag) {
+            case "LIFESTYLE_TECH", "BOOKS", "INTERNET", "SPORTS", "SSPN" -> tag;
+            default -> "NONE";
+        };
+    }
+
+    public static String expenseMetadata(String type, String tag, String note) {
+        String text = FinanceFields.text(note);
+        if (tag == null || tag.isBlank() || "NONE".equals(tag)) return text;
+        if (!"EXPENSE".equals(type)) throw new IllegalArgumentException("Relief tags apply to expenses only.");
+        return switch (tag) {
+            case "LIFESTYLE_TECH", "BOOKS", "INTERNET", "SPORTS", "SSPN" -> "RELIEF:" + tag + ";" + text;
+            default -> throw new IllegalArgumentException("Unknown relief tag.");
+        };
+    }
     /** Pipe-delimited line persisted to data/transactions.txt. */
     public abstract String toFileRecord();
 
@@ -77,6 +95,6 @@ public abstract class Transaction implements FinanceRecord {
             + ",\"category\":" + quote(category) + ",\"amount\":" + quote(amount.toPlainString())
             + ",\"fee\":" + quote(calculateFee().toPlainString()) + ",\"date\":" + quote(date.toString())
             + ",\"description\":" + quote(description) + ",\"flagged\":" + unusual + ",\"extraField\":" + quote(extraField)
-            + ",\"targetAccountId\":" + quote(targetAccountId()) + "}";
+            + ",\"targetAccountId\":" + quote(targetAccountId()) + ",\"reliefTag\":" + quote(reliefTag()) + "}";
     }
 }

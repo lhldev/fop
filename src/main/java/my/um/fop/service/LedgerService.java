@@ -9,6 +9,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.time.ZoneId;
 import java.util.Locale;
 import java.util.UUID;
 import my.um.fop.exception.BudgetLimitExceededException;
@@ -20,6 +21,7 @@ import my.um.fop.model.FinanceFields;
 import my.um.fop.model.Loan;
 import my.um.fop.model.Payee;
 import my.um.fop.model.Transaction;
+import my.um.fop.model.SavingsGoal;
 import my.um.fop.repository.LedgerState;
 import my.um.fop.repository.LedgerStore;
 import my.um.fop.util.FinanceInput;
@@ -31,10 +33,31 @@ public final class LedgerService {
     private static final String LOAN_REPAYMENT = "Loan Repayment";
     private static final String SAVINGS_INTEREST = "Savings Interest";
     private static final BigDecimal SAVINGS_RATE_PCT = new BigDecimal("2.50");
+    private static final String REVIEWED_FEED_NOTE = "DuitNow/TNG reviewed feed";
+    private static final ReviewedFeedFixture[] REVIEWED_FEED = {
+        new ReviewedFeedFixture("allowance", "INCOME", "Allowance", "120.00",
+            "Monthly student allowance via DuitNow"),
+        new ReviewedFeedFixture("food", "EXPENSE", "Food", "12.80",
+            "Lunch at a campus nasi lemak stall"),
+        new ReviewedFeedFixture("transport", "EXPENSE", "Transport", "3.00",
+            "Rapid KL LRT fare")
+    };
     private final LedgerStore store;
     private volatile LedgerState state = new LedgerState();
     private Exception loadError;
     private AssistantService assistant;
+    private volatile LocalDate todayOverride;
+
+    private static final class ReviewedFeedFixture {
+        final String key, type, category, amount, description;
+        ReviewedFeedFixture(String key, String type, String category, String amount, String description) {
+            this.key = key;
+            this.type = type;
+            this.category = category;
+            this.amount = amount;
+            this.description = description;
+        }
+    }
 
     public LedgerService(File directory) throws IOException {
         store = new LedgerStore(directory);
@@ -58,6 +81,16 @@ public final class LedgerService {
     /** Attached after construction to avoid a constructor cycle; alerts then flow from every mutation. */
     public void attachAssistant(AssistantService assistantService) {
         assistant = assistantService;
+    }
+
+    /** Test seam for deterministic Malaysian-date acceptance checks. */
+    public void setTodayOverride(String iso) {
+        todayOverride = iso == null || iso.trim().isEmpty() ? null : LocalDate.parse(iso.trim());
+    }
+
+    private LocalDate today() {
+        LocalDate override = todayOverride;
+        return override == null ? LocalDate.now(ZoneId.of("Asia/Kuala_Lumpur")) : override;
     }
 
     /** Total committed spending for one (category, month) before a draft is committed. */
@@ -87,6 +120,7 @@ public final class LedgerService {
             case "budgets" -> state.budgets.toJson();
             case "loans" -> state.loans.toJson();
             case "payees" -> state.payees.toJson();
+            case "goals" -> state.goals.toJson();
             case "summary" -> new AnalyticsService(state).summary();
             default -> throw new IllegalArgumentException("Unknown financial table.");
         };
@@ -202,7 +236,9 @@ public final class LedgerService {
             .append(",\"openingBalance\":").append(quote(opening.toPlainString()))
             .append(",\"closingBalance\":").append(quote(closing.toPlainString()))
             .append(",\"currentBalance\":").append(quote(account.balance().toPlainString()))
-            .append(",\"reportFile\":").append(quote(report.getPath())).append(",\"transactions\":[");
+            .append(",\"reportFile\":").append(quote(report.getPath()))
+            .append(",\"reportText\":").append(quote(text))
+            .append(",\"reportCsv\":").append(quote(transactionCsv(lines, count))).append(",\"transactions\":[");
         for (int i = 0; i < count; i++) {
             if (i > 0) json.append(',');
             json.append(lines[i].toJson());
@@ -262,6 +298,131 @@ public final class LedgerService {
         return new AnalyticsService(state).summary(month);
     }
 
+    public synchronized AnalyticsService.BudgetSnapshot budgetSnapshot(String budgetId, String month) throws IOException {
+        ready();
+        if (month == null || month.trim().isEmpty()) throw new IllegalArgumentException("A budget month is required.");
+        return new AnalyticsService(state).budgetSnapshot(budgetId, month.trim());
+    }
+
+    /** Structured Java ledger values used by the Assistant's explicit budget review action. */
+    public synchronized String budgetReview(String budgetId, String month) throws IOException {
+        ready();
+        if (month == null || month.trim().isEmpty()) throw new IllegalArgumentException("A budget month is required.");
+        YearMonth selectedMonth = YearMonth.parse(month.trim());
+        Budget budget = state.budgets.require(FinanceFields.required(budgetId, "budgetId"));
+        if (!budget.month.equals(selectedMonth)) throw new FinanceException(404, "Budget is not available for " + selectedMonth + ".");
+        AnalyticsService.BudgetSnapshot snapshot = new AnalyticsService(state).budgetSnapshot(budget.id, selectedMonth.toString());
+        if (snapshot == null) throw new FinanceException(404, "Budget is no longer available for the selected month.");
+        return "{\"id\":" + quote(budget.id) + ",\"category\":" + quote(snapshot.category)
+            + ",\"month\":" + quote(snapshot.month) + ",\"monthlyLimit\":" + quote(snapshot.limit)
+            + ",\"alertThresholdPct\":" + snapshot.thresholdPct + ",\"spent\":" + quote(snapshot.spent)
+            + ",\"remaining\":" + quote(snapshot.remaining) + ",\"burnRatePct\":" + snapshot.burnRatePct
+            + ",\"overBudget\":" + snapshot.overBudget + ",\"thresholdReached\":" + snapshot.thresholdReached + "}";
+    }
+
+    /** Proposes a new category limit from current spending without editing the ledger. */
+    public synchronized String suggestBudget(String prompt) throws IOException {
+        String query = prompt.toLowerCase(Locale.ROOT);
+        if (!query.contains("budget") || !(query.contains("suggest") || query.contains("create")
+            || query.contains("set up") || query.contains("propose"))) return null;
+        ready();
+        String words = " " + query.replaceAll("[^\\p{L}\\p{N} ]", " ") + " ";
+        YearMonth month = YearMonth.from(today());
+        String category = null;
+        BigDecimal spent = BigDecimal.ZERO;
+        boolean explicitlyNamed = false;
+        for (int i = 0; i < state.transactions.size(); i++) {
+            Transaction tx = state.transactions.at(i);
+            if (!tx.isExpense() || !month.equals(YearMonth.from(tx.date))) continue;
+            boolean named = words.contains(" " + tx.category.toLowerCase(Locale.ROOT) + " ");
+            if (explicitlyNamed && !named) continue;
+            BigDecimal categorySpend = categoryMonthSpend(state, tx.category, month);
+            if (named && !explicitlyNamed || categorySpend.compareTo(spent) > 0) {
+                category = tx.category;
+                spent = categorySpend;
+                explicitlyNamed = named;
+            }
+        }
+        if (category == null) return null;
+        for (int i = 0; i < state.budgets.size(); i++) {
+            Budget existing = state.budgets.at(i);
+            if (existing.matches(category, month)) {
+                return "{\"kind\":\"reviewBudget\",\"id\":" + quote(existing.id)
+                    + ",\"category\":" + quote(existing.category) + ",\"month\":" + quote(month.toString()) + "}";
+            }
+        }
+        return "{\"kind\":\"createBudget\",\"category\":" + quote(category) + ",\"month\":" + quote(month.toString())
+            + ",\"monthlyLimit\":" + quote(spent.toPlainString()) + ",\"alertThresholdPct\":80}";
+    }
+
+    /** Java-owned proposed items for an explicit, user-reviewed simulated DuitNow/TNG import. */
+    public synchronized String previewReviewedFeed(String accountId) throws IOException {
+        ready();
+        Account account = state.accounts.require(FinanceFields.required(accountId, "accountId"));
+        if ("STABLECOIN".equals(account.getRecordType())) {
+            throw new IllegalArgumentException("Choose a savings or student e-wallet account for a DuitNow/TNG feed.");
+        }
+        LocalDate date = today();
+        YearMonth month = YearMonth.from(date);
+        Transaction[] existingBatch = new Transaction[REVIEWED_FEED.length];
+        int existingCount = 0;
+        boolean compatibleBatch = true;
+        String importedDate = "";
+        for (int i = 0; i < REVIEWED_FEED.length; i++) {
+            ReviewedFeedFixture fixture = REVIEWED_FEED[i];
+            int index = state.transactions.indexOf(reviewedTransactionId(account.id, month, fixture.key));
+            if (index < 0) continue;
+            Transaction tx = state.transactions.at(index);
+            existingBatch[i] = tx;
+            existingCount++;
+            if (!compatibleReviewedFeedItem(tx, account.id, fixture, month)) compatibleBatch = false;
+            if (importedDate.isEmpty()) importedDate = tx.date.toString();
+            else if (!importedDate.equals(tx.date.toString())) compatibleBatch = false;
+        }
+        String batchStatus = existingCount == 0 ? "ready"
+            : existingCount == REVIEWED_FEED.length && compatibleBatch ? "alreadyImported"
+            : existingCount < REVIEWED_FEED.length ? "partial" : "conflict";
+        StringBuilder out = new StringBuilder("{\"accountId\":").append(quote(account.id))
+            .append(",\"accountName\":").append(quote(account.name))
+            .append(",\"date\":").append(quote(date.toString()))
+            .append(",\"month\":").append(quote(month.toString()))
+            .append(",\"previewId\":").append(quote(reviewedPreviewId(account.id, date)))
+            .append(",\"batchStatus\":").append(quote(batchStatus))
+            .append(",\"importedDate\":").append(quote(importedDate))
+            .append(",\"transactions\":[");
+        for (int i = 0; i < REVIEWED_FEED.length; i++) {
+            ReviewedFeedFixture fixture = REVIEWED_FEED[i];
+            if (i > 0) out.append(',');
+            out.append("{\"key\":").append(quote(fixture.key)).append(",\"type\":").append(quote(fixture.type))
+                .append(",\"amount\":").append(quote(fixture.amount)).append(",\"description\":").append(quote(fixture.description))
+                .append(",\"suggestedCategory\":").append(quote(
+                    "alreadyImported".equals(batchStatus) ? existingBatch[i].category
+                        : merchantCategory(fixture.description, fixture.category))).append('}');
+        }
+        return out.append("]}").toString();
+    }
+
+    private static boolean compatibleReviewedFeedItem(Transaction tx, String accountId,
+        ReviewedFeedFixture fixture, YearMonth month) {
+        return tx.id.equals(reviewedTransactionId(accountId, month, fixture.key))
+            && tx.getRecordType().equals(fixture.type) && tx.accountId.equals(accountId)
+            && tx.amount.compareTo(new BigDecimal(fixture.amount)) == 0
+            && YearMonth.from(tx.date).equals(month) && tx.description.equals(fixture.description)
+            && tx.extraField.equals(REVIEWED_FEED_NOTE) && !tx.flagged && tx.targetAccountId() == null;
+    }
+
+    /** Estimates the outstanding balance without posting a transaction or saving files. */
+    public synchronized String previewLoanPayment(String id, String amount) throws IOException {
+        ready();
+        Loan loan = state.loans.require(id);
+        if (!loan.isActive()) throw new FinanceException(422, "Loan is not ACTIVE: " + id);
+        BigDecimal requested = FinanceFields.money(amount);
+        if (requested.signum() <= 0 || requested.compareTo(loan.outstanding) > 0) {
+            throw new FinanceException(422, "Payment must be positive and no more than the outstanding balance.");
+        }
+        return "{\"remaining\":" + quote(loan.outstanding.subtract(requested).toPlainString()) + "}";
+    }
+
     public synchronized String transactions(String account, String category, String type, String query, String sortBy, String order, String month)
             throws IOException {
         ready();
@@ -275,6 +436,33 @@ public final class LedgerService {
             json.append(sorted[i].toJson(analytics.flagged(sorted[i])));
         }
         return json.append(']').toString();
+    }
+
+    public synchronized String exportTransactions(String account, String category, String type, String query, String sortBy,
+        String order, String month) throws IOException {
+        ready();
+        if (!month.isEmpty()) YearMonth.parse(month);
+        Transaction[] rows = filterAndSort(account, category, type, query, sortBy, order, month);
+        return "{\"csv\":" + quote(transactionCsv(rows, rows.length)) + "}";
+    }
+
+    private static String transactionCsv(Transaction[] rows, int count) {
+        StringBuilder csv = new StringBuilder("Date,Type,Category,Account,Destination,Amount (MYR),Fee (MYR),Description\r\n");
+        for (int i = 0; i < count; i++) {
+            Transaction tx = rows[i];
+            csv.append(tx.date).append(',').append(tx.getRecordType()).append(',')
+                .append(csvText(tx.category)).append(',').append(csvText(tx.accountId)).append(',')
+                .append(csvText(tx.targetAccountId())).append(',').append(tx.amount.toPlainString()).append(',')
+                .append(tx.calculateFee().toPlainString()).append(',').append(csvText(tx.description)).append("\r\n");
+        }
+        return csv.toString();
+    }
+
+    private static String csvText(String value) {
+        if (value == null) return "\"\"";
+        String trimmed = value.stripLeading();
+        String prefix = !trimmed.isEmpty() && "=+-@".indexOf(trimmed.charAt(0)) >= 0 ? "'" : "";
+        return "\"" + prefix + value.replace("\"", "\"\"") + "\"";
     }
 
     /** Filters and insertion-sorts the ledger's transactions into a new exact-size array. Caller holds the lock and has called ready(). */
@@ -316,6 +504,8 @@ public final class LedgerService {
         // Pre-mutation category spend for alert transitions; computed from the committed state.
         BigDecimal alertBefore = BigDecimal.ZERO;
         Transaction alertTx = null;
+        Transaction[] alertBatch = null;
+        BigDecimal[] alertBatchBefore = null;
         String result;
         switch (operation) {
             case "createAccount" -> {
@@ -325,6 +515,9 @@ public final class LedgerService {
             }
             case "deleteAccount" -> {
                 draft.accounts.require(id);
+                for (int i = 0; i < draft.goals.size(); i++) {
+                    if (id.equals(draft.goals.at(i).accountId)) throw new FinanceException(409, "Remove this account's Tabung goals first.");
+                }
                 for (int i = 0; i < draft.loans.size(); i++) {
                     Loan loan = draft.loans.at(i);
                     if (id.equals(loan.accountId) && (loan.isPending() || loan.isActive())) {
@@ -347,9 +540,10 @@ public final class LedgerService {
                         || category.trim().equalsIgnoreCase(SAVINGS_INTEREST))) {
                     throw new IllegalArgumentException("Category " + category + " is reserved for bank operations.");
                 }
+                String metadata = Transaction.expenseMetadata(type, fields.get("reliefTag"), fields.get("extraField"));
                 Transaction tx = Transaction.create(type, idOrNew(fields.get("id")), draft.accounts.require(fields.get("accountId")),
                     category, fields.get("amount"), fields.get("date"), fields.get("description"),
-                    false, transfer ? FinanceFields.id(fields.get("targetAccountId")) : fields.get("extraField"));
+                    false, transfer ? FinanceFields.id(fields.get("targetAccountId")) : metadata);
                 if (tx.isExpense()) {
                     alertTx = tx;
                     alertBefore = categoryMonthSpend(state, tx.category, YearMonth.from(tx.date));
@@ -364,8 +558,27 @@ public final class LedgerService {
                          (tx.isExpense() && LOAN_REPAYMENT.equals(tx.category)))) {
                     throw new FinanceException(409, "Loan disbursements and repayments cannot be deleted.");
                 }
-                tx.reverseFromAccount(draft.accounts.require(tx.accountId), destination(draft, tx));
+                Account primary = draft.accounts.require(tx.accountId);
+                Account secondary = destination(draft, tx);
+                tx.reverseFromAccount(primary, secondary);
+                draft.validateGoalFunds(primary);
+                if (secondary != null) draft.validateGoalFunds(secondary);
                 draft.transactions.remove(id);
+                result = deleted(id);
+            }
+            case "createGoal" -> {
+                SavingsGoal goal = new SavingsGoal(idOrNew(fields.get("id")), fields.get("name"), fields.get("target"),
+                    "0.00", fields.get("accountId"), fields.get("deadline"));
+                draft.putGoal(goal, false);
+                result = goal.toJson();
+            }
+            case "contributeGoal" -> {
+                SavingsGoal goal = draft.goals.require(id).contribute(FinanceFields.money(fields.get("amount")));
+                draft.putGoal(goal, true);
+                result = goal.toJson();
+            }
+            case "deleteGoal" -> {
+                draft.goals.remove(id);
                 result = deleted(id);
             }
             case "sync" -> {
@@ -382,6 +595,80 @@ public final class LedgerService {
                     "Mock DuitNow student allowance", false, "DuitNow demo feed");
                 post(draft, sample, false);
                 result = "{\"imported\":1,\"transaction\":" + sample.toJson() + "}";
+            }
+            case "reviewedFeedImport" -> {
+                String accountId = FinanceFields.required(fields.get("accountId"), "accountId");
+                LocalDate reviewDate = LocalDate.parse(FinanceFields.required(fields.get("reviewDate"), "reviewDate"));
+                YearMonth reviewMonth = YearMonth.parse(FinanceFields.required(fields.get("reviewMonth"), "reviewMonth"));
+                if (!reviewMonth.equals(YearMonth.from(reviewDate))) {
+                    throw new FinanceException(409, "Feed preview month and date do not match. Load a fresh preview.");
+                }
+                Account account = draft.accounts.require(accountId);
+                if ("STABLECOIN".equals(account.getRecordType())) {
+                    throw new IllegalArgumentException("Choose a savings or student e-wallet account for a DuitNow/TNG feed.");
+                }
+                String previewId = FinanceFields.required(fields.get("previewId"), "previewId");
+                if (!reviewedPreviewId(account.id, reviewDate).equals(previewId)) {
+                    throw new FinanceException(409, "This feed review is no longer valid. Load a fresh preview.");
+                }
+
+                Transaction[] reviewed = new Transaction[REVIEWED_FEED.length];
+                for (int i = 0; i < REVIEWED_FEED.length; i++) {
+                    ReviewedFeedFixture fixture = REVIEWED_FEED[i];
+                    String category = FinanceFields.required(fields.get("category" + i), "category" + i);
+                    if (category.equalsIgnoreCase(LOAN_DISBURSEMENT) || category.equalsIgnoreCase(LOAN_REPAYMENT)
+                            || category.equalsIgnoreCase(SAVINGS_INTEREST)) {
+                        throw new IllegalArgumentException("Category " + category + " is reserved for bank operations.");
+                    }
+                    reviewed[i] = Transaction.create(fixture.type,
+                        reviewedTransactionId(account.id, reviewMonth, fixture.key), account, category,
+                        fixture.amount, reviewDate.toString(), fixture.description, false, REVIEWED_FEED_NOTE);
+                }
+
+                // A complete matching batch is safe to acknowledge after a lost response, including after midnight/restart.
+                int matchingExisting = 0;
+                for (Transaction expected : reviewed) {
+                    int existingIndex = state.transactions.indexOf(expected.id);
+                    if (existingIndex < 0) continue;
+                    matchingExisting++;
+                    if (!sameReviewedTransaction(state.transactions.at(existingIndex), expected)) {
+                        throw new FinanceException(409, "This feed batch ID is already used with different reviewed details.");
+                    }
+                }
+                if (matchingExisting == reviewed.length) {
+                    StringBuilder existingJson = new StringBuilder("[");
+                    for (int i = 0; i < reviewed.length; i++) {
+                        if (i > 0) existingJson.append(',');
+                        existingJson.append(state.transactions.require(reviewed[i].id).toJson());
+                    }
+                    return "{\"imported\":0,\"alreadyImported\":true,\"date\":" + quote(reviewDate.toString())
+                        + ",\"month\":" + quote(reviewMonth.toString()) + ",\"transactions\":" + existingJson.append(']') + "}";
+                }
+                if (matchingExisting > 0) {
+                    throw new FinanceException(409, "Only part of this feed batch exists; no additional transactions were written.");
+                }
+                if (!today().equals(reviewDate)) {
+                    throw new FinanceException(409, "This feed preview is for " + reviewDate + ". Refresh it before importing.");
+                }
+
+                alertBatch = reviewed;
+                alertBatchBefore = new BigDecimal[reviewed.length];
+                for (int i = 0; i < reviewed.length; i++) {
+                    Transaction tx = reviewed[i];
+                    alertBatchBefore[i] = tx.isExpense()
+                        ? categoryMonthSpend(draft, tx.category, reviewMonth) : BigDecimal.ZERO;
+                    // No override is accepted here: every expense passes the ordinary budget rule.
+                    post(draft, tx, false);
+                }
+                AnalyticsService committedAnalytics = new AnalyticsService(draft);
+                StringBuilder importedJson = new StringBuilder("[");
+                for (int i = 0; i < reviewed.length; i++) {
+                    if (i > 0) importedJson.append(',');
+                    importedJson.append(reviewed[i].toJson(committedAnalytics.flagged(reviewed[i])));
+                }
+                result = "{\"imported\":" + reviewed.length + ",\"alreadyImported\":false,\"date\":"
+                    + quote(reviewDate.toString()) + ",\"month\":" + quote(reviewMonth.toString())
+                    + ",\"transactions\":" + importedJson.append(']') + "}";
             }
             case "createBudget", "updateBudget" -> {
                 boolean update = operation.equals("updateBudget");
@@ -528,6 +815,17 @@ public final class LedgerService {
                 System.err.println("Transaction saved, assistant update failed: " + ex.getMessage());
             }
         }
+        if (assistant != null && alertBatch != null) {
+            for (int i = 0; i < alertBatch.length; i++) {
+                Transaction tx = alertBatch[i];
+                if (!tx.isExpense()) continue;
+                try {
+                    assistant.evaluateMutation(tx, alertBatchBefore[i], alertBatchBefore[i].add(tx.amount));
+                } catch (my.um.fop.exception.FinanceException ex) {
+                    System.err.println("Feed saved, assistant update failed: " + ex.getMessage());
+                }
+            }
+        }
         return result;
     }
 
@@ -551,6 +849,29 @@ public final class LedgerService {
     }
 
     private static String idOrNew(String id) { return id == null ? UUID.randomUUID().toString() : FinanceFields.id(id); }
+    private static String reviewedPreviewId(String accountId, LocalDate date) {
+        return "DNV-" + UUID.nameUUIDFromBytes(("duitnow-review-v1|" + accountId + "|" + date)
+            .getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static String merchantCategory(String merchant, String defaultCategory) {
+        String name = merchant.toLowerCase(Locale.ROOT);
+        if (name.contains("mamak") || name.contains("grabfood") || name.contains("nasi lemak")) return "Food";
+        if (name.contains("rapidkl") || name.contains("rapid kl")) return "Transport";
+        if (name.contains("popular") || name.contains("bookstore")) return "Study";
+        return defaultCategory;
+    }
+    private static String reviewedTransactionId(String accountId, YearMonth month, String fixtureKey) {
+        return "DN-" + UUID.nameUUIDFromBytes(("duitnow-reviewed-v1|" + accountId + "|" + month + "|" + fixtureKey)
+            .getBytes(StandardCharsets.UTF_8));
+    }
+    private static boolean sameReviewedTransaction(Transaction existing, Transaction expected) {
+        return existing.id.equals(expected.id) && existing.getRecordType().equals(expected.getRecordType())
+            && existing.accountId.equals(expected.accountId) && existing.category.equals(expected.category)
+            && existing.amount.compareTo(expected.amount) == 0 && existing.date.equals(expected.date)
+            && existing.description.equals(expected.description) && existing.extraField.equals(expected.extraField)
+            && !existing.flagged && existing.targetAccountId() == null;
+    }
     private static String deleted(String id) { return "{\"deleted\":" + quote(id) + "}"; }
     private static Account destination(LedgerState draft, Transaction tx) {
         return tx.targetAccountId() == null ? null : draft.accounts.require(tx.targetAccountId());
@@ -561,6 +882,8 @@ public final class LedgerService {
             throw new BudgetLimitExceededException("Monthly limit exceeded for " + tx.category);
         }
         draft.addTransaction(tx);
-        tx.applyToAccount(draft.accounts.require(tx.accountId), destination(draft, tx));
+        Account account = draft.accounts.require(tx.accountId);
+        tx.applyToAccount(account, destination(draft, tx));
+        draft.validateGoalFunds(account);
     }
 }

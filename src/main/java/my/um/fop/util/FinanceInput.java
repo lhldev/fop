@@ -57,7 +57,7 @@ public final class FinanceInput {
         if (value.startsWith("\"")) return Json.decodeStringLiteral(value);
         // Domain validators accept numeric literals and report their specific money/threshold errors.
         return switch (key) {
-            case "balance", "amount", "monthlyLimit", "alertThresholdPct", "principal", "termMonths" -> value;
+            case "balance", "amount", "monthlyLimit", "alertThresholdPct", "principal", "termMonths", "target" -> value;
             default -> throw new IllegalArgumentException(key + " must be a JSON string.");
         };
     }

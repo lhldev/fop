@@ -28,13 +28,20 @@
 <!-- ============ Persistent Top Banners ============ -->
 <div id="exception-banner" class="banner banner-error hidden" role="alert">
   <span class="banner-icon"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></span>
-  <span id="exception-banner-text">No error</span>
-  <button class="banner-close" id="exception-banner-close" title="Dismiss">&times;</button>
+  <div class="banner-body">
+    <strong id="exception-banner-title">Couldn’t complete the request</strong>
+    <p id="exception-banner-text"></p>
+    <details id="exception-banner-details" class="banner-details">
+      <summary>Technical details</summary>
+      <code id="exception-banner-diagnostics"></code>
+    </details>
+  </div>
+  <button type="button" class="banner-close" id="exception-banner-close" aria-label="Dismiss error">&times;</button>
 </div>
 
 <header class="app-header">
   <div class="brand">
-    <img src="campus-ledger.svg" width="40" height="40" alt="">
+    <img class="campus-brand-logo" src="campus-ledger.svg" width="40" height="40" alt="">
     <div class="brand-text">
       <h1>Campus Ledger</h1>
     </div>
@@ -43,6 +50,13 @@
 <button id="tab-btn-viz" class="tab-btn active" data-tab="viz" role="tab" aria-controls="tab-viz" aria-selected="true">Ledger</button>
 <button id="tab-btn-ai" class="tab-btn" data-tab="ai" role="tab" aria-controls="tab-ai" aria-selected="false" tabindex="-1">Assistant<span id="assistant-unread-badge" class="unread-badge hidden" aria-label="unread assistant messages">0</span></button>
 </nav>
+  <nav class="neo-nav" aria-label="Ledger shortcuts">
+    <button type="button" data-neo-bank="duitnow">Banking</button>
+    <button type="button" data-neo-bank="loans">Study loans</button>
+    <button type="button" data-neo-open="budget-management-title">Budgets</button>
+    <button type="button" id="bank-transfer-shortcut">Transfer</button>
+    <button type="button" data-neo-open="bank-officer">Officer</button>
+  </nav>
   <div class="header-right">
     <button id="btn-theme-toggle" class="btn btn-ghost btn-small" aria-label="Toggle dark mode" title="Toggle dark mode"></button>
   </div>
@@ -50,7 +64,7 @@
 
 <div class="persistence-bar" id="persistence-bar">
   <span id="persistence-status-text">Persistence: loading…</span>
-  <button id="btn-reload-data" class="btn btn-ghost btn-small" title="POST /api/system/reload">Reload files</button>
+  <button id="btn-reload-data" class="btn btn-ghost btn-small" title="POST /api/system/reload">Reload</button>
 </div>
 
 <main id="workspaces" class="app-main" tabindex="-1">
@@ -61,7 +75,7 @@
       <div class="ai-chat-col">
         <div class="card chat-card">
           <div class="card-head">
-            <h2>Ask about your money</h2>
+            <h2>Assistant</h2>
             <div id="ai-mode-badge" class="mode-badge mode-unknown" title="AI engine mode">● Booting…</div>
           </div>
           <div id="chat-log" class="chat-log" aria-live="polite">
@@ -71,8 +85,14 @@
             </div>
           </div>
           <div class="chat-composer">
+          <div id="selected-budget-context" class="selected-budget-context hidden">
+            <span id="selected-budget-label"></span>
+            <button type="button" id="clear-budget-context" class="btn btn-ghost btn-small">Clear budget context</button>
+          </div>
           <div class="chip-row" id="quick-chips">
-            <button class="chip" data-prompt="Sync the DuitNow / TNG e-wallet feed via MCP and tell me what changed.">Import simulated DuitNow/TNG feed</button>
+            <button class="chip" type="button" id="chip-review-feed" data-action="review-feed">Review simulated DuitNow/TNG feed</button>
+            <button class="chip" type="button" id="chip-review-budget" data-action="review-budget">Review budget</button>
+            <button class="chip" type="button" id="chip-suggest-budget">Suggest a budget</button>
             <button class="chip" data-prompt="Audit my food budget and flag any anomalous expenses above twice the category average.">Audit my food budget &amp; flag anomalies</button>
             <button class="chip" data-prompt="How does PTPTN repayment work? Search the Malaysian finance knowledge base, explain when repayment starts, and cite the passage you used.">How does PTPTN repayment work?</button>
             <button class="chip" data-prompt="Am I on track with the 50/30/20 budgeting rule this month? Show category breakdown.">Am I on track with 50/30/20?</button>
@@ -82,7 +102,7 @@
             <label class="sr-only" for="ai-chat-input">Your question</label><input id="ai-chat-input" type="text" placeholder="Ask about budgets, PTPTN or LHDN reliefs" maxlength="500">
             <button type="submit" class="btn btn-primary" id="ai-chat-send">Send question</button>
           </form>
-          <p class="form-hint">Offline questions use the local Malaysian finance library. Feed imports are simulated.</p>
+          <p class="form-hint">Offline answers use the local finance guides. DuitNow imports are simulated.</p>
           </div>
         </div>
       </div>
@@ -127,24 +147,33 @@
   <!-- ============ TAB 2: Visualizer & Ledger Dashboard ============ -->
   <section id="tab-viz" class="tab-panel active" role="tabpanel" aria-labelledby="tab-btn-viz">
 
-<div class="month-heading">
-  <div class="month-period"><h2 id="month-title"></h2><label class="month-picker">Viewing <input id="ledger-month" type="month" required></label></div>
+<div class="month-heading" data-enter>
+  <div class="month-period"><div class="month-heading-label"><h2 id="month-title"></h2></div>
+    <label class="month-picker"><span class="sr-only">Viewing month</span><input id="ledger-month" type="month" required></label></div>
   <div class="month-overview">
-    <div class="month-spending"><span>Spent this month</span><strong id="stat-expense" aria-live="polite">Loading…</strong></div>
-    <button id="btn-add-expense" class="btn btn-primary">Add expense</button>
+    <div class="month-wallet"><span class="balance-label">Total balance</span><strong id="stat-net-worth">RM 0.00</strong>
+      <div id="safe-to-spend" aria-live="polite"><span id="safe-to-spend-label">Safe to spend today</span>
+        <strong id="stat-safe-daily">—</strong><small id="stat-safe-remaining"></small></div>
+      <div class="month-spending"><span>Spent this month</span> <strong id="stat-expense" aria-live="polite">Loading…</strong></div>
+    </div>
+    <div class="neo-hero-actions">
+      <button type="button" id="btn-add-expense" class="btn btn-primary">Add expense</button>
+      <button type="button" id="hero-scan-feed" class="btn btn-ghost">Scan DuitNow</button>
+    </div>
   </div>
-  <picture class="month-illustration">
+  <picture class="month-illustration" aria-hidden="true">
     <source media="(max-width: 767px)" srcset="ledger-receipt.svg" width="48" height="48">
     <img src="month-ledger.svg" alt="" width="160" height="96">
   </picture>
 </div>
 <div id="save-feedback" class="save-feedback hidden" role="status"></div>
 <div id="assistant-notice" class="assistant-notice hidden" role="status" aria-label="Assistant alert"></div>
-<div id="first-account" class="empty-state hidden"><h3>Start with what you have.</h3><p>Add a wallet or bank account to begin your ledger.</p><button id="btn-first-account" class="btn btn-primary">Add your first account</button></div>
-<div class="campus-layout"><div class="recent-column">    <div class="card ledger-card">
+<div id="first-account" class="empty-state hidden"><h3>No accounts yet</h3><p>Add a wallet or bank account to begin your ledger.</p><button id="btn-first-account" class="btn btn-primary">Add your first account</button></div>
+<div class="campus-layout ledger-workspace">
+<div class="recent-column">    <div class="card ledger-card">
       <div class="card-head">
         <h2>Recent transactions</h2>
-        <button class="btn btn-small btn-ghost" id="btn-add-tx">Other transaction</button>
+        <div class="neo-ledger-actions"><button class="btn btn-small btn-ghost" id="export-ledger">Export CSV</button><button class="btn btn-small btn-ghost" id="btn-add-tx">Other transaction</button></div>
       </div>
 
       <div class="transaction-search">
@@ -172,9 +201,41 @@
 
 
     </div>
-</div><aside class="budget-column"><div class="card-head"><h2>This month’s budgets</h2><button id="btn-budget-shortcut" class="btn btn-ghost btn-small">Manage budgets</button></div><div id="spending-error" class="hidden" role="status">Spending unavailable <button id="retry-spending" class="btn btn-ghost">Retry</button></div><div id="gauges" class="gauge-grid"></div></aside></div>
+</div>
+<div class="neo-bento"><aside class="budget-column"><div class="card-head"><h2>This month’s budgets</h2><button id="btn-budget-shortcut" class="btn btn-ghost btn-small">Manage<span class="sr-only"> budgets</span></button></div><div id="spending-error" class="hidden" role="status"><span id="spending-error-message"></span> <button id="retry-spending" class="btn btn-ghost">Retry</button></div><div id="gauges" class="gauge-grid"></div><div id="student-split"></div></aside>      <div class="card neo-balances">
+        <div class="card-head"><h2>Balances by account</h2></div>
+        <div class="neo-balance-body"><svg id="chart-accounts" viewBox="0 0 340 220" role="img" aria-label="Account balance distribution donut"></svg>
+        <ul id="chart-accounts-legend" class="chart-legend"></ul></div>
+      </div>
+</div>
+</div>
+<div class="ledger-followup">
+<section class="card neo-student">
+  <div class="card-head"><h2>Study loans and Tabung</h2><button type="button" data-neo-bank="loans" class="btn btn-ghost btn-small">Loans</button></div>
+  <div id="study-quick-summary" class="study-quick-summary">Loading study loans…</div>
+  <div id="tabung-goals" class="tabung-goals" aria-live="polite"></div>
+  <details id="tabung-controls"><summary>Manage Tabung goals</summary>
+    <form id="tabung-form" class="crud-form">
+      <div class="form-grid">
+        <label>Goal name <input name="name" required placeholder="Laptop fund" maxlength="80"></label>
+        <label>Target (RM) <input name="target" type="number" min="0.01" step="0.01" required></label>
+        <label>Savings account <select name="accountId" id="tabung-account" required></select></label>
+        <label>Deadline <input name="deadline" type="date" required></label>
+      </div><div class="form-actions"><button class="btn btn-primary btn-small">Add goal</button></div>
+    </form>
+    <div id="tabung-actions"></div>
+  </details>
+  <div id="relief-tracker" class="relief-tracker"></div>
+</section>
+<aside class="card neo-copilot">
+  <div class="card-head"><h2>Ask the Assistant</h2><button type="button" id="open-copilot" class="btn btn-ghost btn-small">Open Assistant</button></div>
+  <div id="copilot-preview" class="copilot-preview" aria-live="polite"></div>
+  <form id="copilot-form" class="chat-input-row"><label for="copilot-input" class="sr-only">Ask the Assistant</label>
+    <input id="copilot-input" placeholder="Ask about a budget, PTPTN or tax relief" maxlength="500" required><button class="btn btn-primary">Send</button>
+  </form>
+</aside>
+</div>
 <details id="spending-details" class="spending-details"><summary>Spending details</summary>    <div class="stats-row" id="stats-row">
-      <div class="stat-card"><span class="stat-label">Net Worth (all accounts)</span><span class="stat-value" id="stat-net-worth">RM 0.00</span></div>
       <div class="stat-card"><span class="stat-label">Income (this month)</span><span class="stat-value pos" id="stat-income">RM 0.00</span></div>
       <div class="stat-card"><span class="stat-label">Flagged Anomalies</span><span class="stat-value" id="stat-anomalies">0</span></div>
     </div>
@@ -191,11 +252,7 @@
         <ul id="chart-cashflow-legend" class="chart-legend"></ul>
       </div>
 
-      <div class="card chart-card">
-        <div class="card-head"><h2>Balances by account type (RM)</h2></div>
-        <svg id="chart-accounts" viewBox="0 0 340 220" role="img" aria-label="Account balance distribution donut"></svg>
-        <ul id="chart-accounts-legend" class="chart-legend"></ul>
-      </div>
+
     </div>
 
 </details>
@@ -207,16 +264,16 @@
           <button class="btn btn-small btn-primary" id="btn-add-account">+ Add Account</button>
         </div>
         <div id="accounts-list" class="table-wrap">
-          <table class="data-table" id="accounts-table">
-            <thead><tr><th>ID</th><th>Type</th><th>Name</th><th>Balance (RM)</th><th></th></tr></thead>
-            <tbody id="accounts-tbody"><tr><td colspan="5" class="empty-cell">Loading…</td></tr></tbody>
+          <table class="data-table mobile-card-table" role="table" id="accounts-table">
+            <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">ID</th><th role="columnheader" scope="col">Type</th><th role="columnheader" scope="col">Name</th><th role="columnheader" scope="col">Balance (RM)</th><th role="columnheader" scope="col"></th></tr></thead>
+            <tbody role="rowgroup" id="accounts-tbody"><tr role="row"><td role="cell" colspan="5" class="empty-cell">Loading…</td></tr></tbody>
           </table>
         </div>
 
         <form id="account-form" class="crud-form hidden" data-mode="create">
           <h3 id="account-form-title">Add Account</h3>
           <div class="form-grid">
-            <label>ID <input name="id" required pattern="[A-Za-z0-9_-]+" placeholder="A004"></label>
+            <label>ID <input name="id" required pattern="[A-Za-z0-9_\-]+" placeholder="A004"></label>
             <label>Type
               <select name="type">
                 <option value="SAVINGS">Savings Account</option>
@@ -241,14 +298,15 @@
           <button class="btn btn-small btn-primary" id="btn-add-budget">+ Add Budget</button>
         </div>
         <div class="table-wrap">
-          <table class="data-table">
-            <thead><tr><th>ID</th><th>Category</th><th>Limit RM</th><th>Alert %</th><th>Month</th><th></th></tr></thead>
-            <tbody id="budgets-tbody"><tr><td colspan="6" class="empty-cell">Loading…</td></tr></tbody>
+          <table class="data-table mobile-card-table" role="table">
+            <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">ID</th><th role="columnheader" scope="col">Category</th><th role="columnheader" scope="col">Limit RM</th><th role="columnheader" scope="col">Alert %</th><th role="columnheader" scope="col">Month</th><th role="columnheader" scope="col"></th></tr></thead>
+            <tbody role="rowgroup" id="budgets-tbody"><tr role="row"><td role="cell" colspan="6" class="empty-cell">Loading…</td></tr></tbody>
           </table>
         </div>
 
         <form id="budget-form" class="crud-form hidden" data-mode="create" data-edit-id="">
           <h3 id="budget-form-title">Add Budget</h3>
+          <p id="budget-review-context" class="form-hint hidden" role="status"></p>
           <div class="form-grid">
             <label>ID <input name="id" required placeholder="B005" id="budget-form-id"></label>
             <label>Category <input name="category" required placeholder="Food"></label>
@@ -271,20 +329,17 @@
         <h2>Banking</h2>
       </div>
 
-      <label class="banking-picker">Banking task
-        <select id="banking-task">
-          <option value="cash">Deposit / Withdraw</option>
-          <option value="bills">Pay a Bill</option>
-          <option value="payees">Payees</option>
-          <option value="duitnow">DuitNow Transfer</option>
-          <option value="loans">Loans</option>
-          <option value="officer">Bank Officer</option>
-          <option value="statement">Monthly Statement</option>
-        </select>
-      </label>
+      <div class="banking-workflows" role="group" aria-label="Banking workflows">
+        <button type="button" class="btn btn-small btn-ghost" data-banking-target="cash" aria-controls="banking-cash" aria-pressed="true">Deposit / Withdraw</button>
+        <button type="button" class="btn btn-small btn-ghost" data-banking-target="bills" aria-controls="banking-bills" aria-pressed="false">Pay a Bill</button>
+        <button type="button" class="btn btn-small btn-ghost" data-banking-target="payees" aria-controls="banking-payees" aria-pressed="false">Payees</button>
+        <button type="button" class="btn btn-small btn-ghost" data-banking-target="duitnow" aria-controls="banking-duitnow" aria-pressed="false">DuitNow Transfer</button>
+        <button type="button" class="btn btn-small btn-ghost" data-banking-target="loans" aria-controls="banking-loans" aria-pressed="false">Loans</button>
+        <button type="button" class="btn btn-small btn-ghost" data-banking-target="statement" aria-controls="banking-statement" aria-pressed="false">Monthly Statement</button>
+      </div>
       <div class="banking-grid">
         <!-- a. Deposit / Withdraw -->
-        <div class="banking-section" data-banking-task="cash">
+        <div class="banking-section" id="banking-cash" data-banking-task="cash">
           <h3>Deposit / Withdraw</h3>
           <form id="cash-form" class="crud-form">
             <div class="form-grid">
@@ -298,8 +353,8 @@
               <label>Amount (RM) <input name="amount" type="number" step="0.01" min="0.01" required placeholder="50.00"></label>
               <label>Description <input name="description" placeholder="ATM cash / reload"></label>
             </div>
-            <label class="checkbox-row">
-              <input type="checkbox" name="allowOverBudget"> Force Override Budget Limit
+            <label id="cash-budget-override" class="checkbox-row" hidden>
+              <input type="checkbox" name="allowOverBudget" disabled> Force Override Budget Limit
             </label>
             <div class="form-actions">
               <button type="submit" class="btn btn-primary">Submit</button>
@@ -308,7 +363,7 @@
         </div>
 
         <!-- b. Pay a Bill -->
-        <div class="banking-section" data-banking-task="bills" hidden>
+        <div class="banking-section" id="banking-bills" data-banking-task="bills" hidden>
           <h3>Pay a Bill</h3>
           <form id="bill-form" class="crud-form">
             <div class="form-grid">
@@ -337,12 +392,12 @@
         </div>
 
         <!-- c. Payees -->
-        <div class="banking-section banking-section-wide" data-banking-task="payees" hidden>
+        <div class="banking-section banking-section-wide" id="banking-payees" data-banking-task="payees" hidden>
           <h3>Payees</h3>
           <div class="table-wrap">
-            <table class="data-table">
-              <thead><tr><th>ID</th><th>Name</th><th>Proxy type</th><th>Proxy value</th><th>Bank</th><th></th></tr></thead>
-              <tbody id="payees-tbody"><tr><td colspan="6" class="empty-cell">Loading…</td></tr></tbody>
+            <table class="data-table mobile-card-table" role="table">
+              <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">ID</th><th role="columnheader" scope="col">Name</th><th role="columnheader" scope="col">Proxy type</th><th role="columnheader" scope="col">Proxy value</th><th role="columnheader" scope="col">Bank</th><th role="columnheader" scope="col"></th></tr></thead>
+              <tbody role="rowgroup" id="payees-tbody"><tr role="row"><td role="cell" colspan="6" class="empty-cell">Loading…</td></tr></tbody>
             </table>
           </div>
           <form id="payee-form" class="crud-form">
@@ -366,7 +421,7 @@
         </div>
 
         <!-- d. DuitNow Transfer -->
-        <div class="banking-section" data-banking-task="duitnow" hidden>
+        <div class="banking-section" id="banking-duitnow" data-banking-task="duitnow" hidden>
           <h3>DuitNow Transfer</h3>
           <form id="duitnow-form" class="crud-form">
             <div class="form-grid">
@@ -385,17 +440,32 @@
         </div>
 
         <!-- e. Loans -->
-        <div class="banking-section banking-section-wide" data-banking-task="loans" hidden>
-          <h3>Loans</h3>
+        <div class="banking-section banking-section-wide" id="banking-loans" data-banking-task="loans" hidden>
+          <h3 id="loans-heading" tabindex="-1">Loans</h3>
+          <details class="ptptn-details" id="ptptn-details">
+            <summary>PTPTN Ujrah simulator</summary>
+            <p class="form-hint">Estimate a 1% annual flat Ujrah schedule using your loan end date. PTPTN’s Ujrah starts in month 13. The 10% and 15% settlement discounts are hypothetical.</p>
+            <form id="ptptn-form" class="crud-form">
+              <div class="form-grid">
+                <label>Principal (RM) <input name="principal" type="number" min="0.01" step="0.01" value="5000" required></label>
+                <label>Term (months) <input name="termMonths" type="number" min="1" max="360" value="60" required></label>
+                <label>Loan end date <input name="completionDate" type="date" required></label>
+                <label>Settlement balance (RM) <input name="outstanding" type="number" min="0" step="0.01" placeholder="Defaults to principal"></label>
+              </div><div class="form-actions"><button class="btn btn-primary btn-small">Calculate</button></div>
+            </form>
+            <div id="ptptn-result" aria-live="polite"></div>
+            <p class="form-hint"><a href="https://www.ptptn.gov.my/en/bayaran-balik/" target="_blank" rel="noopener noreferrer">PTPTN repayment terms</a> · <button type="button" class="text-action" data-neo-guide="epf_kwsp_ptptn_student.md">Open local EPF &amp; PTPTN guide</button></p>
+          </details>
+          <p id="loan-payment-status" class="form-hint loan-payment-status" role="status"></p>
           <div class="table-wrap">
-            <table class="data-table">
-              <thead>
-                <tr>
-                  <th>ID</th><th>Account</th><th>Type</th><th>Principal RM</th><th>Rate %</th>
-                  <th>Term (mo)</th><th>Monthly RM</th><th>Outstanding RM</th><th>Status</th><th>Start</th><th>Actions</th>
+            <table class="data-table mobile-card-table" role="table">
+              <thead role="rowgroup">
+                <tr role="row">
+                  <th role="columnheader" scope="col">ID</th><th role="columnheader" scope="col">Account</th><th role="columnheader" scope="col">Type</th><th role="columnheader" scope="col">Principal RM</th><th role="columnheader" scope="col">Rate %</th>
+                  <th role="columnheader" scope="col">Term (mo)</th><th role="columnheader" scope="col">Monthly RM</th><th role="columnheader" scope="col">Outstanding RM</th><th role="columnheader" scope="col">Status</th><th role="columnheader" scope="col">Start</th><th role="columnheader" scope="col"></th>
                 </tr>
               </thead>
-              <tbody id="loans-tbody"><tr><td colspan="11" class="empty-cell">Loading…</td></tr></tbody>
+              <tbody role="rowgroup" id="loans-tbody"><tr role="row"><td role="cell" colspan="11" class="empty-cell">Loading…</td></tr></tbody>
             </table>
           </div>
           <form id="loan-form" class="crud-form">
@@ -417,28 +487,8 @@
           </form>
         </div>
 
-        <!-- f. Bank Officer -->
-        <div class="banking-section" data-banking-task="officer" hidden>
-          <h3>Bank Officer</h3>
-          <div class="form-grid">
-            <label>Officer Token
-              <input id="officer-token" type="password" autocomplete="off" placeholder="Officer token printed at server start">
-            </label>
-          </div>
-          <p class="form-hint">Approve/Reject and interest need the officer token. Wrong or missing token -&gt; HTTP 403.</p>
-          <form id="interest-form" class="crud-form">
-            <div class="form-grid">
-              <label>Month (YYYY-MM) <input name="month" pattern="\d{4}-\d{2}" required placeholder="2026-11"></label>
-            </div>
-            <div class="form-actions">
-              <button type="submit" class="btn btn-primary">Credit Monthly Interest</button>
-            </div>
-          </form>
-          <p id="interest-result" class="form-hint"></p>
-        </div>
-
-        <!-- g. Monthly Statement -->
-        <div class="banking-section" data-banking-task="statement" hidden>
+        <!-- Monthly Statement -->
+        <div class="banking-section" id="banking-statement" data-banking-task="statement" hidden>
           <h3>Monthly Statement</h3>
           <form id="statement-form" class="crud-form">
             <div class="form-grid">
@@ -452,12 +502,32 @@
           <div id="statement-result"></div>
         </div>
       </div>
+      <details id="bank-officer" class="bank-officer">
+        <summary>Bank Officer</summary>
+        <div id="officer-credentials" class="officer-credentials">
+          <label for="officer-token">Bank officer token</label>
+          <input id="officer-token" type="password" autocomplete="off" aria-describedby="officer-token-hint officer-token-error">
+          <p id="officer-token-error" class="field-error" role="alert"></p>
+          <p id="officer-token-hint" class="form-hint">Use the token from the server startup log.</p>
+        </div>
+        <h3>Pending loan applications</h3>
+        <ul id="officer-loans" class="officer-loans"></ul>
+        <form id="interest-form" class="crud-form">
+          <div class="form-grid">
+            <label>Month (YYYY-MM) <input name="month" pattern="\d{4}-\d{2}" required placeholder="2026-11"></label>
+          </div>
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary">Credit Monthly Interest</button>
+          </div>
+        </form>
+        <p id="interest-result" class="form-hint"></p>
+      </details>
     </div>
     </section>
 
 </section><dialog id="receipt" aria-labelledby="tx-form-title">
 <form id="tx-form" data-mode="create">
-<div class="receipt-header"><h2 id="tx-form-title">Add expense</h2><button type="button" class="receipt-close" id="tx-form-cancel" aria-label="Close receipt">&times;</button></div>
+<div class="receipt-header"><h2 id="tx-form-title">Add expense</h2><button type="button" class="receipt-close" id="tx-form-cancel" aria-label="Close transaction form">&times;</button></div>
 <div class="receipt-body">
 <label class="amount-label" for="receipt-amount">Amount</label>
 <div class="receipt-amount-field"><span aria-hidden="true">RM</span>
@@ -469,19 +539,70 @@
 <label>Category<input name="category" required list="expense-categories" placeholder="e.g. Food"></label>
 <datalist id="expense-categories"><option value="Food"><option value="Transport"><option value="Study"><option value="Shopping"><option value="Entertainment"><option value="Other"></datalist>
 <label>Date<input name="date" type="date" required></label>
-<label class="receipt-wide">Paid from<select name="accountId" id="tx-form-account" required></select></label>
+<label id="receipt-relief">Tax relief tag<select name="reliefTag"><option value="NONE">None</option><option value="LIFESTYLE_TECH">Lifestyle tech</option><option value="BOOKS">Books</option><option value="INTERNET">Internet</option><option value="SPORTS">Sports</option><option value="SSPN">SSPN</option></select></label>
+<label class="receipt-wide"><span id="tx-account-label">Paid from</span><select name="accountId" id="tx-form-account" required></select></label>
 </div>
 <input name="id" type="hidden">
 <details id="transaction-options" hidden><summary>Transaction type</summary><div class="form-grid">
 <label>Type<select name="type" id="tx-form-type"><option value="EXPENSE">Expense</option><option value="INCOME">Income</option><option value="TRANSFER">Transfer</option></select></label>
 <label id="tx-form-secondary-wrap" class="hidden">To account<select name="secondaryAccountId" id="tx-form-secondary"><option value="">—</option></select></label>
 </div></details>
+<div id="tx-budget-override">
 <label class="checkbox-row"><input type="checkbox" name="allowOverBudget"> Force override budget limit</label>
 <p class="form-hint">Allow spending beyond this category’s budget.</p>
 </div>
+</div>
 <div class="form-actions"><button type="button" id="receipt-cancel" class="btn btn-ghost">Cancel</button><button type="submit" id="save-expense" class="btn btn-primary">Save expense</button></div>
 </form></dialog>
+
+<dialog id="loan-payment" aria-labelledby="loan-payment-title" aria-describedby="loan-payment-reference">
+  <form id="loan-payment-form" novalidate>
+    <div class="loan-payment-heading">
+      <h2 id="loan-payment-title">Make a loan payment</h2>
+      <p id="loan-payment-reference"></p>
+    </div>
+    <dl class="loan-payment-summary">
+      <div><dt>Outstanding balance</dt><dd id="loan-payment-balance"></dd></div>
+      <div><dt>Monthly instalment</dt><dd id="loan-payment-instalment"></dd></div>
+    </dl>
+    <label class="amount-label" for="loan-payment-amount">Payment amount (RM)</label>
+    <input id="loan-payment-amount" name="amount" type="number" inputmode="decimal"
+      min="0.01" step="0.01" required autofocus aria-describedby="loan-payment-error">
+    <p id="loan-payment-error" class="field-error" role="alert"></p>
+    <div class="loan-payment-presets" role="group" aria-label="Quick payment amounts">
+      <button type="button" class="btn btn-ghost" id="loan-payment-monthly">Monthly instalment</button>
+      <button type="button" class="btn btn-ghost" id="loan-payment-full">Pay in full</button>
+    </div>
+    <div class="loan-payment-preview">
+      <span>Estimated balance after payment</span>
+      <output id="loan-payment-preview" for="loan-payment-amount">—</output>
+    </div>
+    <div class="form-actions">
+      <button type="button" class="btn btn-ghost" id="loan-payment-cancel">Cancel</button>
+      <button type="submit" class="btn btn-primary" id="loan-payment-submit">Pay loan</button>
+    </div>
+  </form>
+</dialog>
 </main>
+
+<dialog id="reviewed-feed-dialog" class="reviewed-feed-dialog" aria-labelledby="reviewed-feed-title" aria-describedby="reviewed-feed-help">
+  <div class="receipt-header">
+    <h2 id="reviewed-feed-title">Review simulated feed</h2>
+    <button type="button" class="receipt-close" id="reviewed-feed-close" aria-label="Close feed review">&times;</button>
+  </div>
+  <div class="reviewed-feed-body">
+    <p id="reviewed-feed-help" class="form-hint">Review the Java-suggested items and categories. Nothing is saved until you choose Import reviewed entries.</p>
+    <label>Deposit and charge account <select id="reviewed-feed-account" required></select></label>
+    <p id="reviewed-feed-period" class="reviewed-feed-period" role="status"></p>
+    <div id="reviewed-feed-items" class="reviewed-feed-items"></div>
+    <p id="reviewed-feed-error" class="receipt-error" role="alert"></p>
+  </div>
+  <div class="form-actions reviewed-feed-actions">
+    <button type="button" id="reviewed-feed-cancel" class="btn btn-ghost">Cancel</button>
+    <button type="button" id="reviewed-feed-refresh" class="btn btn-ghost">Refresh preview</button>
+    <button type="button" id="reviewed-feed-import" class="btn btn-primary" disabled>Import reviewed entries</button>
+  </div>
+</dialog>
 
 <footer class="app-footer">
   <span>Campus Ledger · Universiti Malaya · WIX1002 Track 8</span>
@@ -501,5 +622,6 @@
     }
   });
 </script>
+<dialog id="neo-guide" aria-labelledby="neo-guide-title"><div class="receipt-header"><h2 id="neo-guide-title">Knowledge guide</h2><form method="dialog"><button class="receipt-close" aria-label="Close guide">&times;</button></form></div><div id="neo-guide-body" class="neo-guide-body"></div></dialog>
 </body>
 </html>

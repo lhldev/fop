@@ -223,7 +223,8 @@ function renderMarkdown(src) {
 }
 
 /* ---------------- API layer ---------------- */
-async function api(method, path, body, extraHeaders) {
+async function api(method, path, body, extraHeaders, options) {
+  const quiet = !!(options && options.quiet);
   const headers = {
     ...(extraHeaders || {}),
     ...(body ? { "Content-Type": "application/json" } : {}),
@@ -236,7 +237,7 @@ async function api(method, path, body, extraHeaders) {
       body: body ? JSON.stringify(body) : undefined,
     });
   } catch (e) {
-    showExceptionBanner("NetworkError", 0, "Cannot reach the Java backend at " + location.host + " — is the server running?");
+    if (!quiet) showExceptionBanner("NetworkError", 0, "Cannot reach the Java backend at " + location.host + " - is the server running?");
     throw e;
   }
   const text = await res.text();
@@ -244,7 +245,7 @@ async function api(method, path, body, extraHeaders) {
   try { json = text ? JSON.parse(text) : null; } catch (_) { /* non-JSON body */ }
   if (!res.ok) {
     const err = json && json.error ? json : { error: "HTTP_" + res.status, message: text || res.statusText };
-    showExceptionBanner(err.error, res.status, err.message || "");
+    if (!quiet) showExceptionBanner(err.error, res.status, err.message || "");
     const ex = new Error(err.message || err.error);
     ex.payload = err; ex.status = res.status;
     throw ex;
@@ -256,11 +257,15 @@ async function api(method, path, body, extraHeaders) {
 
 function showExceptionBanner(className, status, message) {
   const banner = $("exception-banner");
-  const code = className ? `<code>${esc(className)}</code>` : "";
-  const st = status ? ` <code>HTTP ${status}</code>` : "";
-  $("exception-banner-text").innerHTML = `${code}${st} — ${esc(message)}`;
+  const details = $("exception-banner-details");
+  const diagnostics = [className, status ? "HTTP " + status : ""].filter(Boolean).join(" · ");
+  $("exception-banner-title").textContent = className === "NetworkError"
+    ? "Can’t connect to the ledger" : "Couldn’t complete the request";
+  $("exception-banner-text").textContent = message || "Try again.";
+  $("exception-banner-diagnostics").textContent = diagnostics;
+  details.open = false;
+  details.hidden = !diagnostics;
   banner.classList.remove("hidden");
-
 }
 function hideExceptionBanner() { $("exception-banner").classList.add("hidden"); }
 $("exception-banner-close").addEventListener("click", hideExceptionBanner);
@@ -271,12 +276,9 @@ async function refreshPersistence() {
   const t = $("persistence-status-text");
   try {
     const s = await api("GET", "/api/system/persistence-status");
-    const parts = Object.values(s.files || s).map((f) => {
-      if (f && f.path) return `${f.path.split(/[\\/]/).pop()}: ${f.count} rec`;
-      return "";
-    }).filter(Boolean).join(" · ");
-    t.textContent = `Files: ${parts || `${s.accounts} accounts · ${s.transactions} transactions · ${s.budgets} budgets`} · Saved ${fmtTime(s.lastSaveTime || s.lastSave)} · Loaded ${fmtTime(s.lastLoad)}`
-      + (s.lastSaveError ? ` · lastSaveError: ${s.lastSaveError}` : "");
+    const status = s.lastSaveError || s.lastLoadError || "Synced";
+    t.textContent = `${s.accounts} accounts · ${s.transactions} transactions · ${s.budgets} budgets · ${status}`;
+    t.title = `Saved ${fmtTime(s.lastSaveTime || s.lastSave)} · Loaded ${fmtTime(s.lastLoad)}`;
     bar.classList.toggle("err", !!s.lastSaveError);
     bar.classList.toggle("ok", !s.lastSaveError);
   } catch (e) {
@@ -323,6 +325,8 @@ function selectTab(name) {
 const chatLog = $("chat-log");
 const chatHistory = [];
 const MAX_CHAT_HISTORY = 24;
+let selectedBudgetContext = null;
+let backendCurrentMonth = "";
 
 function pushMsg(role, html, meta) {
   const wrap = el("div", { class: "chat-msg " + role });
@@ -397,15 +401,16 @@ function renderCitations(citations) {
   }
   citations.forEach((c) => {
     const li = document.createElement("li");
-    if (typeof c === "string") {
-      li.textContent = c;
-      ul.appendChild(li);
-      return;
+    const [source, title, url] = typeof c === "string"
+      ? c.split("|", 3) : [c.source || c.file, c.title || c.passage, c.url];
+    if (title) {
+      li.append(el("span", { class: "cite-src" }, source || "Knowledge"), " · ");
+      li.append(/^https?:\/\//i.test(url || "")
+        ? el("a", { href: url, target: "_blank", rel: "noopener noreferrer" }, title)
+        : el("span", { class: "cite-title" }, title));
+    } else {
+      li.textContent = source || "Knowledge";
     }
-    li.innerHTML =
-      `<span class="cite-src">${esc(c.source || c.file || "knowledge")}</span> — ` +
-      `<span class="cite-title">${esc(c.title || c.passage || "")}</span>` +
-      (c.url ? ` <a href="${esc(c.url)}" target="_blank" rel="noopener">↗</a>` : "");
     ul.appendChild(li);
   });
 }
@@ -431,8 +436,7 @@ function renderInlineToolCalls(actions) {
     const statusLabel = isRunning ? "⏳ Running…" : (isErr ? `✗ Error${dur}` : `✓ OK${dur}`);
     const argsText = formatJsonMaybe(a.args);
     const resText = a.result ? formatJsonMaybe(a.result) : "";
-    const openAttr = isRunning ? " open" : "";
-    return `<details class="tool-call-item ${statusCls}"${openAttr}>` +
+    return `<details class="tool-call-item ${statusCls}">` +
       `<summary>` +
         `<span class="tool-call-name">${icon("gear")} ${esc(name)}</span>` +
         `<span class="tool-call-badge ${statusCls}">${statusLabel}</span>` +
@@ -443,7 +447,23 @@ function renderInlineToolCalls(actions) {
       `</div>` +
     `</details>`;
   }).join("");
-  return `<div class="tool-calls-box"><div class="tool-calls-head">Tool Calls (${actions.length})</div>${items}</div>`;
+  return items;
+}
+
+function renderChatActivity(actions, thinking) {
+  if (!actions.length && !thinking) return "";
+  const calls = actions.length === 1 ? "1 MCP call" : actions.length + " MCP calls";
+  const running = actions.some(action => action.status === "running");
+  const failed = actions.filter(action => action.isError).length;
+  const elapsed = actions.reduce((total, action) => total + Math.max(0, action.durationMs || 0), 0);
+  let summary = "Thinking";
+  if (actions.length) {
+    summary = calls + (running ? " · running" : failed ? " · " + failed + " failed" : "");
+    if (!running && elapsed) summary += " · " + elapsed + " ms";
+  }
+  return `<details class="chat-activity"><summary>${esc(summary)}</summary>` +
+    (thinking ? `<details class="thinking-box"><summary>Thinking</summary><pre>${esc(thinking)}</pre></details>` : "") +
+    renderInlineToolCalls(actions) + "</details>";
 }
 
 function renderToolActions(actions) {
@@ -475,7 +495,10 @@ function renderToolActions(actions) {
   });
 }
 
-async function sendChat(prompt) {
+async function sendChat(prompt, budgetContext) {
+  if (budgetContext !== undefined) selectedBudgetContext = budgetContext;
+  updateSelectedBudgetContext();
+  const turnBudgetContext = selectedBudgetContext ? { ...selectedBudgetContext } : null;
   const input = $("ai-chat-input");
   const send = $("ai-chat-send");
   if (send.disabled) return;
@@ -509,22 +532,15 @@ async function sendChat(prompt) {
     renderToolActions(liveTools);
   };
 
-  const renderLive = (streaming) => {
-    let html = "";
-    if (liveThinking) {
-      html += `<details class="thinking-box"><summary>${icon("brain")} Thinking</summary><pre>${esc(liveThinking)}</pre></details>`;
+  const renderLive = () => {
+    const activityOpen = msgBody.querySelector(".chat-activity")?.open;
+    const answer = liveText ? renderMarkdown(liveText) + '<span class="stream-cursor" aria-hidden="true">▍</span>'
+      : '<span class="msg-think">Preparing your answer…</span>';
+    msgBody.innerHTML = answer + renderChatActivity(liveTools, liveThinking);
+    if (activityOpen) {
+      const activity = msgBody.querySelector(".chat-activity");
+      if (activity) activity.open = true;
     }
-    if (liveTools.length) {
-      html += renderInlineToolCalls(liveTools);
-    }
-    if (liveText) {
-      html += renderMarkdown(liveText) + (streaming ? '<span class="stream-cursor">▍</span>' : "");
-    } else if (streaming && !liveTools.length && !liveThinking) {
-      html += '<span class="msg-think">Thinking… (streaming from Pi agent)</span>';
-    } else if (streaming && liveTools.length) {
-      html += '<span class="msg-think">Executing tools…</span>';
-    }
-    msgBody.innerHTML = html;
     chatLog.scrollTop = chatLog.scrollHeight;
   };
 
@@ -533,7 +549,14 @@ async function sendChat(prompt) {
     const res = await fetch(API_BASE + "/api/ai/chat/stream", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ prompt: prompt, history: chatHistory })
+      body: JSON.stringify({
+        prompt: prompt,
+        history: chatHistory,
+        ...(turnBudgetContext ? {
+          budgetId: turnBudgetContext.id,
+          budgetMonth: turnBudgetContext.month
+        } : {})
+      })
     });
     if (!res.ok) {
       const errText = await res.text();
@@ -564,19 +587,19 @@ async function sendChat(prompt) {
         setModeBadge(payload.mode, /live/i.test(payload.mode || ""));
       } else if (evType === "thinking_delta") {
         liveThinking += payload.delta || "";
-        renderLive(true);
+        renderLive();
       } else if (evType === "tool_start") {
         upsertTool(payload, "running");
-        renderLive(true);
+        renderLive();
       } else if (evType === "tool_update") {
         upsertTool(payload, "running");
-        renderLive(true);
+        renderLive();
       } else if (evType === "tool_end") {
         upsertTool(payload, payload.isError ? "error" : "done");
-        renderLive(true);
+        renderLive();
       } else if (evType === "text_delta") {
         liveText += payload.delta || "";
-        renderLive(true);
+        renderLive();
       } else if (evType === "text_break") {
         if (liveText && !liveText.endsWith("\n\n")) liveText += "\n\n";
       } else if (evType === "done") {
@@ -599,25 +622,29 @@ async function sendChat(prompt) {
 
     const r = donePayload || {};
     const live = /live/i.test(r.mode || "");
-    if (r.mode) setModeBadge(r.mode, live);
+    if (r.mode && r.mode !== "Ledger budget preview") setModeBadge(r.mode, live);
     const finalTools = (r.toolActions && r.toolActions.length) ? r.toolActions : liveTools;
     const finalAnswer = (r.answer && (!liveText || !live)) ? r.answer : (liveText || r.answer || "(empty answer)");
-    let finalHtml = "";
-    if (liveThinking) {
-      finalHtml += `<details class="thinking-box"><summary>${icon("brain")} Thinking</summary><pre>${esc(liveThinking)}</pre></details>`;
-    }
-    finalHtml += renderInlineToolCalls(finalTools) + renderMarkdown(finalAnswer) +
+    msgBody.innerHTML = renderMarkdown(finalAnswer) +
       (r.savingsTips && r.savingsTips.length
         ? renderMarkdown(icon("bulb") + " **Savings tips**\n" + r.savingsTips.map((t) => "- " + t).join("\n"))
-        : "");
-    msgBody.innerHTML = finalHtml;
+        : "") + renderChatActivity(finalTools, liveThinking);
     if (r.meta) msgBody.appendChild(el("p", null, r.meta));
+    if (r.proposal) think.appendChild(proposalButton(r.proposal));
     renderCitations(r.citations);
-    const sources = $("knowledge-citations").cloneNode(true);
-    sources.removeAttribute("id");
-    sources.setAttribute("aria-label", "Sources for this answer");
-    think.appendChild(sources);
+    if (r.citations?.length) {
+      const sources = $("knowledge-citations").cloneNode(true);
+      sources.removeAttribute("id");
+      sources.setAttribute("aria-label", "Sources for this answer");
+      think.appendChild(sources);
+    }
+    renderCopilot(finalAnswer, r.citations, r.proposal);
     renderToolActions(finalTools);
+    if (turnBudgetContext) {
+      const reviewButton = el("button", { type: "button", class: "btn btn-ghost btn-small assistant-budget-review" }, "Review budget");
+      reviewButton.addEventListener("click", () => reviewBudgetContext(turnBudgetContext));
+      think.appendChild(reviewButton);
+    }
     hideExceptionBanner();
     chatHistory.push({ role: "user", content: prompt });
     chatHistory.push({ role: "assistant", content: finalAnswer });
@@ -627,7 +654,7 @@ async function sendChat(prompt) {
     saveChatHistory();
     await refreshAll();
   } catch (e) {
-    msgBody.innerHTML = '<span class="msg-think">Request failed — see the error banner above.</span>';
+    msgBody.textContent = e.message || "Request failed. See the error banner above.";
   } finally {
     send.disabled = false;
     input.focus();
@@ -640,7 +667,248 @@ $("ai-chat-form").addEventListener("submit", (ev) => {
   if (v) sendChat(v);
 });
 document.querySelectorAll("#quick-chips .chip").forEach((c) => {
-  c.addEventListener("click", () => sendChat(c.dataset.prompt));
+  c.addEventListener("click", () => {
+    if (c.dataset.prompt) sendChat(c.dataset.prompt);
+  });
+});
+$("chip-review-feed").addEventListener("click", openReviewedFeed);
+$("chip-review-budget").addEventListener("click", reviewSelectedBudget);
+$("chip-suggest-budget").addEventListener("click", () => sendChat("Suggest a budget based on my spending this month.", null));
+$("clear-budget-context").addEventListener("click", () => {
+  selectedBudgetContext = null;
+  updateSelectedBudgetContext();
+});
+
+function updateSelectedBudgetContext() {
+  const container = $("selected-budget-context");
+  if (!selectedBudgetContext) {
+    container.classList.add("hidden");
+    $("selected-budget-label").textContent = "";
+    return;
+  }
+  $("selected-budget-label").textContent =
+    "Budget context · " + selectedBudgetContext.category + " · " + selectedBudgetContext.month;
+  container.classList.remove("hidden");
+}
+
+async function reviewSelectedBudget() {
+  if (!selectedBudgetContext) {
+    const current = budgetsCache.filter((b) => b.month === backendCurrentMonth);
+    if (current.length === 1) {
+      selectedBudgetContext = { id: current[0].id, category: current[0].category, month: current[0].month };
+      updateSelectedBudgetContext();
+    } else {
+      pushMsg("assistant", "<p>Choose a budget from the Ledger's <strong>Ask about</strong> action, then select <strong>Review budget</strong> here. The editor will open with the current Java ledger figures for you to review and save.</p>");
+      selectTab("viz");
+      $("budget-management-title").scrollIntoView({block:"center"});
+      return;
+    }
+  }
+  await reviewBudgetContext({ ...selectedBudgetContext });
+}
+
+async function reviewBudgetContext(context) {
+  try {
+    const review = await api("GET", "/api/budgets/" + encodeURIComponent(context.id)
+      + "/review?month=" + encodeURIComponent(context.month));
+    openBudgetEdit(review, review);
+    selectTab("viz");
+    $("budget-form").scrollIntoView({block:"center"});
+    $("budget-form").elements.monthlyLimit.focus();
+  } catch (_) { /* api() shows the precise backend error */ }
+}
+
+/* Reviewed simulated feed: the browser edits only categories; Java owns fixtures and import rules. */
+const reviewedFeedDialog = $("reviewed-feed-dialog");
+let reviewedFeedPreview = null;
+let reviewedFeedOpener = null;
+let reviewedFeedBusy = false;
+let reviewedFeedRequest = 0;
+
+function setReviewedFeedError(message) {
+  $("reviewed-feed-error").textContent = message || "";
+}
+
+function populateReviewedFeedAccounts() {
+  const select = $("reviewed-feed-account");
+  const eligible = accountsCache.filter((a) => (a.type || a.recordType) !== "STABLECOIN");
+  select.innerHTML = "";
+  if (!eligible.length) {
+    select.appendChild(el("option", { value: "" }, "No savings or e-wallet accounts"));
+    select.disabled = true;
+    return false;
+  }
+  select.disabled = false;
+  eligible.forEach((account) => {
+    const option = el("option", { value: account.id }, account.name + " · " + (account.type || account.recordType));
+    select.appendChild(option);
+  });
+  const preferred = eligible.find((a) => (a.type || a.recordType) === "STUDENT_EWALLET") || eligible[0];
+  select.value = preferred.id;
+  return true;
+}
+
+function renderReviewedFeedItems(preview) {
+  const list = $("reviewed-feed-items");
+  list.innerHTML = "";
+  preview.transactions.forEach((tx, index) => {
+    const row = el("article", { class: "reviewed-feed-row" });
+    const heading = el("div", { class: "reviewed-feed-row-head" });
+    heading.appendChild(el("strong", null, tx.description));
+    heading.appendChild(el("span", { class: tx.type === "INCOME" ? "feed-income" : "feed-expense" },
+      (tx.type === "INCOME" ? "+ " : "− ") + fmtRM(tx.amount)));
+    row.appendChild(heading);
+    row.appendChild(el("span", { class: "reviewed-feed-type" }, tx.type === "INCOME" ? "Allowance" : "DuitNow/TNG purchase"));
+    const label = el("label", null, "Category");
+    const input = el("input", { type: "text", required: "required", maxlength: "48", "data-review-category": String(index) });
+    input.value = tx.suggestedCategory || "Other";
+    label.appendChild(input);
+    row.appendChild(label);
+    list.appendChild(row);
+  });
+}
+
+async function loadReviewedFeedPreview() {
+  const requestId = ++reviewedFeedRequest;
+  reviewedFeedPreview = null;
+  $("reviewed-feed-import").disabled = true;
+  $("reviewed-feed-refresh").disabled = true;
+  setReviewedFeedError("");
+  $("reviewed-feed-period").textContent = "Loading a Java ledger preview.";
+  const accountId = $("reviewed-feed-account").value;
+  if (!accountId) {
+    $("reviewed-feed-period").textContent = "Choose an eligible savings or e-wallet account.";
+    $("reviewed-feed-refresh").disabled = false;
+    return;
+  }
+  try {
+    const preview = await api("GET", "/api/transactions/duitnow/preview?accountId=" + encodeURIComponent(accountId), null, null, { quiet: true });
+    if (requestId !== reviewedFeedRequest || !reviewedFeedDialog.open || accountId !== $("reviewed-feed-account").value) return;
+    hideExceptionBanner();
+    reviewedFeedPreview = preview;
+    renderReviewedFeedItems(preview);
+    const batch = preview.batchStatus || "ready";
+    if (batch === "alreadyImported") {
+      $("reviewed-feed-period").textContent = preview.accountName + " · " + preview.month
+        + " · already imported on " + preview.importedDate + ". The reviewed categories are shown below.";
+    } else if (batch === "partial") {
+      $("reviewed-feed-period").textContent = "Part of this monthly batch already exists. Import is paused; check the ledger before continuing.";
+    } else if (batch === "conflict") {
+      $("reviewed-feed-period").textContent = "A transaction ID conflicts with this feed. Import is paused so no entry can be duplicated.";
+    } else {
+      $("reviewed-feed-period").textContent = preview.accountName + " · " + preview.month + " · proposed date " + preview.date;
+      $("reviewed-feed-import").disabled = false;
+    }
+  } catch (error) {
+    if (requestId !== reviewedFeedRequest || !reviewedFeedDialog.open || accountId !== $("reviewed-feed-account").value) return;
+    if (error.payload) showExceptionBanner(error.payload.error, error.status, error.message);
+    else showExceptionBanner("NetworkError", 0, "Cannot reach the Java backend at " + location.host + " - is the server running?");
+    const detail = error.payload
+      ? error.payload.error + " · HTTP " + error.status + ": " + error.message
+      : error.message || "Could not load the feed preview.";
+    setReviewedFeedError(detail);
+    $("reviewed-feed-period").textContent = "Preview unavailable.";
+  } finally {
+    if (requestId === reviewedFeedRequest && reviewedFeedDialog.open) $("reviewed-feed-refresh").disabled = false;
+  }
+}
+
+function openReviewedFeed(event) {
+  reviewedFeedOpener = event.currentTarget;
+  reviewedFeedRequest++;
+  reviewedFeedPreview = null;
+  setReviewedFeedError("");
+  $("reviewed-feed-items").innerHTML = "";
+  $("reviewed-feed-import").disabled = true;
+  $("reviewed-feed-account").disabled = false;
+  $("reviewed-feed-close").disabled = false;
+  $("reviewed-feed-cancel").disabled = false;
+  $("reviewed-feed-refresh").disabled = false;
+  reviewedFeedDialog.prepend($("exception-banner"));
+  reviewedFeedDialog.showModal();
+  if (!populateReviewedFeedAccounts()) {
+    $("reviewed-feed-period").textContent = "Add a savings or student e-wallet account before reviewing a feed.";
+    return;
+  }
+  loadReviewedFeedPreview();
+}
+
+$("reviewed-feed-account").addEventListener("change", loadReviewedFeedPreview);
+$("reviewed-feed-refresh").addEventListener("click", loadReviewedFeedPreview);
+$("reviewed-feed-close").addEventListener("click", () => reviewedFeedDialog.close());
+$("reviewed-feed-cancel").addEventListener("click", () => reviewedFeedDialog.close());
+reviewedFeedDialog.addEventListener("close", () => {
+  reviewedFeedRequest++;
+  reviewedFeedPreview = null;
+  document.body.prepend($("exception-banner"));
+  if (reviewedFeedOpener) reviewedFeedOpener.focus();
+});
+reviewedFeedDialog.addEventListener("cancel", (event) => {
+  if (reviewedFeedBusy) event.preventDefault();
+});
+$("reviewed-feed-import").addEventListener("click", async () => {
+  if (!reviewedFeedPreview || reviewedFeedPreview.batchStatus !== "ready" || reviewedFeedBusy) return;
+  if (reviewedFeedPreview.accountId !== $("reviewed-feed-account").value) {
+    setReviewedFeedError("The selected account changed. Load its preview before importing.");
+    await loadReviewedFeedPreview();
+    return;
+  }
+  const categoryFields = $("reviewed-feed-items").querySelectorAll("[data-review-category]");
+  const body = {
+    accountId: reviewedFeedPreview.accountId,
+    reviewDate: reviewedFeedPreview.date,
+    reviewMonth: reviewedFeedPreview.month,
+    previewId: reviewedFeedPreview.previewId
+  };
+  for (let i = 0; i < categoryFields.length; i++) {
+    const category = categoryFields[i].value.trim();
+    if (!category) {
+      categoryFields[i].setAttribute("aria-invalid", "true");
+      categoryFields[i].focus();
+      setReviewedFeedError("Enter a category for every feed item.");
+      return;
+    }
+    body["category" + i] = category;
+  }
+  reviewedFeedBusy = true;
+  $("reviewed-feed-import").disabled = true;
+  $("reviewed-feed-refresh").disabled = true;
+  $("reviewed-feed-account").disabled = true;
+  $("reviewed-feed-close").disabled = true;
+  $("reviewed-feed-cancel").disabled = true;
+  $("reviewed-feed-items").querySelectorAll("input").forEach((field) => { field.disabled = true; });
+  setReviewedFeedError("");
+  try {
+    const result = await api("POST", "/api/transactions/duitnow/import", body);
+    hideExceptionBanner();
+    reviewedFeedDialog.close();
+    $("ledger-month").value = result.month;
+    updateMonthHeading();
+    selectTab("viz");
+    await refreshAll();
+    $("save-feedback").classList.remove("hidden");
+    $("save-feedback").textContent = result.alreadyImported
+      ? "This reviewed feed was already imported; no balances changed."
+      : "Imported " + result.imported + " reviewed feed entries for " + result.month + ".";
+  } catch (error) {
+    const detail = error.payload
+      ? error.payload.error + " · HTTP " + error.status + ": " + error.message
+      : error.message || "Feed import failed.";
+    setReviewedFeedError(detail);
+    if (error.status === 409) {
+      reviewedFeedPreview = null;
+      $("reviewed-feed-import").disabled = true;
+    } else {
+      $("reviewed-feed-import").disabled = false;
+    }
+  } finally {
+    reviewedFeedBusy = false;
+    $("reviewed-feed-refresh").disabled = false;
+    $("reviewed-feed-account").disabled = false;
+    $("reviewed-feed-close").disabled = false;
+    $("reviewed-feed-cancel").disabled = false;
+    $("reviewed-feed-items").querySelectorAll("input").forEach((field) => { field.disabled = false; });
+  }
 });
 
 /* ============================================================
@@ -854,38 +1122,34 @@ function svgNode(tag, attrs) {
   Object.entries(attrs).forEach(([k, v]) => n.setAttribute(k, v));
   return n;
 }
-const CSS = (name, fallback) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
-const PALETTE = ["#2e8b57", "#4a9dbf", "#d9a441", "#c26a5e", "#738dbd", "#5fae8f", "#d08a55", "#7ba05b"];
-const INK = () => CSS("--text", "#20251f");
-const INK_DIM = () => CSS("--text-dim", "#62685e");
-const RULE = () => CSS("--border", "#d7d4c8");
-const CARD = () => CSS("--bg-card", "#fffdf8");
-const POS_INK = () => CSS("--pos", "#2e8b57");
-const NEG_INK = () => CSS("--neg", "#a23228");
+const PALETTE = ["#2563EB", "#EC4899", "#10B981", "#6366F1", "#F59E0B", "#0891B2", "#BE185D", "#7C3AED"];
 
 function clearSvg(svg) { while (svg.firstChild) svg.removeChild(svg.firstChild); }
 
 /* Horizontal bar chart: category spending */
 function drawCategoryChart(svg, categories) {
   clearSvg(svg);
-  const W = 340, H = 220, L = 70, R = 90, T = 10, B = 8;
+  const W = 340, H = 220, L = 122, R = 90, T = 10, B = 8;
   const items = (categories || []).slice(0, 8);
   const max = Math.max(1, ...items.map((c) => +c.spent || 0));
   const rowH = items.length ? (H - T - B) / items.length : 20;
   const barMax = W - L - R;
-  svg.appendChild(svgNode("text", { x: L, y: 14, fill: INK_DIM(), "font-size": "10", "font-family": "monospace" })).textContent = "spend RM";
   if (!items.length) {
-    svg.appendChild(svgNode("text", { x: W / 2, y: H / 2, fill: INK_DIM(), "font-size": "12", "text-anchor": "middle" })).textContent = "No expense data";
+    svg.appendChild(svgNode("text", { x: W / 2, y: H / 2, fill: "var(--text-dim)", "font-size": "12", "text-anchor": "middle" })).textContent = "No expense data";
     return;
   }
   items.forEach((c, i) => {
     const y = T + i * rowH;
     const w = Math.max(2, ((+c.spent || 0) / max) * barMax);
     svg.appendChild(svgNode("rect", { x: L, y: y + rowH * 0.18, width: w, height: rowH * 0.56, rx: 3, fill: PALETTE[i % PALETTE.length] }));
-    const label = svgNode("text", { x: L - 6, y: y + rowH * 0.62, fill: INK(), "font-size": "10", "text-anchor": "end", "font-family": "monospace" });
-    label.textContent = (c.category || "?").slice(0, 10);
+    const label = svgNode("text", { x: L - 6, y: y + rowH * 0.62, fill: "var(--text)", "font-size": "10", "text-anchor": "end", "font-family": "monospace" });
+    const category = c.category || "?";
+    label.textContent = category.length > 18 ? category.slice(0, 17) + "…" : category;
+    const title = svgNode("title", {});
+    title.textContent = category;
+    label.prepend(title);
     svg.appendChild(label);
-    const val = svgNode("text", { x: L + w + 5, y: y + rowH * 0.62, fill: INK_DIM(), "font-size": "9.5", "font-family": "monospace" });
+    const val = svgNode("text", { x: L + w + 5, y: y + rowH * 0.62, fill: "var(--text-dim)", "font-size": "9.5", "font-family": "monospace" });
     val.textContent = fmtRM(+c.spent || 0);
     svg.appendChild(val);
   });
@@ -904,13 +1168,13 @@ function drawCashflowChart(svg, months) {
   // gridlines
   for (let g = 0; g <= 4; g++) {
     const y = T + plotH - (g / 4) * plotH;
-    svg.appendChild(svgNode("line", { x1: L, y1: y, x2: W - R, y2: y, stroke: RULE(), "stroke-width": "0.7" }));
-    const t = svgNode("text", { x: L - 5, y: y + 3, fill: INK_DIM(), "font-size": "8.5", "text-anchor": "end", "font-family": "monospace" });
+    svg.appendChild(svgNode("line", { x1: L, y1: y, x2: W - R, y2: y, stroke: "var(--border)", "stroke-width": "0.7" }));
+    const t = svgNode("text", { x: L - 5, y: y + 3, fill: "var(--text-dim)", "font-size": "8.5", "text-anchor": "end", "font-family": "monospace" });
     t.textContent = Math.round((g / 4) * max);
     svg.appendChild(t);
   }
   if (!items.length) {
-    svg.appendChild(svgNode("text", { x: W / 2, y: H / 2, fill: INK_DIM(), "font-size": "12", "text-anchor": "middle" })).textContent = "No monthly data";
+    svg.appendChild(svgNode("text", { x: W / 2, y: H / 2, fill: "var(--text-dim)", "font-size": "12", "text-anchor": "middle" })).textContent = "No monthly data";
     return;
   }
   const slot = plotW / items.length;
@@ -919,9 +1183,9 @@ function drawCashflowChart(svg, months) {
     const bw = Math.min(16, slot * 0.32);
     const ih = ((+m.income || 0) / max) * plotH;
     const eh = ((+m.expense || 0) / max) * plotH;
-    svg.appendChild(svgNode("rect", { x: cx - bw - 2, y: T + plotH - ih, width: bw, height: ih, rx: 2, fill: POS_INK() }));
-    svg.appendChild(svgNode("rect", { x: cx + 2, y: T + plotH - eh, width: bw, height: eh, rx: 2, fill: NEG_INK() }));
-    const lab = svgNode("text", { x: cx, y: H - 8, fill: INK_DIM(), "font-size": "9", "text-anchor": "middle", "font-family": "monospace" });
+    svg.appendChild(svgNode("rect", { x: cx - bw - 2, y: T + plotH - ih, width: bw, height: ih, rx: 2, fill: "var(--pos)" }));
+    svg.appendChild(svgNode("rect", { x: cx + 2, y: T + plotH - eh, width: bw, height: eh, rx: 2, fill: "var(--neg)" }));
+    const lab = svgNode("text", { x: cx, y: H - 8, fill: "var(--text-dim)", "font-size": "9", "text-anchor": "middle", "font-family": "monospace" });
     lab.textContent = (m.month || "?").slice(2);
     svg.appendChild(lab);
   });
@@ -931,13 +1195,17 @@ function drawCashflowChart(svg, months) {
 function drawAccountDonut(svg, accounts, netWorth) {
   clearSvg(svg);
   $("chart-accounts-legend").innerHTML = "";
-  const W = 340, H = 220, cx = W / 2 - 30, cy = H / 2, r = 78, inner = 46;
+  const W = 164, H = 164, cx = W / 2, cy = H / 2, r = 76, inner = 54;
+  svg.setAttribute("viewBox", "0 0 " + W + " " + H);
   const items = (accounts || []).filter((a) => (+a.balance || 0) > 0);
   const total = Number(netWorth);
   if (!total) {
-    svg.appendChild(svgNode("text", { x: W / 2, y: H / 2, fill: INK_DIM(), "font-size": "12", "text-anchor": "middle" })).textContent = "No account balances";
+    svg.appendChild(svgNode("text", { x: W / 2, y: H / 2, fill: "var(--text-dim)", "font-size": "12", "text-anchor": "middle" })).textContent = "No account balances";
     return;
   }
+  const names = {SAVINGS:"Savings", STUDENT_EWALLET:"eWallet", STABLECOIN:"Stablecoin"};
+  const colours = {SAVINGS:PALETTE[0], STUDENT_EWALLET:PALETTE[1], STABLECOIN:PALETTE[2]};
+  const colour = (account, index) => colours[account.type] || PALETTE[index % PALETTE.length];
   let a0 = -Math.PI / 2;
   items.forEach((a, i) => {
     const frac = (+a.balance || 0) / total;
@@ -948,29 +1216,30 @@ function drawAccountDonut(svg, accounts, netWorth) {
     const [x1i, y1i] = p(a1, inner), [x0i, y0i] = p(a0, inner);
     const d = `M ${x0o} ${y0o} A ${r} ${r} 0 ${large} 1 ${x1o} ${y1o} L ${x1i} ${y1i} A ${inner} ${inner} 0 ${large} 0 ${x0i} ${y0i} Z`;
     if (frac === 1) {
-      svg.appendChild(svgNode("circle", { cx, cy, r: (r + inner) / 2, fill: "none", stroke: PALETTE[i % PALETTE.length], "stroke-width": r - inner }));
+      svg.appendChild(svgNode("circle", { cx, cy, r: (r + inner) / 2, fill: "none", stroke: colour(a, i), "stroke-width": r - inner }));
     } else {
-      svg.appendChild(svgNode("path", { d, fill: PALETTE[i % PALETTE.length], stroke: CARD(), "stroke-width": "1.5" }));
+      svg.appendChild(svgNode("path", { d, fill: colour(a, i), stroke: "var(--bg-card)", "stroke-width": "1.5" }));
     }
     a0 = a1;
   });
-  const c1 = svgNode("text", { x: cx, y: cy - 2, fill: INK(), "font-size": "13", "font-weight": "bold", "text-anchor": "middle", "font-family": "monospace" });
-  c1.textContent = fmtRM(total);
+  const c1 = svgNode("text", { x: cx, y: cy - 2, fill: "var(--text)", "font-size": "13", "font-weight": "bold", "text-anchor": "middle", "font-family": "monospace" });
+  const compact = new Intl.NumberFormat("en-MY", {notation:"compact", maximumFractionDigits:1});
+  c1.textContent = "RM " + compact.format(total);
   svg.appendChild(c1);
-  const c2 = svgNode("text", { x: cx, y: cy + 14, fill: INK_DIM(), "font-size": "9.5", "text-anchor": "middle" });
-  c2.textContent = "By account type";
+  const c2 = svgNode("text", { x: cx, y: cy + 14, fill: "var(--text-dim)", "font-size": "9.5", "text-anchor": "middle" });
+  c2.textContent = "Total";
   svg.appendChild(c2);
   // side labels
   const legend = $("chart-accounts-legend");
   legend.innerHTML = "";
   items.forEach((a, i) => {
     const li = document.createElement("li");
-    li.innerHTML = `<span class="sw" style="background:${PALETTE[i % PALETTE.length]}"></span>${esc(a.type || a.recordType || "ACCOUNT")} · ${a.count != null ? esc(a.count) + " acct · " : ""}${fmtRM(+a.balance || 0)}`;
+    li.innerHTML = `<span class="sw" style="background:${colour(a, i)}"></span>${esc(names[a.type] || a.type || a.recordType || "Account")} · ${a.count != null ? esc(a.count) + " acct · " : ""}${fmtRM(+a.balance || 0)}`;
     legend.appendChild(li);
   });
 }
 
-/* Budget progress bars show the server's burn rate and alert threshold. */
+/* Budget rows pair the current figures, alert threshold and Assistant action. */
 function drawGauges(container, budgets) {
   container.innerHTML = "";
   if (!budgets || !budgets.length) {
@@ -980,13 +1249,35 @@ function drawGauges(container, budgets) {
   budgets.forEach((b) => {
     const state = b.overBudget ? "over" : b.burnRatePct >= b.alertThresholdPct ? "warn" : "";
     const item = el("section", { class: "budget-line " + state });
-    item.innerHTML = '<h3>' + esc(b.category) + '</h3><p>' + fmtRM(b.spent) + ' of ' + fmtRM(b.monthlyLimit) + '</p>' +
-      '<svg viewBox="0 0 300 14" role="img" aria-label="' + esc(b.category) + ': ' + esc(b.burnRatePct) + '% used, alert at ' + esc(b.alertThresholdPct) + '%">' +
-      '<rect x="0" y="4" width="300" height="6" rx="3" fill="var(--border)"/>' +
-      '<rect x="0" y="4" width="' + Math.max(0, Math.min(100, Number(b.burnRatePct))) * 3 + '" height="6" rx="3" class="budget-fill"/>' +
-      '<line x1="' + Number(b.alertThresholdPct) * 3 + '" x2="' + Number(b.alertThresholdPct) * 3 + '" y1="0" y2="14" stroke="var(--text)"/></svg>' +
-      '<p class="budget-state">' + esc(b.burnRatePct) + '% used · ' + (b.overBudget ? 'Over budget' : state ? 'Alert threshold reached' : 'Within budget') + '</p>' +
-      '<p class="form-hint">Alert at ' + esc(b.alertThresholdPct) + '%</p>';
+    const heading = el("div", { class: "budget-line-heading" });
+    heading.append(el("h3", null, b.category), el("span", { class: "budget-amount" },
+      fmtRM(b.spent) + " / " + fmtRM(b.monthlyLimit)));
+    item.appendChild(heading);
+    const progress = svgNodeNSHelper(300, 18);
+    progress.setAttribute("preserveAspectRatio", "none");
+    progress.setAttribute("role", "img");
+    progress.setAttribute("aria-label", b.category + ": " + b.burnRatePct + "% used, alert at "
+      + b.alertThresholdPct + "%");
+    progress.appendChild(svgNode("rect", { x:0, y:6, width:300, height:6, rx:3, fill:"var(--border)" }));
+    progress.appendChild(svgNode("rect", { x:0, y:6, width:Math.max(0, Math.min(100, Number(b.burnRatePct))) * 3,
+      height:6, rx:3, class:"budget-fill" }));
+    progress.appendChild(svgNode("line", { x1:Number(b.alertThresholdPct) * 3, x2:Number(b.alertThresholdPct) * 3,
+      y1:1, y2:17, stroke:"var(--text)" }));
+    item.appendChild(progress);
+    const footer = el("div", { class: "budget-line-footer" });
+    const status = b.overBudget ? "Over budget" : state ? "Alert threshold reached" : "Within budget";
+    footer.append(el("span", { class:"budget-state" },
+      esc(b.burnRatePct) + "% used · " + status + " · Alert at " + esc(b.alertThresholdPct) + "%"));
+    const ask = el("button", { type:"button", class:"ask-budget" }, "Ask about " + b.category);
+    ask.addEventListener("click", () => {
+      selectedBudgetContext = { id:b.id, category:b.category, month:b.month };
+      updateSelectedBudgetContext();
+      selectTab("ai");
+      $("ai-chat-input").value = "How much remains in my " + b.category + " budget for " + b.month + "?";
+      $("ai-chat-input").focus();
+    });
+    footer.appendChild(ask);
+    item.appendChild(footer);
     container.appendChild(item);
   });
 }
@@ -994,11 +1285,13 @@ function drawGauges(container, budgets) {
 function svgNodeNSHelper(w, h) { return svgNode("svg", { viewBox: `0 0 ${w} ${h}` }); }
 
 /* ---------- analytics refresh ---------- */
+let analyticsRequest = 0;
 async function refreshAnalytics() {
   const month = $("ledger-month").value;
+  const request = ++analyticsRequest;
   try {
     const s = await api("GET", "/api/analytics/summary?month=" + encodeURIComponent(month));
-    if (month !== $("ledger-month").value) return null;
+    if (request !== analyticsRequest || month !== $("ledger-month").value) return null;
     $("spending-error").classList.add("hidden");
     $("gauges").classList.remove("hidden");
     drawCategoryChart($("chart-category"), s.categorySpending);
@@ -1010,6 +1303,16 @@ async function refreshAnalytics() {
     $("stat-net-worth").textContent = fmtRM(s.netWorth != null ? s.netWorth : (s.totalBalance != null ? s.totalBalance : 0));
     $("stat-income").textContent = fmtRM(cur.income || 0);
     $("stat-expense").textContent = fmtRM(cur.expense || 0);
+    renderStudentSplit(s.benchmark);
+    renderRelief(s.relief);
+    renderStudySummary(s.activeStudyLoan);
+    if (s.safeToSpend) {
+      backendCurrentMonth = s.safeToSpend.month;
+      $("safe-to-spend-label").textContent = "Safe to spend today";
+      $("stat-safe-daily").textContent = fmtRM(s.safeToSpend.safeDailySpend ?? s.safeToSpend.dailyLimit) + "/day";
+      $("stat-safe-remaining").textContent = " · " + s.safeToSpend.daysRemaining + " days left";
+      $("safe-to-spend").title = fmtRM(s.safeToSpend.liquidSpendable) + " available as of " + s.safeToSpend.asOf;
+    }
     const anoms = s.anomalies || s.flaggedAnomalies || [];
     $("stat-anomalies").textContent = anoms.length;
     // category legend
@@ -1024,13 +1327,22 @@ async function refreshAnalytics() {
     window.__flaggedTxIds = new Set(anoms.map((a) => a.transactionId || a.id).filter(Boolean));
     return s;
   } catch (e) {
-    if (month !== $("ledger-month").value) return null;
+    if (request !== analyticsRequest || month !== $("ledger-month").value) return null;
+    $("spending-error-message").textContent = "Spending unavailable for " + $("month-title").textContent + ".";
     $("spending-error").classList.remove("hidden");
     $("gauges").classList.add("hidden");
     $("stat-net-worth").textContent = "Unavailable";
     $("stat-income").textContent = "Unavailable";
     $("stat-expense").textContent = "Unavailable";
+    $("safe-to-spend-label").textContent = "Safe to spend today";
+    $("stat-safe-daily").textContent = "Unavailable";
+    $("stat-safe-remaining").textContent = "Analytics unavailable";
+    $("safe-to-spend").removeAttribute("title");
     $("stat-anomalies").textContent = "—";
+    renderStudentSplit(null);
+    renderRelief(null);
+    $("study-quick-summary").replaceChildren();
+    window.__flaggedTxIds = new Set();
     ["chart-category", "chart-cashflow", "chart-accounts"].forEach(id => clearSvg($(id)));
     $("chart-category-legend").innerHTML = "";
     $("chart-cashflow-legend").innerHTML = "";
@@ -1046,7 +1358,18 @@ async function refreshAccounts() {
     accountsCache = await api("GET", "/api/accounts");
     renderAccountsTable();
     syncAccountSelects();
+    syncTabungAccounts();
   } catch (e) { /* banner shown */ }
+}
+
+function labelTableRow(tbody, row) {
+  const headers = tbody.closest("table").tHead.rows[0].cells;
+  row.setAttribute("role", "row");
+  Array.from(row.cells).forEach((cell, index) => {
+    cell.setAttribute("role", "cell");
+    if (headers[index].textContent) cell.dataset.label = headers[index].textContent;
+  });
+  return row;
 }
 
 function renderAccountsTable() {
@@ -1073,7 +1396,7 @@ function renderAccountsTable() {
       `<td class="amt">${fmtRM(a.balance)}</td>` +
       `<td></td>`;
     tr.lastElementChild.appendChild(del);
-    tb.appendChild(tr);
+    tb.appendChild(labelTableRow(tb, tr));
   });
 }
 
@@ -1162,13 +1485,6 @@ bindCrudForm("account-form", "account-form-title", "btn-add-account", "account-f
   });
 })();
 
-/* tx form: show secondary account select only for TRANSFER */
-$("tx-form-type").addEventListener("change", () => {
-  const isTransfer = $("tx-form-type").value === "TRANSFER";
-  $("tx-form-secondary-wrap").classList.toggle("hidden", !isTransfer);
-  $("tx-form-secondary").required = isTransfer;
-});
-
 const receipt = $("receipt");
 const receiptForm = $("tx-form");
 let receiptOpener = null;
@@ -1179,17 +1495,16 @@ function localToday() {
   const now = new Date();
   return now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2,"0") + "-" + String(now.getDate()).padStart(2,"0");
 }
-function openReceipt(event, advanced = false) {
+function openReceipt(event, advanced = false, type = "EXPENSE") {
   receiptOpener = event.currentTarget;
   receiptForm.reset();
+  receiptForm.elements.type.value = type;
   receiptForm.elements.id.value = "T-" + crypto.randomUUID();
   receiptForm.elements.date.value = localToday();
   $("receipt-error").textContent = "";
   receiptForm.querySelectorAll("[aria-invalid]").forEach(n => n.removeAttribute("aria-invalid"));
   $("transaction-options").open = advanced;
   $("transaction-options").hidden = !advanced;
-  $("tx-form-secondary-wrap").classList.add("hidden");
-  $("tx-form-secondary").required = false;
   updateReceiptType();
   receipt.prepend($("exception-banner"));
   receipt.showModal();
@@ -1198,7 +1513,15 @@ function openReceipt(event, advanced = false) {
 function updateReceiptType() {
   const label = receiptForm.elements.type.value.toLowerCase();
   $("tx-form-title").textContent = "Add " + label;
+  $("tx-form-cancel").setAttribute("aria-label", "Close add " + label + " dialog");
+  $("receipt-relief").hidden = label !== "expense";
+  receiptForm.elements.reliefTag.disabled = label !== "expense";
   $("save-expense").textContent = "Save " + label;
+  $("tx-account-label").textContent = { expense: "Paid from", income: "Deposit to", transfer: "From account" }[label];
+  $("tx-form-secondary-wrap").classList.toggle("hidden", label !== "transfer");
+  $("tx-form-secondary").required = label === "transfer";
+  $("tx-budget-override").hidden = label !== "expense";
+  receiptForm.elements.allowOverBudget.disabled = label !== "expense";
 }
 $("tx-form-type").addEventListener("change", updateReceiptType);
 $("btn-add-expense").addEventListener("click", openReceipt);
@@ -1225,7 +1548,7 @@ receiptForm.addEventListener("submit", async event => {
   try {
     const result = await api("POST", "/api/transactions", {
       ...data, targetAccountId: data.secondaryAccountId || null,
-      allowOverBudget: receiptForm.elements.allowOverBudget.checked
+      allowOverBudget: !receiptForm.elements.allowOverBudget.disabled && receiptForm.elements.allowOverBudget.checked
     });
     savedTransaction = result;
     receipt.close();
@@ -1291,11 +1614,11 @@ function renderBudgetsTable() {
       `<td class="amt">${esc(b.month || "—")}</td>` +
       `<td></td>`;
     tr.replaceChild(actions, tr.lastElementChild);
-    tb.appendChild(tr);
+    tb.appendChild(labelTableRow(tb, tr));
   });
 }
 
-function openBudgetEdit(b) {
+function openBudgetEdit(b, reviewContext) {
   const form = $("budget-form");
   form.classList.remove("hidden");
   form.dataset.mode = "edit";
@@ -1308,6 +1631,12 @@ function openBudgetEdit(b) {
   form.elements.monthlyLimit.value = b.monthlyLimit ?? b.limit ?? "";
   form.elements.alertThresholdPct.value = b.alertThresholdPct ?? "";
   form.elements.month.value = b.month || "";
+  const hint = $("budget-review-context");
+  hint.hidden = !reviewContext;
+  hint.classList.toggle("hidden", !reviewContext);
+  hint.textContent = reviewContext
+    ? `Java ledger review: ${reviewContext.category} has spent ${fmtRM(reviewContext.spent)} of ${fmtRM(reviewContext.monthlyLimit)} (${reviewContext.burnRatePct}% used). Review any changes, then save explicitly.`
+    : "";
 }
 
 function openBudgetCreate() {
@@ -1316,14 +1645,16 @@ function openBudgetCreate() {
   form.dataset.editId = "";
   $("budget-form-title").textContent = "Add Budget";
   form.elements.id.disabled = false;
+  $("budget-review-context").hidden = true;
+  $("budget-review-context").classList.add("hidden");
+  $("budget-review-context").textContent = "";
 }
 
 /* ---------- transactions table (server-side filter/sort) ---------- */
 let txFilterState = { accountId: "", category: "", type: "", q: "", sortBy: "date", order: "desc" };
 
 async function refreshTransactions() {
-  const qs = new URLSearchParams({month: $("ledger-month").value});
-  Object.entries(txFilterState).forEach(([k, v]) => { if (v) qs.set(k, v); });
+  const qs = transactionParams();
   try {
     const list = await api("GET", "/api/transactions?" + qs.toString());
     renderTransactionsTable(Array.isArray(list) ? list : (list.transactions || []));
@@ -1343,10 +1674,10 @@ function renderTransactionsTable(txs) {
     tb.appendChild(el("tr")).appendChild(cell);
   }
   txs.forEach(t => {
-    const tr = el("tr", {"data-transaction-id":t.id});
+    const tr = el("tr", {"data-transaction-id":t.id, "data-type": t.type || ""});
     const type = t.type || "";
     const sign = type === "INCOME" ? "+" : type === "EXPENSE" ? "−" : "";
-    tr.innerHTML = '<td class="tx-date">' + esc(t.date) + '</td><td><div class="entry-summary">' + esc(t.description || t.category || type) +
+    tr.innerHTML = '<td class="tx-date">' + esc(t.date) + '</td><td><div class="entry-summary">' + esc(t.description || t.category || type) + '<span class="tx-category">' + esc(t.category) + '</span>' +
       ((t.flagged || window.__flaggedTxIds?.has(t.id)) ? '<span class="badge-flag">Unusual expense</span>' : '') + '</div><details class="entry-detail"><summary>Transaction details</summary><p>' +
       esc(t.accountId) + (t.targetAccountId ? ' → ' + esc(t.targetAccountId) : '') + ' · ' + esc(t.category) + ' · ' + esc(type) + '</p><p>Reference: ' + esc(t.id) + '</p></details></td>' +
       '<td class="tx-amount">' + sign + fmtRM(t.amount) + '</td>';
@@ -1411,16 +1742,34 @@ let payeesCache = [];
 let loansCache = [];
 const KNOWN_LOAN_STATUSES = new Set(["PENDING", "ACTIVE", "REJECTED", "PAID"]);
 
+const officerTokenInput = $("officer-token");
+const officerTokenError = $("officer-token-error");
+
+function clearOfficerTokenError() {
+  officerTokenInput.removeAttribute("aria-invalid");
+  officerTokenError.textContent = "";
+}
+
+officerTokenInput.addEventListener("input", clearOfficerTokenError);
+
+function showOfficerTokenError(message) {
+  $("bank-officer").open = true;
+  officerTokenInput.setAttribute("aria-invalid", "true");
+  officerTokenError.textContent = message;
+  officerTokenInput.focus();
+}
+
 function readOfficerToken() {
-  const token = $("officer-token").value.trim();
+  const token = officerTokenInput.value.trim();
   if (!token) {
-    showExceptionBanner("OfficerTokenMissing", 0, "Enter the bank officer token first.");
+    showOfficerTokenError("Enter your bank officer token to continue.");
     return null;
   }
   if (/[^\x20-\x7E]/.test(token)) {
-    showExceptionBanner("OfficerTokenInvalid", 0, "Officer token contains invalid characters.");
+    showOfficerTokenError("The token contains unsupported characters. Copy it again from the startup log.");
     return null;
   }
+  clearOfficerTokenError();
   return token;
 }
 
@@ -1462,7 +1811,7 @@ function renderPayeesTable() {
       `<td>${esc(p.bankName)}</td>` +
       `<td></td>`;
     tr.lastElementChild.appendChild(del);
-    tb.appendChild(tr);
+    tb.appendChild(labelTableRow(tb, tr));
   });
 }
 
@@ -1487,9 +1836,149 @@ async function refreshLoans() {
   } catch (e) {}
 }
 
+const loanPayment = $("loan-payment");
+const loanPaymentForm = $("loan-payment-form");
+const loanPaymentAmount = $("loan-payment-amount");
+const loanPaymentError = $("loan-payment-error");
+const loanPaymentSubmit = $("loan-payment-submit");
+const loanPaymentCancel = $("loan-payment-cancel");
+const loanPaymentMonthly = $("loan-payment-monthly");
+const loanPaymentFull = $("loan-payment-full");
+const loanPaymentPreview = $("loan-payment-preview");
+let paymentLoanId = null;
+let monthlyPaymentAmount = "";
+let loanPreviewTimer;
+let loanPreviewRequest;
+
+function clearLoanPaymentError() {
+  loanPaymentAmount.removeAttribute("aria-invalid");
+  loanPaymentError.textContent = "";
+}
+
+function validLoanPaymentAmount() {
+  return loanPaymentAmount.validity.valid && /^\d+(?:\.\d{1,2})?$/.test(loanPaymentAmount.value);
+}
+
+function cancelLoanPaymentPreview() {
+  clearTimeout(loanPreviewTimer);
+  loanPreviewRequest?.abort();
+}
+
+function updateLoanPaymentPreview() {
+  cancelLoanPaymentPreview();
+  clearLoanPaymentError();
+  loanPaymentPreview.textContent = "—";
+  const valid = validLoanPaymentAmount();
+  const amount = loanPaymentAmount.value;
+  loanPaymentSubmit.textContent = valid ? "Pay " + fmtRM(amount) : "Pay loan";
+  if (!valid) return;
+
+  loanPreviewTimer = setTimeout(async () => {
+    const request = new AbortController();
+    loanPreviewRequest = request;
+    try {
+      const path = "/api/loans/" + encodeURIComponent(paymentLoanId) + "/pay?amount=" + encodeURIComponent(amount);
+      const response = await fetch(API_BASE + path, { signal: request.signal, cache: "no-store" });
+      if (!response.ok) throw new Error("Preview unavailable");
+      const preview = await response.json();
+      if (!request.signal.aborted) loanPaymentPreview.textContent = fmtRM(preview.remaining);
+    } catch {
+      if (!request.signal.aborted) loanPaymentPreview.textContent = "Unavailable";
+    }
+  }, 160);
+}
+
+function openLoanPayment(loan) {
+  paymentLoanId = loan.id;
+  $("loan-payment-reference").textContent = "Loan " + loan.id + " · Paid from " + loan.accountId;
+  $("loan-payment-balance").textContent = fmtRM(loan.outstanding);
+  $("loan-payment-instalment").textContent = fmtRM(loan.monthlyInstalment);
+  loanPaymentAmount.max = loan.outstanding;
+  monthlyPaymentAmount = Number(loan.monthlyInstalment) > Number(loan.outstanding)
+    ? loan.outstanding : loan.monthlyInstalment || "";
+  loanPaymentAmount.value = monthlyPaymentAmount;
+  $("loan-payment-status").textContent = "";
+  loanPayment.showModal();
+  updateLoanPaymentPreview();
+  loanPaymentAmount.select();
+}
+
+loanPaymentAmount.addEventListener("input", updateLoanPaymentPreview);
+loanPaymentMonthly.addEventListener("click", () => {
+  loanPaymentAmount.value = monthlyPaymentAmount;
+  updateLoanPaymentPreview();
+});
+loanPaymentFull.addEventListener("click", () => {
+  loanPaymentAmount.value = loanPaymentAmount.max;
+  updateLoanPaymentPreview();
+});
+loanPaymentCancel.addEventListener("click", () => loanPayment.close());
+loanPayment.addEventListener("cancel", event => {
+  if (loanPaymentSubmit.disabled) event.preventDefault();
+});
+loanPayment.addEventListener("close", () => {
+  cancelLoanPaymentPreview();
+  const banner = $("exception-banner");
+  if (banner.parentElement === loanPayment) {
+    hideExceptionBanner();
+    document.querySelector(".app-header").before(banner);
+  }
+  const payButton = Array.from($("loans-tbody").querySelectorAll("[data-pay-loan]"))
+    .find(button => button.dataset.payLoan === paymentLoanId);
+  (payButton || $("loans-heading")).focus();
+  paymentLoanId = null;
+});
+
+loanPaymentForm.addEventListener("submit", async event => {
+  event.preventDefault();
+  if (!paymentLoanId || loanPaymentSubmit.disabled) return;
+  if (!validLoanPaymentAmount()) {
+    loanPaymentAmount.setAttribute("aria-invalid", "true");
+    loanPaymentError.textContent = loanPaymentAmount.validity.rangeOverflow
+      ? "Enter an amount up to " + fmtRM(loanPaymentAmount.max) + "."
+      : "Enter at least RM 0.01, with up to two decimal places.";
+    loanPaymentAmount.focus();
+    return;
+  }
+
+  const loanId = paymentLoanId;
+  const banner = $("exception-banner");
+  hideExceptionBanner();
+  loanPayment.prepend(banner);
+  const controls = [loanPaymentSubmit, loanPaymentCancel, loanPaymentMonthly, loanPaymentFull, loanPaymentAmount];
+  controls.forEach(control => { control.disabled = true; });
+  loanPaymentSubmit.textContent = "Processing…";
+  let result;
+  try {
+    result = await api("POST", "/api/loans/" + encodeURIComponent(loanId) + "/pay", {
+      amount: loanPaymentAmount.value,
+    });
+  } catch (error) {
+    if (banner.classList.contains("hidden")) {
+      showExceptionBanner("", 0, error.message);
+    }
+    banner.scrollIntoView({ block: "nearest" });
+  }
+  if (result) {
+    hideExceptionBanner();
+    $("loan-payment-status").textContent = fmtRM(result.paid) + " paid toward loan " + loanId + ".";
+    await refreshAll().catch(() => {
+      $("loan-payment-status").textContent += " Reload the page to see the updated balance.";
+    });
+    loanPayment.close();
+  }
+  controls.forEach(control => { control.disabled = false; });
+  loanPaymentSubmit.textContent = "Pay " + fmtRM(loanPaymentAmount.value);
+});
+
 function renderLoansTable() {
   const tb = $("loans-tbody");
+  const officerLoans = $("officer-loans");
   tb.innerHTML = "";
+  officerLoans.replaceChildren();
+  if (!loansCache.some(loan => loan.status === "PENDING")) {
+    officerLoans.appendChild(el("li", null, "No pending applications."));
+  }
   if (!loansCache.length) {
     tb.appendChild(el("tr")).appendChild(el("td", { colspan: "11", class: "empty-cell" }, "No loans yet."));
     return;
@@ -1514,27 +2003,20 @@ function renderLoansTable() {
       `<td></td>`;
 
     const actionsTd = tr.lastElementChild;
+    if (l.loanType === "STUDY") actionsTd.append(simulatorButton(l));
     if (l.status === "ACTIVE") {
       const wrap = el("div", { class: "row-actions" });
-      const payBtn = el("button", { class: "btn btn-small btn-primary", type: "button" }, "Pay");
-      payBtn.addEventListener("click", async () => {
-        const amt = prompt(`Amount to pay (RM) for loan ${l.id}:`, l.monthlyInstalment || "");
-        if (amt == null) return;
-        payBtn.disabled = true;
-        try {
-          await api("POST", "/api/loans/" + encodeURIComponent(l.id) + "/pay", { amount: amt.trim() });
-          hideExceptionBanner();
-          await refreshAll();
-        } catch (e) {} finally {
-          payBtn.disabled = false;
-        }
-      });
+      const payBtn = el("button", { class: "btn btn-small btn-primary", type: "button", "data-pay-loan": l.id,
+        "aria-label": "Pay loan " + l.id, "aria-haspopup": "dialog" }, "Pay");
+      payBtn.addEventListener("click", () => openLoanPayment(l));
       wrap.appendChild(payBtn);
       actionsTd.appendChild(wrap);
     } else if (l.status === "PENDING") {
+      const application = el("li");
+      application.appendChild(el("span", null, l.id + " · " + l.accountId + " · " + l.loanType + " · " + fmtRM(l.principal)));
       const wrap = el("div", { class: "row-actions" });
-      const approveBtn = el("button", { class: "btn btn-small btn-primary", type: "button" }, "Approve");
-      const rejectBtn = el("button", { class: "btn-danger-ghost", type: "button" }, "Reject");
+      const approveBtn = el("button", { class: "btn btn-small btn-primary", type: "button", "aria-label": "Approve loan " + l.id }, "Approve");
+      const rejectBtn = el("button", { class: "btn-danger-ghost", type: "button", "aria-label": "Reject loan " + l.id }, "Reject");
       const runDecision = async (action) => {
         const token = readOfficerToken();
         if (!token) return;
@@ -1549,7 +2031,9 @@ function renderLoansTable() {
           );
           hideExceptionBanner();
           await refreshAll();
-        } catch (e) {} finally {
+        } catch (e) {
+          if (e.status === 403) showOfficerTokenError("Check your bank officer token and try again.");
+        } finally {
           approveBtn.disabled = false;
           rejectBtn.disabled = false;
         }
@@ -1558,9 +2042,10 @@ function renderLoansTable() {
       rejectBtn.addEventListener("click", () => runDecision("reject"));
       wrap.appendChild(approveBtn);
       wrap.appendChild(rejectBtn);
-      actionsTd.appendChild(wrap);
+      application.appendChild(wrap);
+      officerLoans.appendChild(application);
     }
-    tb.appendChild(tr);
+    tb.appendChild(labelTableRow(tb, tr));
   });
 }
 
@@ -1577,8 +2062,9 @@ function bindBankForm(formId, submitFn, opts = {}) {
   const shouldReset = opts.reset !== false;
   form.addEventListener("submit", async (ev) => {
     ev.preventDefault();
-    const data = Object.fromEntries(new FormData(form).entries());
-    data.allowOverBudget = form.elements.allowOverBudget != null && form.elements.allowOverBudget.checked;
+    const fields = new FormData(form);
+    const data = Object.fromEntries(fields);
+    data.allowOverBudget = fields.has("allowOverBudget");
     const submitBtn = form.querySelector('button[type="submit"]');
     if (submitBtn) submitBtn.disabled = true;
     try {
@@ -1676,6 +2162,7 @@ bindBankForm("interest-form", async (d) => {
     box.innerHTML = `Credited ${esc(res && res.credited)} account(s) for ${esc(res && res.month)}.${extra}`;
   } catch (e) {
     box.innerHTML = "";
+    if (e.status === 403) showOfficerTokenError("Check your bank officer token and try again.");
     throw e;
   }
 });
@@ -1707,7 +2194,28 @@ function renderStatementResult(s) {
         `<tbody>${rows}</tbody>` +
       `</table>` +
     `</div>` +
-    `<p class="form-hint">Saved to <code>${esc(s.reportFile || "")}</code></p>`;
+    `<p class="form-hint">Saved to <code>${esc(s.reportFile || "")}</code></p>
+    <div class="form-actions">
+      <button type="button" class="btn btn-small btn-ghost" id="download-statement">Download .txt</button>
+      <button type="button" class="btn btn-small btn-ghost" id="download-statement-csv">Download .csv</button>
+      <button type="button" class="btn btn-small btn-ghost" id="print-statement">Print Statement</button>
+    </div>`;
+  $("download-statement").addEventListener("click", () => downloadText(s.reportText, "statement-" + s.month + ".txt", "text/plain"));
+  $("download-statement-csv").addEventListener("click", () => downloadText(s.reportCsv, "statement-" + s.month + ".csv", "text/csv"));
+  $("print-statement").addEventListener("click", () => {
+    const statement = box.cloneNode(true);
+    statement.removeAttribute("id");
+    statement.classList.add("statement-print-copy");
+    statement.querySelector(".form-actions").remove();
+    document.body.append(statement);
+    document.body.classList.add("print-statement");
+    try {
+      window.print();
+    } finally {
+      statement.remove();
+      document.body.classList.remove("print-statement");
+    }
+  });
 }
 
 bindBankForm("statement-form", async (d) => {
@@ -1727,7 +2235,7 @@ bindBankForm("statement-form", async (d) => {
    Boot & auto-refresh
    ============================================================ */
 async function refreshAll() {
-  await Promise.allSettled([refreshAccounts(), refreshBudgets(), refreshPayees(), refreshLoans(), refreshAnalytics(), refreshPersistence(), refreshAssistant()]);
+  await Promise.allSettled([refreshAccounts(), refreshBudgets(), refreshPayees(), refreshLoans(), refreshGoals(), refreshAnalytics(), refreshPersistence(), refreshAssistant()]);
   syncCategoryFilter();
   await refreshTransactions();
 }
@@ -1760,13 +2268,23 @@ $("ledger-month").addEventListener("change", () => {
   if (!$("ledger-month").value) return;
   updateMonthHeading();
   $("stat-expense").textContent = "Loading…";
+  renderStudentSplit(null);
   refreshAll();
 });
 $("retry-spending").addEventListener("click", refreshAnalytics);
-$("banking-task").addEventListener("change", event => {
-  for (const panel of document.querySelectorAll("[data-banking-task]")) {
-    panel.hidden = panel.dataset.bankingTask !== event.target.value;
-  }
+const bankingWorkflows = document.querySelectorAll("[data-banking-target]");
+const bankingPanels = document.querySelectorAll("[data-banking-task]");
+for (const button of bankingWorkflows) {
+  button.addEventListener("click", () => {
+    for (const workflow of bankingWorkflows) workflow.setAttribute("aria-pressed", workflow === button);
+    for (const panel of bankingPanels) panel.hidden = panel.dataset.bankingTask !== button.dataset.bankingTarget;
+  });
+}
+const cashAction = $("cash-form").elements.action;
+cashAction.addEventListener("change", () => {
+  const isWithdrawal = cashAction.value === "withdraw";
+  $("cash-budget-override").hidden = !isWithdrawal;
+  $("cash-form").elements.allowOverBudget.disabled = !isWithdrawal;
 });
 $("btn-first-account").addEventListener("click", () => {
   $("btn-add-account").click();
@@ -1776,6 +2294,289 @@ $("btn-first-account").addEventListener("click", () => {
 $("btn-budget-shortcut").addEventListener("click", () => {
   $("budget-management-title").focus();
   $("budget-management-title").scrollIntoView({block:"center"});
+});
+function transactionParams() {
+  const query = new URLSearchParams({month: $("ledger-month").value});
+  Object.entries(txFilterState).forEach(([key, value]) => { if (value) query.set(key, value); });
+  return query;
+}
+
+function downloadText(content, filename, type) {
+  if (typeof content !== "string") return;
+  const url = URL.createObjectURL(new Blob([content], {type: type + ";charset=utf-8"}));
+  const link = el("a", {href: url, download: filename});
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function renderStudentSplit(split) {
+  const target = $("student-split");
+  target.replaceChildren();
+  if (!split) return;
+  const parts = [["Needs", split.needs], ["Wants", split.wants], ["Savings", split.savings]];
+  const heading = el("div", {class:"student-split-heading"});
+  heading.append(el("h3", null, "50 / 30 / 20 benchmark"),
+    el("span", {class:"form-hint"}, split.hasIncome ? (split.onTrack ? "On track" : "Review split") : "No income recorded"));
+  target.append(heading);
+  const bar = el("div", {class: "student-split-bar", role: "img", "aria-label": "Targets: 50% needs, 30% wants, 20% savings"});
+  const legend = el("ul", {class: "student-split-legend"});
+  for (const [label, part] of parts) {
+    const segment = el("span", {class: "split-" + label.toLowerCase()});
+    segment.style.flexGrow = part.targetPct;
+    bar.append(segment);
+    const row = el("li");
+    const actualPct = Number(part.actualPct).toLocaleString("en-MY", {maximumFractionDigits: 2});
+    const comparison = split.hasIncome ? actualPct + "% · target " + part.targetPct + "%" : "target " + part.targetPct + "%";
+    row.append(el("strong", null, label + " " + comparison),
+      el("span", null, fmtRM(part.actual) + " / " + fmtRM(part.targetAmount)));
+    legend.append(row);
+  }
+  target.append(bar, legend);
+}
+
+function renderRelief(relief) {
+  const target = $("relief-tracker");
+  target.replaceChildren();
+  if (!relief) return;
+  const bar = el("progress", {max: 100, value: relief.lifestyle.progressPct, "aria-label":"Lifestyle tagging progress"});
+  const guide = el("button", {type:"button", class:"text-action", "data-neo-guide":"lhdn_tax_reliefs.md"}, "Open local LHDN guide");
+  target.append(el("h3", null, "LHDN lifestyle tracker"),
+    el("div", {class:"relief-tally"}, fmtRM(relief.lifestyle.tagged) + " / " + fmtRM(relief.lifestyle.cap)),
+    bar, el("p", {class:"form-hint"}, relief.year + " tagged expenses · verify the rules for your assessment year"),
+    el("p", {class:"form-hint"}, "Sports " + fmtRM(relief.sports.tagged) + " / " + fmtRM(relief.sports.cap)
+      + " · SSPN tagged " + fmtRM(relief.sspnTagged)), guide);
+}
+
+function renderStudySummary(study) {
+  const target = $("study-quick-summary");
+  target.replaceChildren();
+  if (!study) {
+    target.append(el("span", null, "No active study loan"), simulatorButton());
+    return;
+  }
+  target.append(el("span", {class:"type-pill status-ACTIVE"}, "ACTIVE"),
+    el("strong", null, fmtRM(study.outstanding)),
+    el("span", {class:"form-hint"}, "Outstanding · " + study.annualRatePct + "% Ujrah · " + fmtRM(study.monthlyInstalment) + "/mo"),
+    simulatorButton(study));
+}
+
+function simulatorButton(loan) {
+  const button = el("button", {type:"button", class:"text-action"}, "Open simulator");
+  button.addEventListener("click", () => {
+    openNeoBank("loans");
+    $("ptptn-details").open = true;
+    if (loan) {
+      const fields = $("ptptn-form").elements;
+      fields.principal.value = loan.principal;
+      fields.termMonths.value = loan.termMonths;
+      fields.outstanding.value = loan.outstanding;
+      $("ptptn-result").replaceChildren();
+    }
+    $("ptptn-details").scrollIntoView({block:"start"});
+    $("ptptn-form").elements.completionDate.focus({preventScroll:true});
+  });
+  return button;
+}
+
+function syncTabungAccounts() {
+  const target = $("tabung-account");
+  const previous = target.value;
+  target.replaceChildren(el("option", {value:""}, "Choose a savings account"));
+  for (const account of accountsCache) {
+    if (account.type === "SAVINGS") target.append(el("option", {value:account.id}, account.name));
+  }
+  if (Array.from(target.options).some(option => option.value === previous)) target.value = previous;
+}
+
+async function refreshGoals() {
+  try {
+    const goals = await api("GET", "/api/goals");
+    $("tabung-goals").replaceChildren();
+    $("tabung-actions").replaceChildren();
+    if (!goals.length) $("tabung-goals").append(el("p", {class:"form-hint"}, "No savings goals yet."));
+    for (const goal of goals) renderGoal(goal);
+  } catch (_) {}
+}
+
+function renderGoal(goal) {
+  const tile = el("div", {class:"tabung-goal"});
+  const ring = svgNodeNSHelper(44, 44);
+  ring.setAttribute("aria-label", goal.progressPct + "% saved");
+  ring.setAttribute("role", "img");
+  ring.append(svgNode("circle", {cx:22, cy:22, r:17, fill:"none", stroke:"var(--border)", "stroke-width":5}),
+    svgNode("circle", {cx:22, cy:22, r:17, fill:"none", stroke:"var(--accent-pop)", "stroke-width":5,
+      pathLength:100, "stroke-dasharray":goal.progressPct + " 100", transform:"rotate(-90 22 22)", "stroke-linecap":"round"}));
+  const label = el("div");
+  label.append(el("strong", null, goal.name), el("span", null, fmtRM(goal.saved) + " / " + fmtRM(goal.target)),
+    el("small", null, "Due " + goal.deadline));
+  tile.append(ring, label);
+  $("tabung-goals").append(tile);
+  const form = el("form", {class:"tabung-contribute"});
+  const amount = el("input", {name:"amount", type:"number", min:"0.01", step:"0.01", required:"", "aria-label":"Amount for " + goal.name, placeholder:"RM"});
+  const add = el("button", {type:"submit", class:"btn btn-primary btn-small"}, "Contribute");
+  const remove = el("button", {type:"button", class:"btn btn-ghost btn-small"}, "Remove");
+  form.append(el("strong", null, goal.name), amount, add, remove);
+  const path = "/api/goals/" + encodeURIComponent(goal.id);
+  form.addEventListener("submit", event => {
+    event.preventDefault();
+    saveGoalAction(form, "POST", path + "/contribute", {amount:amount.value});
+  });
+  remove.addEventListener("click", () => {
+    if (confirm("Remove " + goal.name + " and release its reserved money?")) saveGoalAction(form, "DELETE", path);
+  });
+  $("tabung-actions").append(form);
+}
+
+async function saveGoalAction(form, method, path, body) {
+  if (form.dataset.pending) return;
+  form.dataset.pending = "true";
+  const controls = form.querySelectorAll("button, input, select");
+  controls.forEach(control => { control.disabled = true; });
+  try {
+    await api(method, path, body);
+    hideExceptionBanner();
+    if (form.id === "tabung-form") form.reset();
+    await Promise.all([refreshGoals(), refreshAnalytics(), refreshPersistence()]);
+  } catch (_) {} finally {
+    delete form.dataset.pending;
+    controls.forEach(control => { control.disabled = false; });
+  }
+}
+
+function openNeoBank(task) {
+  selectTab("viz");
+  const button = Array.from(bankingWorkflows).find(button => button.dataset.bankingTarget === task);
+  if (!button) return;
+  button.click();
+  button.focus({preventScroll:true});
+  button.scrollIntoView({block:"center"});
+}
+
+function proposalButton(proposal) {
+  const button = el("button", {type:"button", class:"btn btn-ghost btn-small assistant-budget-review"},
+    proposal.kind === "createBudget" ? "Apply " + proposal.category + " budget" : "Review " + proposal.category + " budget");
+  button.addEventListener("click", () => {
+    if (proposal.kind === "reviewBudget") {
+      reviewBudgetContext(proposal);
+      return;
+    }
+    selectTab("viz");
+    $("btn-add-budget").click();
+    const form = $("budget-form");
+    form.elements.id.value = "B-" + crypto.randomUUID();
+    form.elements.category.value = proposal.category;
+    form.elements.month.value = proposal.month;
+    form.elements.monthlyLimit.value = proposal.monthlyLimit;
+    form.elements.alertThresholdPct.value = proposal.alertThresholdPct;
+    $("budget-review-context").hidden = false;
+    $("budget-review-context").classList.remove("hidden");
+    $("budget-review-context").textContent = "Draft from current category spending. Review the amount and save when ready.";
+    form.scrollIntoView({block:"center"});
+    form.elements.monthlyLimit.focus({preventScroll:true});
+  });
+  return button;
+}
+
+function renderCopilot(answer, citations, proposal) {
+  const target = $("copilot-preview");
+  const paragraph = el("div", {class:"copilot-answer"});
+  paragraph.innerHTML = renderMarkdown(answer);
+  target.replaceChildren(paragraph);
+  if (citations?.length) {
+    const source = $("knowledge-citations").cloneNode(true);
+    source.removeAttribute("id");
+    target.append(source);
+  }
+  if (proposal) target.append(proposalButton(proposal));
+}
+
+$("open-copilot").addEventListener("click", () => {
+  selectTab("ai");
+  $("ai-chat-input").focus();
+});
+$("copilot-form").addEventListener("submit", event => {
+  event.preventDefault();
+  const input = $("copilot-input");
+  const prompt = input.value.trim();
+  if (!prompt) return;
+  input.value = "";
+  selectTab("ai");
+  sendChat(prompt, null);
+});
+$("hero-scan-feed").addEventListener("click", openReviewedFeed);
+$("bank-transfer-shortcut").addEventListener("click", event => {
+  selectTab("viz");
+  openReceipt(event, true, "TRANSFER");
+});
+document.querySelectorAll("[data-neo-bank]").forEach(button => {
+  button.addEventListener("click", () => openNeoBank(button.dataset.neoBank));
+});
+document.querySelectorAll("[data-neo-open]").forEach(button => {
+  button.addEventListener("click", () => {
+    selectTab("viz");
+    const target = $(button.dataset.neoOpen);
+    if (target.tagName === "DETAILS") target.open = true;
+    target.scrollIntoView({block:"center"});
+    (target.querySelector("summary") || target).focus({preventScroll:true});
+  });
+});
+$("export-ledger").addEventListener("click", async () => {
+  const params = transactionParams();
+  params.set("format", "csv");
+  try {
+    const result = await api("GET", "/api/transactions?" + params.toString());
+    downloadText(result.csv, "transactions-" + params.get("month") + ".csv", "text/csv");
+  } catch (_) {}
+});
+$("tabung-form").addEventListener("submit", event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  saveGoalAction(form, "POST", "/api/goals", Object.fromEntries(new FormData(form)));
+});
+$("ptptn-form").addEventListener("submit", async event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const params = new URLSearchParams(new FormData(form));
+  $("ptptn-result").textContent = "Calculating…";
+  try {
+    const result = await api("GET", "/api/loans/ptptn-preview?" + params.toString());
+    const data = [
+      ["12-month mark from loan end", result.repaymentStarts], ["Total Ujrah", fmtRM(result.fee)],
+      ["Total scheduled", fmtRM(result.total)], ["Monthly instalment", fmtRM(result.monthly)],
+      ["Settlement balance", fmtRM(result.settlementBalance)], ["Hypothetical 10% discount", fmtRM(result.settlement10)],
+      ["Hypothetical 15% discount", fmtRM(result.settlement15)]
+    ];
+    const figures = el("dl", {class:"ptptn-figures"});
+    for (const [label, value] of data) figures.append(el("dt", null, label), el("dd", null, value));
+    $("ptptn-result").replaceChildren(figures);
+  } catch (error) { $("ptptn-result").textContent = error.message; }
+});
+document.addEventListener("click", async event => {
+  const button = event.target.closest("[data-neo-guide]");
+  if (!button || $("neo-guide").open) return;
+  const dialog = $("neo-guide");
+  const body = $("neo-guide-body");
+  $("neo-guide-title").textContent = "Knowledge guide";
+  body.textContent = "Loading…";
+  dialog.showModal();
+  try {
+    const doc = await api("GET", "/api/knowledge/document?filename=" + encodeURIComponent(button.dataset.neoGuide));
+    $("neo-guide-title").textContent = doc.title || "Knowledge guide";
+    body.replaceChildren();
+    for (const section of doc.sections || []) {
+      const details = el("details");
+      details.append(el("summary", null, section.section), el("p", null, section.snippet));
+      details.addEventListener("toggle", async () => {
+        if (!details.open || details.dataset.loaded) return;
+        details.dataset.loaded = "true";
+        try {
+          const full = await api("GET", "/api/knowledge/document?" + new URLSearchParams({filename:doc.filename, section:section.section}));
+          details.lastElementChild.innerHTML = renderMarkdown(full.body || section.snippet);
+        } catch (_) { delete details.dataset.loaded; }
+      });
+      body.append(details);
+    }
+  } catch (error) { body.textContent = error.message; }
 });
 boot();
 setInterval(refreshAnalytics, 30000); // auto-refresh Tab 2 charts

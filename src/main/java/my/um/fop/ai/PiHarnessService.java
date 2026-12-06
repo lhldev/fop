@@ -12,6 +12,7 @@ import java.time.ZoneId;
 import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 import my.um.fop.service.KnowledgeRagService;
+import my.um.fop.service.AnalyticsService;
 import my.um.fop.util.Json;
 
 /**
@@ -67,6 +68,7 @@ public class PiHarnessService {
         private String result;
         private boolean isError;
         private long durationMs;
+        private final long startedAt = System.nanoTime();
 
         public ToolAction(String toolCallId, String tool, String args) {
             this.toolCallId = toolCallId != null ? toolCallId : "";
@@ -235,22 +237,33 @@ public class PiHarnessService {
     }
 
     public AiChatResult chat(String rawPrompt) {
-        return chatInternal(rawPrompt, null, 0, null);
+        return chatInternal(rawPrompt, null, 0, null, null);
     }
 
     public AiChatResult chat(String rawPrompt, ChatTurn[] history, int historyCount) {
-        return chatInternal(rawPrompt, history, historyCount, null);
+        return chatInternal(rawPrompt, history, historyCount, null, null);
+    }
+
+    public AiChatResult chat(String rawPrompt, ChatTurn[] history, int historyCount,
+        AnalyticsService.BudgetSnapshot budget) {
+        return chatInternal(rawPrompt, history, historyCount, budget, null);
     }
 
     public AiChatResult chatStream(String rawPrompt, StreamListener listener) {
-        return chatInternal(rawPrompt, null, 0, listener);
+        return chatInternal(rawPrompt, null, 0, null, listener);
     }
 
     public AiChatResult chatStream(String rawPrompt, ChatTurn[] history, int historyCount, StreamListener listener) {
-        return chatInternal(rawPrompt, history, historyCount, listener);
+        return chatInternal(rawPrompt, history, historyCount, null, listener);
     }
 
-    private AiChatResult chatInternal(String rawPrompt, ChatTurn[] history, int historyCount, StreamListener listener) {
+    public AiChatResult chatStream(String rawPrompt, ChatTurn[] history, int historyCount,
+        AnalyticsService.BudgetSnapshot budget, StreamListener listener) {
+        return chatInternal(rawPrompt, history, historyCount, budget, listener);
+    }
+
+    private AiChatResult chatInternal(String rawPrompt, ChatTurn[] history, int historyCount,
+        AnalyticsService.BudgetSnapshot budget, StreamListener listener) {
         String prompt = rawPrompt == null ? "" : rawPrompt.trim();
         if (prompt.isEmpty()) {
             prompt = "Give a short overview of Malaysian student budgeting rules and PIDM protection.";
@@ -262,18 +275,20 @@ public class PiHarnessService {
         boolean webAccess = isWebAccessConfigured(agentDir);
 
         if (apiKey.isEmpty()) {
-            AiChatResult fallback =
-                runDeterministicFallback(prompt, model, agentDir, webAccess, "ILMU_API_KEY is not set");
+            AiChatResult fallback = budget == null
+                ? runDeterministicFallback(prompt, model, agentDir, webAccess, "ILMU_API_KEY is not set")
+                : budgetFallback(prompt, budget, model, agentDir, webAccess, "ILMU_API_KEY is not set");
             emitDone(listener, fallback);
             return fallback;
         }
 
         String contextualPrompt = buildContextualPrompt(prompt, history, historyCount);
+        if (budget != null) contextualPrompt += "\n\n" + budget.promptContext();
         emitEvent(listener, "mode",
             "{\"mode\":" + Json.quote(MODE_LIVE) + ",\"model\":" + Json.quote(model) + ",\"agentDir\":"
                 + Json.quote(agentDir) + ",\"webAccessEnabled\":" + webAccess + "}");
         AiChatResult result =
-            runPiProcessOrFallback(prompt, contextualPrompt, agentDir, model, apiKey, webAccess, listener);
+            runPiProcessOrFallback(prompt, contextualPrompt, agentDir, model, apiKey, webAccess, budget, listener);
         emitDone(listener, result);
         return result;
     }
@@ -409,7 +424,7 @@ public class PiHarnessService {
     }
 
     private AiChatResult runPiProcessOrFallback(String fallbackPrompt, String contextualPrompt, String agentDir,
-        String model, String apiKey, boolean webAccess, StreamListener listener) {
+        String model, String apiKey, boolean webAccess, AnalyticsService.BudgetSnapshot budget, StreamListener listener) {
         Process process = null;
         try {
             ProcessBuilder pb = createPiProcessBuilder(contextualPrompt, agentDir, model, apiKey);
@@ -443,8 +458,9 @@ public class PiHarnessService {
                 process.destroyForcibly();
                 readerThread.join(1000L);
                 stderrThread.join(1000L);
-                return runDeterministicFallback(fallbackPrompt, model, agentDir, webAccess,
-                    "Pi process timed out after " + timeoutSeconds + "s");
+                String reason = "Pi process timed out after " + timeoutSeconds + "s";
+                return budget == null ? runDeterministicFallback(fallbackPrompt, model, agentDir, webAccess, reason)
+                    : budgetFallback(fallbackPrompt, budget, model, agentDir, webAccess, reason);
             }
 
             readerThread.join(2000L);
@@ -470,21 +486,25 @@ public class PiHarnessService {
                 } else if (finalAnswer.isEmpty()) {
                     reason = combinedErr.isEmpty() ? "Pi returned empty output" : summarizeFirstLine(combinedErr);
                 }
-                return runDeterministicFallback(fallbackPrompt, model, agentDir, webAccess, reason);
+                return budget == null ? runDeterministicFallback(fallbackPrompt, model, agentDir, webAccess, reason)
+                    : budgetFallback(fallbackPrompt, budget, model, agentDir, webAccess, reason);
             }
 
-            String[] citations = new String[0];
-            return new AiChatResult(MODE_LIVE, model, agentDir, webAccess, finalAnswer, citations, 0, null,
+            return new AiChatResult(MODE_LIVE, model, agentDir, webAccess, finalAnswer,
+                parsed.citations, parsed.citationCount, null,
                 parsed.toolActions, parsed.toolActionCount);
         } catch (IOException ex) {
-            return runDeterministicFallback(
-                fallbackPrompt, model, agentDir, webAccess, "Pi CLI unavailable on host: " + ex.getMessage());
+            String reason = "Pi CLI unavailable on host: " + ex.getMessage();
+            return budget == null ? runDeterministicFallback(fallbackPrompt, model, agentDir, webAccess, reason)
+                : budgetFallback(fallbackPrompt, budget, model, agentDir, webAccess, reason);
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
             if (process != null) {
                 process.destroyForcibly();
             }
-            return runDeterministicFallback(fallbackPrompt, model, agentDir, webAccess, "Pi invocation interrupted");
+            String reason = "Pi invocation interrupted";
+            return budget == null ? runDeterministicFallback(fallbackPrompt, model, agentDir, webAccess, reason)
+                : budgetFallback(fallbackPrompt, budget, model, agentDir, webAccess, reason);
         }
     }
 
@@ -494,14 +514,18 @@ public class PiHarnessService {
         public final boolean sawJsonEvent;
         public final ToolAction[] toolActions;
         public final int toolActionCount;
+        public final String[] citations;
+        public final int citationCount;
 
         public ParsedJsonStream(String answer, String errorMessage, boolean sawJsonEvent, ToolAction[] toolActions,
-            int toolActionCount) {
+            int toolActionCount, String[] citations, int citationCount) {
             this.answer = answer;
             this.errorMessage = errorMessage;
             this.sawJsonEvent = sawJsonEvent;
             this.toolActions = toolActions;
             this.toolActionCount = toolActionCount;
+            this.citations = citations;
+            this.citationCount = citationCount;
         }
     }
 
@@ -509,6 +533,8 @@ public class PiHarnessService {
         private final StreamListener listener;
         private ToolAction[] actions = new ToolAction[4];
         private int actionCount = 0;
+        private String[] citations = new String[4];
+        private int citationCount;
         private final StringBuilder assistantMessages = new StringBuilder();
         private final StringBuilder streamingDeltas = new StringBuilder();
         private String errorMessage = "";
@@ -560,14 +586,17 @@ public class PiHarnessService {
 
                 ToolAction target = findOrCreateAction(callId, toolName);
                 target.isError = "true".equalsIgnoreCase(isErrorStr);
+                target.durationMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - target.startedAt);
                 if (durationStr != null && !durationStr.isEmpty()) {
                     try {
                         target.durationMs = Long.parseLong(durationStr);
-                    } catch (NumberFormatException ignored) {
-                        target.durationMs = -1L;
-                    }
+                    } catch (NumberFormatException ignored) { /* Keep the measured duration. */ }
                 }
                 target.result = extractToolResultText(resultRaw);
+                String normalizedTool = target.tool.replace('-', '_');
+                if (!target.isError && normalizedTool.startsWith("mcp__malaysian_finance_rag__")) {
+                    collectCitations(normalizedTool, resultRaw);
+                }
                 emitEvent(listener, "tool_end", target.toJson());
             } else if ("message_end".equals(type)) {
                 String msgObj = Json.extractTopLevelRawValue(line, "message");
@@ -641,7 +670,44 @@ public class PiHarnessService {
             if (finalAnswer.isEmpty()) {
                 finalAnswer = streamingDeltas.toString().trim();
             }
-            return new ParsedJsonStream(finalAnswer, errorMessage, sawJsonEvent, actions, actionCount);
+            return new ParsedJsonStream(finalAnswer, errorMessage, sawJsonEvent, actions, actionCount,
+                citations, citationCount);
+        }
+
+        private void collectCitations(String tool, String result) {
+            if (result == null) return;
+            // Read each full MCP text block before the activity preview is truncated.
+            String[] blocks = Json.splitJsonArray(Json.extractTopLevelRawValue(result, "content"));
+            for (String block : blocks) {
+                if ("text".equals(Json.extractTopLevelString(block, "type"))) {
+                    String payload = Json.extractTopLevelString(block, "text");
+                    if (tool.endsWith("__search_knowledge")) {
+                        for (String hit : Json.splitJsonArray(Json.extractTopLevelRawValue(payload, "results"))) {
+                            addCitation(hit);
+                        }
+                    } else if (tool.endsWith("__get_document")
+                        && "true".equals(Json.extractTopLevelString(payload, "found"))) {
+                        addCitation(payload);
+                    }
+                }
+            }
+        }
+
+        private void addCitation(String document) {
+            String source = Json.extractTopLevelString(document, "source");
+            String title = Json.extractTopLevelString(document, "title");
+            String url = Json.extractTopLevelString(document, "url");
+            if (source == null || title == null || url == null) return;
+            String citation = source + "|" + title + "|" + url;
+            for (int i = 0; i < citationCount; i++) {
+                if (citations[i].equals(citation)) return;
+            }
+            if (citationCount == citations.length) {
+                String[] grown = new String[citations.length * 2];
+                for (int i = 0; i < citationCount; i++) grown[i] = citations[i];
+                citations = grown;
+            }
+            citations[citationCount++] = citation;
         }
     }
 
@@ -766,6 +832,12 @@ public class PiHarnessService {
         String answer = knowledgeRagService.getFallbackAnswer(prompt);
         String[] citations = knowledgeRagService.getFallbackCitations(prompt);
         return new AiChatResult(MODE_OFFLINE, model, agentDir, webAccess, answer, citations, citations.length, reason);
+    }
+
+    private AiChatResult budgetFallback(String prompt, AnalyticsService.BudgetSnapshot budget, String model,
+        String agentDir, boolean webAccess, String reason) {
+        return new AiChatResult(MODE_OFFLINE, model, agentDir, webAccess, budget.offlineAnswer(),
+            new String[0], 0, reason);
     }
 
     public static boolean isWebAccessConfigured(String agentDir) {

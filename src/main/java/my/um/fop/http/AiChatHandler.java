@@ -8,7 +8,10 @@ import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.time.DateTimeException;
 import my.um.fop.ai.PiHarnessService;
+import my.um.fop.service.AnalyticsService;
+import my.um.fop.service.LedgerService;
 import my.um.fop.util.Json;
 
 /**
@@ -16,9 +19,11 @@ import my.um.fop.util.Json;
  */
 public class AiChatHandler implements HttpHandler {
     private final PiHarnessService harnessService;
+    private final LedgerService ledgerService;
 
-    public AiChatHandler(PiHarnessService harnessService) {
+    public AiChatHandler(PiHarnessService harnessService, LedgerService ledgerService) {
         this.harnessService = harnessService;
+        this.ledgerService = ledgerService;
     }
 
     @Override
@@ -50,9 +55,13 @@ public class AiChatHandler implements HttpHandler {
 
         PiHarnessService.ChatTurn[] history = new PiHarnessService.ChatTurn[0];
         int historyCount = 0;
+        String budgetId = null;
+        String budgetMonth = null;
 
         if ("POST".equalsIgnoreCase(method)) {
             String body = readRequestBody(exchange);
+            budgetId = Json.extractString(body, "budgetId");
+            budgetMonth = Json.extractString(body, "budgetMonth");
             String bodyPrompt = Json.extractString(body, "prompt");
             if (bodyPrompt == null || bodyPrompt.trim().isEmpty()) {
                 bodyPrompt = Json.extractString(body, "query");
@@ -101,18 +110,71 @@ public class AiChatHandler implements HttpHandler {
         }
 
         String path = exchange.getRequestURI().getPath();
+        AnalyticsService.BudgetSnapshot budget = null;
+        if (budgetId != null || budgetMonth != null) {
+            if (budgetId == null || budgetMonth == null) {
+                sendJson(exchange, 400, error("InvalidRequest", "Both budgetId and budgetMonth are required."));
+                return;
+            }
+            try {
+                budget = ledgerService.budgetSnapshot(budgetId, budgetMonth);
+            } catch (IllegalArgumentException | DateTimeException ex) {
+                sendJson(exchange, 400, error("InvalidRequest", ex.getMessage()));
+                return;
+            } catch (IOException ex) {
+                sendJson(exchange, 500, error("LedgerUnavailable", ex.getMessage()));
+                return;
+            }
+            if (budget == null) {
+                sendJson(exchange, 404, error("BudgetUnavailable",
+                    "This budget is no longer available for the selected month. Return to Monthly budgets and choose an available budget."));
+                return;
+            }
+        }
         boolean isStream = path != null && path.endsWith("/stream");
+        String proposal = null;
+        if (budget == null && ledgerService != null) {
+            try {
+                proposal = ledgerService.suggestBudget(prompt);
+            } catch (IOException | my.um.fop.exception.FinanceException ignored) {
+                // The Assistant can still answer from the local knowledge base.
+            }
+        }
+        if (proposal != null) {
+            respondWithBudgetProposal(exchange, isStream, proposal);
+            return;
+        }
         if (isStream) {
-            handleStream(exchange, prompt, history, historyCount);
+            handleStream(exchange, prompt, history, historyCount, budget);
             return;
         }
 
-        PiHarnessService.AiChatResult result = harnessService.chat(prompt, history, historyCount);
+        PiHarnessService.AiChatResult result = budget == null
+            ? harnessService.chat(prompt, history, historyCount)
+            : harnessService.chat(prompt, history, historyCount, budget);
         sendJson(exchange, 200, result.toJson());
     }
 
+    private static void respondWithBudgetProposal(HttpExchange exchange, boolean stream, String proposal) throws IOException {
+        String answer = "Review the Java ledger figures and save the budget if the amount fits your plan.";
+        String result = "{\"mode\":\"Ledger budget preview\",\"answer\":" + Json.quote(answer)
+            + ",\"citations\":[],\"toolActions\":[],\"proposal\":" + proposal + "}";
+        if (!stream) {
+            sendJson(exchange, 200, result);
+            return;
+        }
+        byte[] payload = ("event: done\ndata: " + result + "\n\n").getBytes(StandardCharsets.UTF_8);
+        exchange.getResponseHeaders().set("Content-Type", "text/event-stream; charset=utf-8");
+        exchange.getResponseHeaders().set("Cache-Control", "no-cache");
+        exchange.sendResponseHeaders(200, payload.length);
+        try (OutputStream response = exchange.getResponseBody()) {
+            response.write(payload);
+        }
+    }
+
     private void handleStream(
-        HttpExchange exchange, String prompt, PiHarnessService.ChatTurn[] history, int historyCount) throws IOException {
+        HttpExchange exchange, String prompt, PiHarnessService.ChatTurn[] history, int historyCount,
+        AnalyticsService.BudgetSnapshot budget) throws IOException {
         exchange.getResponseHeaders().set("Content-Type", "text/event-stream; charset=utf-8");
         exchange.getResponseHeaders().set("Cache-Control", "no-cache");
         exchange.getResponseHeaders().set("Connection", "keep-alive");
@@ -121,7 +183,7 @@ public class AiChatHandler implements HttpHandler {
         final OutputStream os = exchange.getResponseBody();
         final Object writeLock = new Object();
         try {
-            harnessService.chatStream(prompt, history, historyCount, new PiHarnessService.StreamListener() {
+            PiHarnessService.StreamListener listener = new PiHarnessService.StreamListener() {
                 @Override
                 public void onEvent(String eventType, String jsonData) {
                     String safeType = eventType != null ? eventType : "message";
@@ -137,7 +199,9 @@ public class AiChatHandler implements HttpHandler {
                         }
                     }
                 }
-            });
+            };
+            if (budget == null) harnessService.chatStream(prompt, history, historyCount, listener);
+            else harnessService.chatStream(prompt, history, historyCount, budget, listener);
         } finally {
             try {
                 os.close();
@@ -146,6 +210,7 @@ public class AiChatHandler implements HttpHandler {
             }
         }
     }
+
 
     private static String readRequestBody(HttpExchange exchange) throws IOException {
         StringBuilder sb = new StringBuilder();

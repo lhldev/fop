@@ -30,9 +30,19 @@ serve("malaysian-bank", [
     ...transaction, targetAccountId: id,
   }, ["accountId", "targetAccountId", "amount", "date"],
   args => ({ method: "POST", path: "/api/transactions", body: { ...args, type: "TRANSFER" } })),
-  tool("sync_duitnow_feed", "Ask Java to import the mock DuitNow feed into the specified account.", {
+  tool("sync_duitnow_feed", "Use mode preview to review the simulated feed. Use mode import only with the user's confirmed categories and the Java preview details. Omit mode for the legacy allowance-only import.", {
     accountId: id,
-  }, ["accountId"], body => ({ method: "POST", path: "/api/transactions/sync-duitnow", body })),
+    mode: { type: "string", enum: ["preview", "import"] },
+    previewId: id,
+    reviewDate: { type: "string" },
+    reviewMonth: { type: "string" },
+    category0: { type: "string" },
+    category1: { type: "string" },
+    category2: { type: "string" },
+  }, ["accountId"], ({ mode, ...body }) => {
+    if (mode === "preview") return { method: "GET", path: "/api/transactions/duitnow/preview?accountId=" + encodeURIComponent(body.accountId) };
+    return { method: "POST", path: mode === "import" ? "/api/transactions/duitnow/import" : "/api/transactions/sync-duitnow", body };
+  }),
   tool("get_account", "Fetch a single ledger account and its current MYR balance.", { id }, ["id"],
     ({ id }) => ({ method: "GET", path: "/api/accounts/" + encodeURIComponent(id) })),
   tool("deposit", "Deposit MYR into the specified ledger account.", {

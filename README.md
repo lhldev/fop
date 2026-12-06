@@ -177,7 +177,7 @@ Run `node --test src/test/mcp/finance.test.js` from the repo root to exercise bo
 
 **Persistence and reversals.** Java saves UTF-8 snapshots in `FOP_DATA_DIR`. A commit marker allows startup to finish an interrupted multi-file save. Reloading the transaction history preserves the stored balances. `GET /api/system/persistence-status` returns record counts, paths, timestamps and errors. `POST /api/system/reload` validates the files and reports corrupt records with HTTP 422. `DELETE /api/transactions/{id}` reverses both sides of a transfer or the full effect of an ordinary income or expense. Loan disbursements and repayments are protected from deletion. Accounts with an open loan or transaction history are also protected from deletion.
 
-Snapshots with bank records use five tables and a `.finance-v2` marker. Keep the marker with the table files when backing up the ledger. Older three-table snapshots still load. After a five-table snapshot is saved or opened successfully, missing or unreadable tables block edits. Restore the files and call `POST /api/system/reload` to resume. A fresh installation can start with an empty data directory.
+Keep the data tables and format markers together when backing up the ledger. Older three-table snapshots and five-table bank snapshots (`.finance-v2`) still load. New saves add `goals.txt` and `.finance-goals`. Missing or unreadable tables required by a marker block edits. Restore the files and call `POST /api/system/reload` to resume. A fresh installation can start with an empty data directory.
 
 ## 6. Environment Variables
 
@@ -189,7 +189,7 @@ Resolved from OS environment variables, JVM system properties (`-DKEY=VALUE`), o
 | `ILMU_MODEL` | `ilmu/ilmu-glm-5.3` | Model identifier passed to `pi --model`. |
 | `PI_CODING_AGENT_DIR` | `pi-config` | Agent configuration directory passed to `pi --agent-dir` (`models.json`, `mcp.json`, `settings.json`, `web-search.json`). |
 | `FOP_KNOWLEDGE_DIR` | `knowledge` | Relative directory containing the pipe-header Malaysian finance `.md` corpus. |
-| `FOP_DATA_DIR` | `data` | Relative directory for `accounts.txt`, `transactions.txt`, `budgets.txt`, `loans.txt`, and `payees.txt`. |
+| `FOP_DATA_DIR` | `data` | Relative directory for `accounts.txt`, `transactions.txt`, `budgets.txt`, `loans.txt`, `payees.txt`, and `goals.txt`. |
 | `FOP_BIND_ADDRESS` | `127.0.0.1` | Java listener address. Compose uses `0.0.0.0` inside the container and publishes port 8080 on the host loopback. |
 
 ---
@@ -215,9 +215,10 @@ Line 1 of every file in `knowledge/` uses a 4-column pipe-delimited citation hea
 | `data/budgets.txt` (6 cols) | `BUDGET\|ID\|CATEGORY\|MONTHLY_LIMIT_MYR\|ALERT_THRESHOLD_PCT\|MONTH_YYYY_MM` | `BUDGET\|BDG-01\|Food & Dining\|450.00\|80\|2026-03` |
 | `data/loans.txt` (10 cols) | `LOAN\|ID\|ACCOUNT_ID\|LOAN_TYPE\|PRINCIPAL_MYR\|ANNUAL_RATE_PCT\|TERM_MONTHS\|OUTSTANDING_MYR\|START_DATE\|STATUS` | `LOAN\|L001\|A001\|STUDY\|3000.00\|1.00\|24\|2850.00\|2026-12-03\|ACTIVE` |
 | `data/payees.txt` (6 cols) | `PAYEE\|ID\|NAME\|PROXY_TYPE\|PROXY_VALUE\|BANK_NAME` | `PAYEE\|P001\|Ali bin Abu\|MOBILE\|0123456789\|Maybank` |
+| `data/goals.txt` (7 cols) | `GOAL\|ID\|NAME\|TARGET_MYR\|SAVED_MYR\|ACCOUNT_ID\|DEADLINE_ISO` | `GOAL\|G001\|Laptop Fund\|1500.00\|200.00\|A001\|2027-06-01` |
 | `data/reports/statement_<key>_<YYYY-MM>.txt` | Plain-text monthly statement written by `GET /api/accounts/{id}/statement?month=YYYY-MM` and by the text menu. `<key>` is the SHA-256 hex of the account ID. Lines: header, account, holder, month, one row per transaction (`Date Type Amount Description`), then Total in / Total out / Opening / Closing. | `2026-11-01  INCOME     450.00      Cafe part-time pay` |
 
-Additional format rules: `LOAN_TYPE` is `PERSONAL` (6.50%), `STUDY` (1.00%) or `CAR` (3.20%), and the rate column must match the type. `STATUS` is `PENDING`, `ACTIVE`, `REJECTED` or `PAID`, with `START_DATE` left blank until approval. `PROXY_TYPE` is `MOBILE` (01 + 8-9 digits), `NRIC` (12 digits) or `ACCOUNT` (8-16 digits). Empty marker files in `data/` also track the format: `.finance-v2` marks the five-file format, while `.finance-pending` marks a save that is finished on the next start.
+Additional format rules: `LOAN_TYPE` is `PERSONAL` (6.50%), `STUDY` (1.00%) or `CAR` (3.20%), and the rate column must match the type. `STATUS` is `PENDING`, `ACTIVE`, `REJECTED` or `PAID`, with `START_DATE` left blank until approval. `PROXY_TYPE` is `MOBILE` (01 + 8-9 digits), `NRIC` (12 digits) or `ACCOUNT` (8-16 digits). Tabung contributions earmark funds inside a savings account and reduce its spendable balance. For tagged expenses, the ninth transaction column uses `RELIEF:TAG;NOTE` and legacy records keep their existing format. The `.finance-pending` marker identifies a save to finish on the next start.
 
 ---
 
