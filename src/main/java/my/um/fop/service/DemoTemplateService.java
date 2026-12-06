@@ -2,6 +2,8 @@ package my.um.fop.service;
 
 import java.io.File;
 import java.io.IOException;
+import java.time.LocalDate;
+import java.time.YearMonth;
 import java.nio.charset.StandardCharsets;
 import my.um.fop.model.Account;
 import my.um.fop.model.Budget;
@@ -73,14 +75,61 @@ public final class DemoTemplateService {
     }
 
     /**
-     * Materialises a persona into its isolated directory: writes the five data files from the
-     * in-memory template. The directory is rebuilt from scratch so reset is the same operation.
+     * Materialises a persona when its directory is absent or incomplete (no accounts.txt), or
+     * when its .anchor month differs from the current month (fixture months must follow the
+     * clock, else budgets/busters land in a past month and never fire). Within a month the
+     * persona's demo work survives; at a month change it resets to the shifted template.
+     * Returns true when files were written, false when the directory was already current.
      */
-    public void materialise(String personaId) throws IOException {
+    public boolean ensureMaterialised(String personaId) throws IOException {
+        File dir = directoryFor(personaId);
+        if (dir.isDirectory() && new File(dir, "accounts.txt").isFile()
+            && YearMonth.now().toString().equals(readAnchor(dir))) {
+            return false;
+        }
+        rebuild(personaId);
+        return true;
+    }
+
+    /**
+     * True when the persona's materialised .anchor month differs from the current month (the
+     * demo crossed a month boundary while loaded and must be re-shifted). Exposed for
+     * LedgerService.activePersonaMonthStale(). A missing anchor counts as stale (rebuild);
+     * an unreadable one does not (never wipe demo work on an I/O failure).
+     */
+    public boolean isStale(String personaId) {
+        File dir = directoryFor(personaId);
+        if (!dir.isDirectory() || !new File(dir, "accounts.txt").isFile()) return false;
+        // A MISSING anchor is stale (the demo must be re-shifted), but an UNREADABLE one is
+        // NOT: an I/O failure must never be mistaken for a month change that wipes demo work.
+        if (!new File(dir, ".anchor").isFile()) return true;
+        String recorded = readAnchor(dir);
+        return recorded != null && !YearMonth.now().toString().equals(recorded);
+    }
+
+    /** Reads the .anchor month record, or null when it is missing/unreadable. */
+    private static String readAnchor(File dir) {
+        File anchor = new File(dir, ".anchor");
+        if (!anchor.isFile()) return null;
+        try (java.io.BufferedReader in = new java.io.BufferedReader(
+                 new java.io.InputStreamReader(new java.io.FileInputStream(anchor), StandardCharsets.UTF_8))) {
+            String line = in.readLine();
+            return line == null ? null : line.trim();
+        } catch (IOException ex) {
+            return null;
+        }
+    }
+
+    /**
+     * Rebuilds a persona into its isolated directory from scratch: deletes the directory then
+     * writes the five data files from the in-memory template. Reset always goes through here
+     * so it restores the factory state; the first activation also uses it.
+     */
+    public void rebuild(String personaId) throws IOException {
         LedgerState template = template(personaId);
         File dir = directoryFor(personaId);
         deleteRecursively(dir);
-        if (!dir.mkdirs()) throw new IOException("Cannot create persona directory: " + dir);
+        if (!dir.mkdirs() && !dir.isDirectory()) throw new IOException("Cannot create persona directory: " + dir);
         String[][] files = {
             accountsLines(template), transactionsLines(template), budgetsLines(template),
             loansLines(template), payeesLines(template)
@@ -109,6 +158,14 @@ public final class DemoTemplateService {
                 }
                 tmp.delete();
             }
+        }
+        // Anchor month: ensureMaterialised re-shifts the fixtures when the clock moves on.
+        File anchor = new File(dir, ".anchor");
+        try (java.io.FileOutputStream stream = new java.io.FileOutputStream(anchor);
+             java.io.OutputStreamWriter out = new java.io.OutputStreamWriter(stream, StandardCharsets.UTF_8)) {
+            out.write(YearMonth.now().toString());
+            out.flush();
+            stream.getFD().sync();
         }
     }
 
@@ -199,11 +256,43 @@ public final class DemoTemplateService {
     private static void addTx(LedgerState state, String type, String id, String accountId, String category,
                               String amount, String date, String description, String extra) {
         state.addTransaction(Transaction.create(type, id, state.accounts.require(accountId), category,
-            amount, date, description, false, extra));
+            amount, shiftDate(date), description, false, extra));
     }
 
     private static void addBudget(LedgerState state, String id, String category, String limit, int threshold, String month) {
-        state.putBudget(new Budget(id, category, limit, Integer.toString(threshold), month), false);
+        state.putBudget(new Budget(id, category, limit, Integer.toString(threshold), shiftMonth(month)), false);
+    }
+
+    /**
+     * Shifts a fixture date so the demo always runs against the current calendar: the offset is
+     * the month distance between the fixture month and the anchor 2026-12, applied forwards
+     * from now. The day is kept but clamped to the target month length (and to today when the
+     * target month is the current one) so no fixture date lands in the future.
+     */
+    public static String shiftDate(String iso, LocalDate today) {
+        LocalDate date = LocalDate.parse(iso);
+        long offset = YearMonth.of(2026, 12).until(YearMonth.from(date), java.time.temporal.ChronoUnit.MONTHS);
+        YearMonth target = YearMonth.from(today).plusMonths(offset);
+        int day = Math.min(date.getDayOfMonth(), target.lengthOfMonth());
+        if (target.equals(YearMonth.from(today))) day = Math.min(day, today.getDayOfMonth());
+        return target.atDay(day).toString();
+    }
+
+    /** Public path: shift against the real system clock. */
+    private static String shiftDate(String iso) {
+        return shiftDate(iso, LocalDate.now());
+    }
+
+    /** Same clock-following shift for a YYYY-MM budget month. */
+    public static String shiftMonth(String yyyyMm, LocalDate today) {
+        YearMonth month = YearMonth.parse(yyyyMm);
+        long offset = YearMonth.of(2026, 12).until(month, java.time.temporal.ChronoUnit.MONTHS);
+        return YearMonth.from(today).plusMonths(offset).toString();
+    }
+
+    /** Public path: shift against the real system clock. */
+    private static String shiftMonth(String yyyyMm) {
+        return shiftMonth(yyyyMm, LocalDate.now());
     }
 
     // ---------- student ----------
@@ -234,7 +323,7 @@ public final class DemoTemplateService {
         addBudget(state, "SB04", "Transport", "120.00", 80, "2026-12");
         addBudget(state, "SB05", "Entertainment", "100.00", 75, "2026-12");
         addBudget(state, "SB06", "Bills", "80.00", 90, "2026-12");
-        state.loans.add(new Loan("SL01", "S001", "STUDY", "3000.00", "36", "3060.00", "2026-10-01", "ACTIVE"));
+        state.loans.add(new Loan("SL01", "S001", "STUDY", "3000.00", "36", "3060.00", shiftDate("2026-10-01"), "ACTIVE"));
         state.addPayee(new Payee("SP01", "Makan Partner", "MOBILE", "0123456789", ""));
         return state;
     }
@@ -295,7 +384,8 @@ public final class DemoTemplateService {
         addBudget(state, "GB04", "Bills", "250.00", 85, "2026-12");
         addBudget(state, "GB05", "Transport", "200.00", 80, "2026-12");
         addBudget(state, "GB06", "Savings", "800.00", 70, "2026-12");
-        state.loans.add(new Loan("GL01", "G001", "CAR", "45000.00", "60", "48600.00", "2026-08-01", "ACTIVE"));
+        addBudget(state, "GB07", "Travel", "400.00", 80, "2026-12");
+        state.loans.add(new Loan("GL01", "G001", "CAR", "45000.00", "60", "48600.00", shiftDate("2026-08-01"), "ACTIVE"));
         state.addPayee(new Payee("GP01", "Landlord Damansara", "MOBILE", "0112233445", ""));
         return state;
     }
@@ -321,6 +411,7 @@ public final class DemoTemplateService {
         addBudget(state, "FB03", "Rent", "900.00", 100, "2026-12");
         addBudget(state, "FB04", "Software", "180.00", 80, "2026-12");
         addBudget(state, "FB05", "Emergency Fund", "800.00", 70, "2026-12");
+        addBudget(state, "FB06", "Equipment", "500.00", 80, "2026-12");
         state.addPayee(new Payee("FP01", "LHDN Tax Payment", "ACCOUNT", "888812345678", ""));
         return state;
     }

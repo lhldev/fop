@@ -277,6 +277,7 @@ async function refreshPersistence() {
     }).filter(Boolean).join(" · ");
     t.textContent = `Files: ${parts || `${s.accounts} accounts · ${s.transactions} transactions · ${s.budgets} budgets`} · Saved ${fmtTime(s.lastSaveTime || s.lastSave)} · Loaded ${fmtTime(s.lastLoad)}`
       + (s.lastSaveError ? ` · lastSaveError: ${s.lastSaveError}` : "");
+    t.title = t.textContent;
     bar.classList.toggle("err", !!s.lastSaveError);
     bar.classList.toggle("ok", !s.lastSaveError);
   } catch (e) {
@@ -608,7 +609,8 @@ async function sendChat(prompt) {
     }
     finalHtml += renderInlineToolCalls(finalTools) + renderMarkdown(finalAnswer) +
       (r.savingsTips && r.savingsTips.length
-        ? renderMarkdown(icon("bulb") + " **Savings tips**\n" + r.savingsTips.map((t) => "- " + t).join("\n"))
+        ? '<p class="tips-head">' + icon("bulb") + ' <strong>Savings tips</strong></p>' +
+          renderMarkdown(r.savingsTips.map((t) => "- " + t).join("\n"))
         : "");
     msgBody.innerHTML = finalHtml;
     if (r.meta) msgBody.appendChild(el("p", null, r.meta));
@@ -854,14 +856,14 @@ function svgNode(tag, attrs) {
   Object.entries(attrs).forEach(([k, v]) => n.setAttribute(k, v));
   return n;
 }
-const CSS = (name, fallback) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
+const cssVar = (name, fallback) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
 const PALETTE = ["#2e8b57", "#4a9dbf", "#d9a441", "#c26a5e", "#738dbd", "#5fae8f", "#d08a55", "#7ba05b"];
-const INK = () => CSS("--text", "#20251f");
-const INK_DIM = () => CSS("--text-dim", "#62685e");
-const RULE = () => CSS("--border", "#d7d4c8");
-const CARD = () => CSS("--bg-card", "#fffdf8");
-const POS_INK = () => CSS("--pos", "#2e8b57");
-const NEG_INK = () => CSS("--neg", "#a23228");
+const INK = () => cssVar("--text", "#20251f");
+const INK_DIM = () => cssVar("--text-dim", "#62685e");
+const RULE = () => cssVar("--border", "#d7d4c8");
+const CARD = () => cssVar("--bg-card", "#fffdf8");
+const POS_INK = () => cssVar("--pos", "#2e8b57");
+const NEG_INK = () => cssVar("--neg", "#a23228");
 
 function clearSvg(svg) { while (svg.firstChild) svg.removeChild(svg.firstChild); }
 
@@ -1777,6 +1779,10 @@ let directorPlaying = false;
 async function refreshPersonas() {
   try {
     const data = await api("GET", "/api/system/personas");
+    if (personaActive !== data.active) {
+      lastSeenDirectorTxId = null;
+      lastDirectorTriggersKey = null;
+    }
     personaActive = data.active;
     renderPersonaChip(data);
     renderPersonaCards(data);
@@ -1794,7 +1800,9 @@ function renderPersonaChip(data) {
   if (!active) return;
   const persona = (data.personas || []).find(p => p.id === active);
   const label = persona ? persona.name : active;
-  $("persona-chip-text").textContent = `Demo: ${label} — your data is safe`;
+  const chipText = `Demo: ${label} — your data is safe`;
+  $("persona-chip-text").textContent = chipText;
+  $("persona-chip-text").title = chipText;
   $("persona-active-text").textContent = `Demo persona active: ${label}. Your own ledger is untouched and can be restored any time.`;
 }
 
@@ -1872,25 +1880,25 @@ $("btn-persona-reset-active").addEventListener("click", () => {
 
 /* ---------- director mode: trigger console + event log + approval gate ---------- */
 
-const DIRECTOR_EVENTS = [
-  {id: "shopee_payment", label: "🟢 New Shopee payment"},
-  {id: "customer_refund", label: "🔴 Customer refund"},
-  {id: "unusual_transfer", label: "⚠️ Unusual transfer"},
-  {id: "pay_supplier", label: "📦 Pay supplier"},
-  {id: "ads_spend", label: "📢 Ads spend"}
-];
+let lastDirectorTriggersKey = null;
 
-function renderDirectorTriggers() {
+function renderDirectorTriggers(events) {
+  if (!Array.isArray(events) || !events.length) return; // old server or no data yet: render nothing
+  const key = events.map((e) => e.id).join(",");
+  if (key === lastDirectorTriggersKey) return; // avoid button flicker on the 5 s poll
   const wrap = $("director-triggers");
   wrap.textContent = "";
-  for (const ev of DIRECTOR_EVENTS) {
+  for (const ev of events) {
+    const marker = ev.needsApproval ? "⚠️ " : (ev.budgetBuster ? "🚫 " : "");
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "btn btn-ghost director-trigger";
-    btn.textContent = ev.label;
+    btn.textContent = marker + (ev.label || ev.id);
+    btn.title = ev.label || ev.id;
     btn.addEventListener("click", () => directorAction({action: "trigger", event: ev.id}));
     wrap.append(btn);
   }
+  lastDirectorTriggersKey = key;
 }
 
 async function refreshDirector() {
@@ -1903,16 +1911,29 @@ async function refreshDirector() {
     $("chk-director-random").checked = !!s.randomize;
     renderDirectorLog(s.log || []);
     renderDirectorPending(s.pending);
+    // Refresh the Ledger/visualizer tab while autoplay records new transactions.
+    const entries = s.log || [];
+    let newestTxId = null;
+    for (let i = entries.length - 1; i >= 0; i--) {
+      if (entries[i] && entries[i].txId) { newestTxId = entries[i].txId; break; }
+    }
+    if (newestTxId !== null) {
+      if (lastSeenDirectorTxId !== null && newestTxId !== lastSeenDirectorTxId) {
+        refreshAll().catch(() => {});
+      }
+      lastSeenDirectorTxId = newestTxId;
+    }
     if (s.nextEvent) {
       $("btn-director-next").textContent = `Next event: ${s.nextEvent.label} ${s.nextEvent.about}`;
     } else {
       $("btn-director-next").textContent = "Next event";
     }
+    renderDirectorTriggers(s.events);
     // Rebuild the chip text from scratch each poll so the playing indicator never stacks.
     const chipLabel = $("persona-chip-text").textContent.split(" · Director:")[0];
-    $("persona-chip-text").textContent = directorPlaying
-      ? chipLabel + " · Director: playing"
-      : chipLabel;
+    const fullChip = directorPlaying ? chipLabel + " · Director: playing" : chipLabel;
+    $("persona-chip-text").textContent = fullChip;
+    $("persona-chip-text").title = fullChip;
   } catch (e) { /* banner already shown by api() */ }
 }
 
@@ -1927,6 +1948,7 @@ const DIRECTOR_KIND_BADGES = {
 
 let lastLogLength = 0;
 let freshTxId = null;
+let lastSeenDirectorTxId = null;
 
 function renderDirectorLog(entries) {
   const log = $("director-log");
@@ -1937,6 +1959,7 @@ function renderDirectorLog(entries) {
     hint.textContent = "No events yet. Trigger an event or enable autoplay to start the simulation.";
     log.append(hint);
     lastLogLength = 0;
+    lastSeenDirectorTxId = null;
     return;
   }
   for (const entry of entries) {
@@ -1965,7 +1988,7 @@ function renderDirectorLog(entries) {
       p.classList.add("director-log-clickable");
       p.title = "View this transaction in the Ledger tab";
       p.tabIndex = 0;
-      const jump = () => jumpToTransaction(entry.txId);
+      const jump = () => jumpToTransaction(entry.txId).catch(() => {});
       p.addEventListener("click", jump);
       p.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); jump(); } });
     }
@@ -1981,9 +2004,9 @@ async function jumpToTransaction(txId) {
   if (typeof revealTransaction !== "function") { selectTab("viz"); return; }
   try {
     await api("GET", "/api/transactions/" + encodeURIComponent(txId));
-    await revealTransaction(txId);
   } catch (e) {
-    // The transaction lives in a different demo persona's directory; show a friendly note instead of the error banner.
+    if (e.status !== 404) throw e; // real failure: let the normal error banner speak
+    // A 404 means the transaction lives in a different demo persona's directory.
     hideExceptionBanner();
     const log = $("director-log");
     const note = document.createElement("p");
@@ -1991,7 +2014,9 @@ async function jumpToTransaction(txId) {
     note.textContent = "That transaction belongs to another persona's demo. Switch back to that persona to view it.";
     log.prepend(note);
     setTimeout(() => note.remove(), 6000);
+    return;
   }
+  await revealTransaction(txId);
 }
 
 function renderDirectorPending(pending) {
@@ -2034,7 +2059,6 @@ $("btn-director-reject").addEventListener("click", async () => {
   } catch (e) { /* banner already shown by api() */ }
 });
 
-renderDirectorTriggers();
 setInterval(() => { if (personaActive) refreshDirector(); }, 5000);
 refreshPersonas();
 

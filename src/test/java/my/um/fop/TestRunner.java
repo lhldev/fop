@@ -25,6 +25,7 @@ public class TestRunner {
         FinanceInputTests.run();
         FinanceTests.run();
         AssistantTests.run();
+        DemoTests.run();
         System.out.println("Assistant acceptance tests OK");
         testKnowledgeRagService();
         testPiHarnessConfigurationAndFallback();
