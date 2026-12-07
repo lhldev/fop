@@ -135,6 +135,13 @@ html, body {
 .mode-offline { background: var(--danger-soft);  border-color: var(--danger); color: var(--danger); }
 .mode-unknown { background: var(--bg-elev); color: var(--text-dim); }
 
+/* ============ Chat tips head ============ */
+.tips-head {
+  margin: 10px 0 4px 0;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
 /* ============ AI service error panel (massive, unmistakable) ============ */
 .ai-error-panel {
   margin: 0 0 18px;
@@ -167,8 +174,8 @@ html, body {
 /* ============ Persistence bar ============ */
 .persistence-bar {
   display: flex;
+  flex-wrap: nowrap;
   align-items: center;
-  justify-content: space-between;
   gap: 12px;
   padding: 7px 24px;
   background: var(--bg-elev);
@@ -176,6 +183,26 @@ html, body {
   color: var(--text-dim);
   font-size: 12.5px;
   font-family: var(--mono);
+}
+/* On a tight bar the chip text truncates first; the status text keeps at least 28ch of
+   room (its min-width) but can still truncate on very narrow screens. Order matters: the
+   shared rule must precede the per-id rules or its (lower) min-width would win. */
+#persistence-status-text, #persona-chip-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#persistence-status-text { flex: 1 1 auto; min-width: 28ch; }
+/* The chip itself is the flex item of .persistence-bar; its inner text truncates before the
+   status text because the chip is capped and shrinks first. */
+.persistence-bar > #persona-chip { flex: 0 1 auto; min-width: 0; max-width: 46%; }
+.persistence-bar > #persona-chip > #persona-chip-text { flex: 1 1 auto; min-width: 4ch; }
+.persistence-bar > #persona-chip .btn { flex: 0 0 auto; }
+.persistence-bar .btn { flex: 0 0 auto; white-space: nowrap; }
+.persistence-bar.err #persistence-status-text { white-space: normal; }
+@media (max-width: 699.98px) {
+  .persistence-bar { flex-wrap: wrap; }
+  #persistence-status-text, #persona-chip-text { overflow-wrap: anywhere; text-overflow: clip; }
 }
 .persistence-bar.ok { color: var(--pos); }
 .persistence-bar.err { color: var(--danger); }
@@ -812,7 +839,7 @@ body { font-size:16px; font-variant-numeric:tabular-nums; }
 .brand-text h1 { font-family:Georgia,serif; font-size:25px; font-weight:normal; }
 .brand-meta { font-size:13px; }
 .mode-badge { white-space:normal; text-align:right; max-width:310px; font-size:11px; padding:4px 10px; }
-.persistence-bar { background:none; margin:0 auto; padding:8px 40px; flex-wrap:wrap; font-size:11px; }
+.persistence-bar { background:none; margin:0 auto; padding:8px 40px; font-size:11px; }
 .persistence-bar.ok { color:var(--text-dim); }
 .tab-nav { gap:28px; padding:10px 40px 0; }
 .tab-btn { background:none; border:0; border-radius:0; padding:12px 0; font-size:16px; }
@@ -942,7 +969,7 @@ body:has(dialog[open]) .banner { z-index:6; }
 @media(max-width:700px) {
 .app-header { padding:18px 18px 12px; flex-wrap:wrap; } .brand { gap:10px; } .brand-text h1 { font-size:23px; }
 .mode-badge { max-width:100%; text-align:left; }
-.persistence-bar { padding:8px 18px; gap:4px; } #persistence-status-text { overflow-wrap:anywhere; }
+.persistence-bar { padding:8px 18px; gap:4px; flex-wrap:wrap; } #persistence-status-text { overflow-wrap:anywhere; text-overflow:clip; }
 .tab-nav { padding:6px 18px 0; } .tab-panel { padding:24px 18px 32px; }
 #month-title { font-size:32px; } .month-heading { align-items:center; gap:8px; }
 .campus-layout,.ledger-layout,.ai-layout { grid-template-columns:1fr; gap:28px; }
@@ -1296,6 +1323,7 @@ body:has(dialog[open]) .banner { z-index:6; }
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  min-width: 0;
   margin-left: 10px;
   padding: 2px 10px;
   background: var(--accent-soft);
