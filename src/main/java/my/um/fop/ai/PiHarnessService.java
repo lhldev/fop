@@ -35,7 +35,7 @@ public class PiHarnessService {
     private static final int MAX_TOOL_RESULT_CHARS = 1500;
     private static final int MAX_HISTORY_CHARS = 12000;
     private static final int MAX_TURN_CHARS = 2000;
-    private static final long DEFAULT_TIMEOUT_SECONDS = 90L;
+    private static final long DEFAULT_TIMEOUT_SECONDS = 150L;
 
     private final long timeoutSeconds;
     private final String apiKeyOverride;

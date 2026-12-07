@@ -1,4 +1,18 @@
 {
   "autoOpenBrowser": false,
-  "retrievalOnly": true
+  "retrievalOnly": true,
+  "toolActivation": "eager",
+  "searchRouting": {
+    "providers": ["degoog", "duckduckgo", "exa"],
+    "timeoutMs": 12000,
+    "fallbackOn": [
+      "empty",
+      "domain-miss",
+      "transient",
+      "network",
+      "invalid-response",
+      "quota",
+      "unsupported"
+    ]
+  }
 }
