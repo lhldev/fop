@@ -1,0 +1,14 @@
+# FOP AI harness configuration template.
+#
+# Copy this file to config.txt and fill in your key.
+# - Bare-JDK / lecturer evaluation: Java loads config.txt directly from the
+#   working directory — no Docker or shell env vars required.
+# - Docker Compose users: set these values in .env instead; environment
+#   variables take precedence over config.txt when both are present.
+#
+# ILMU API key (https://api.ilmu.ai/v1). Leave blank only if you accept
+# that AI chat calls will fail fast with AIServiceException (no fallback).
+ILMU_API_KEY=
+ILMU_MODEL=ilmu/ilmu-glm-5.3
+# Optional: override the Pi agent directory (default: pi-config).
+# PI_CODING_AGENT_DIR=pi-config

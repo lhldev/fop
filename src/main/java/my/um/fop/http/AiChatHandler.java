@@ -9,6 +9,7 @@ import java.io.OutputStream;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import my.um.fop.ai.PiHarnessService;
+import my.um.fop.exception.AIServiceException;
 import my.um.fop.util.Json;
 
 /**
@@ -107,8 +108,13 @@ public class AiChatHandler implements HttpHandler {
             return;
         }
 
-        PiHarnessService.AiChatResult result = harnessService.chat(prompt, history, historyCount);
-        sendJson(exchange, 200, result.toJson());
+        try {
+            PiHarnessService.AiChatResult result = harnessService.chat(prompt, history, historyCount);
+            sendJson(exchange, 200, result.toJson());
+        } catch (AIServiceException ex) {
+            // No offline fallback: surface the harness failure as a structured error.
+            sendJson(exchange, ex.status, error(ex.getClass().getSimpleName(), ex.getMessage()));
+        }
     }
 
     private void handleStream(
@@ -138,6 +144,16 @@ public class AiChatHandler implements HttpHandler {
                     }
                 }
             });
+        } catch (AIServiceException ex) {
+            // No offline fallback on the SSE path either: emit a terminal error frame.
+            byte[] errFrame = ("event: error\ndata: " + error(ex.getClass().getSimpleName(), ex.getMessage())
+                .replace("\n", " ") + "\n\n").getBytes(StandardCharsets.UTF_8);
+            try {
+                os.write(errFrame);
+                os.flush();
+            } catch (IOException ignored) {
+                // Client disconnected
+            }
         } finally {
             try {
                 os.close();

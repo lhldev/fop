@@ -11,17 +11,21 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.Locale;
 import java.util.concurrent.TimeUnit;
+import my.um.fop.exception.AIServiceException;
 import my.um.fop.service.KnowledgeRagService;
+import my.um.fop.util.ConfigService;
 import my.um.fop.util.Json;
 
 /**
  * Wraps the Pi CLI agent (@earendil-works/pi-coding-agent) configured via pi-config/
- * (ilmu/ilmu-glm-5.3 + MCP servers + pi-web-access extension) and delegates offline
- * RAG fallback to KnowledgeRagService.
+ * (ilmu/ilmu-glm-5.3 + MCP servers + pi-web-access extension). There is NO deterministic
+ * offline fallback: a missing/blank ILMU_API_KEY or any Pi process failure (timeout,
+ * non-zero exit, API/quota/auth error, empty output, missing CLI) throws
+ * {@link my.um.fop.exception.AIServiceException} so callers surface a real error instead
+ * of a fabricated answer.
  */
 public class PiHarnessService {
     public static final String MODE_LIVE = "Pi Harness + ILMU-GLM-5.3 RAG (Live)";
-    public static final String MODE_OFFLINE = "Deterministic RAG Fallback (Offline)";
 
     private static final int MAX_OUTPUT_CHARS = 262144;
     private static final int MAX_TOOL_RESULT_CHARS = 1500;
@@ -55,9 +59,21 @@ public class PiHarnessService {
         return knowledgeRagService;
     }
 
+    /**
+     * Resolves the effective ILMU API key. A non-null constructor override is used verbatim
+     * (trimmed); an empty-string override therefore means "explicitly unconfigured" and
+     * yields a deterministic HTTP 503 — this is what tests use. {@code null} means "no
+     * override": the environment / system property / .env / config.txt chain decides.
+     */
+    private String resolveApiKey() {
+        if (apiKeyOverride != null) {
+            return apiKeyOverride.trim();
+        }
+        return resolveSetting("ILMU_API_KEY", "");
+    }
+
     public boolean isApiKeyConfigured() {
-        String apiKey = apiKeyOverride != null ? apiKeyOverride.trim() : resolveSetting("ILMU_API_KEY", "");
-        return !apiKey.isEmpty();
+        return !resolveApiKey().isEmpty();
     }
 
     public static final class ToolAction {
@@ -123,18 +139,17 @@ public class PiHarnessService {
         private final String answer;
         private final String[] citations;
         private final int citationCount;
-        private final String fallbackReason;
         private final ToolAction[] toolActions;
         private final int toolActionCount;
 
         public AiChatResult(String mode, String model, String agentDir, boolean webAccessEnabled, String answer,
-            String[] citations, int citationCount, String fallbackReason) {
-            this(mode, model, agentDir, webAccessEnabled, answer, citations, citationCount, fallbackReason,
+            String[] citations, int citationCount) {
+            this(mode, model, agentDir, webAccessEnabled, answer, citations, citationCount,
                 new ToolAction[0], 0);
         }
 
         public AiChatResult(String mode, String model, String agentDir, boolean webAccessEnabled, String answer,
-            String[] citations, int citationCount, String fallbackReason, ToolAction[] toolActions,
+            String[] citations, int citationCount, ToolAction[] toolActions,
             int toolActionCount) {
             this.mode = mode;
             this.model = model;
@@ -143,7 +158,6 @@ public class PiHarnessService {
             this.answer = answer;
             this.citations = citations;
             this.citationCount = citationCount;
-            this.fallbackReason = fallbackReason;
             this.toolActions = toolActions != null ? toolActions : new ToolAction[0];
             this.toolActionCount = toolActionCount;
         }
@@ -176,10 +190,6 @@ public class PiHarnessService {
             return citationCount;
         }
 
-        public String getFallbackReason() {
-            return fallbackReason;
-        }
-
         public ToolAction[] getToolActions() {
             return toolActions;
         }
@@ -206,7 +216,7 @@ public class PiHarnessService {
                 sb.append(toolActions[i].toJson());
             }
             sb.append("],");
-            sb.append("\"fallbackReason\":").append(Json.quote(fallbackReason));
+            sb.append("\"fallbackReason\":null");
             sb.append("}");
             return sb.toString();
         }
@@ -258,14 +268,13 @@ public class PiHarnessService {
 
         String agentDir = resolveSetting("PI_CODING_AGENT_DIR", "pi-config");
         String model = resolveSetting("ILMU_MODEL", "ilmu/ilmu-glm-5.3");
-        String apiKey = apiKeyOverride != null ? apiKeyOverride.trim() : resolveSetting("ILMU_API_KEY", "");
+        String apiKey = resolveApiKey();
         boolean webAccess = isWebAccessConfigured(agentDir);
 
         if (apiKey.isEmpty()) {
-            AiChatResult fallback =
-                runDeterministicFallback(prompt, model, agentDir, webAccess, "ILMU_API_KEY is not set");
-            emitDone(listener, fallback);
-            return fallback;
+            emitDone(listener, null);
+            throw new AIServiceException(503, "ILMU_API_KEY is not configured. Set it in the environment, .env, "
+                + "or config.txt (KEY=VALUE) — no offline fallback is available.");
         }
 
         String contextualPrompt = buildContextualPrompt(prompt, history, historyCount);
@@ -273,7 +282,7 @@ public class PiHarnessService {
             "{\"mode\":" + Json.quote(MODE_LIVE) + ",\"model\":" + Json.quote(model) + ",\"agentDir\":"
                 + Json.quote(agentDir) + ",\"webAccessEnabled\":" + webAccess + "}");
         AiChatResult result =
-            runPiProcessOrFallback(prompt, contextualPrompt, agentDir, model, apiKey, webAccess, listener);
+            runPiProcess(contextualPrompt, agentDir, model, apiKey, webAccess, listener);
         emitDone(listener, result);
         return result;
     }
@@ -329,8 +338,15 @@ public class PiHarnessService {
     }
 
     private static void emitDone(StreamListener listener, AiChatResult result) {
-        if (listener != null && result != null) {
+        if (listener == null) {
+            return;
+        }
+        if (result != null) {
             listener.onEvent("done", result.toJson());
+        } else {
+            // Failure path (chatInternal throws AIServiceException immediately after):
+            // emit a terminal error frame so clients do not hang waiting for a done payload.
+            listener.onEvent("done", "{\"error\":\"AIServiceException\"}");
         }
     }
 
@@ -408,7 +424,7 @@ public class PiHarnessService {
         return windows ? "pi.cmd" : "pi";
     }
 
-    private AiChatResult runPiProcessOrFallback(String fallbackPrompt, String contextualPrompt, String agentDir,
+    private AiChatResult runPiProcess(String contextualPrompt, String agentDir,
         String model, String apiKey, boolean webAccess, StreamListener listener) {
         Process process = null;
         try {
@@ -443,8 +459,8 @@ public class PiHarnessService {
                 process.destroyForcibly();
                 readerThread.join(1000L);
                 stderrThread.join(1000L);
-                return runDeterministicFallback(fallbackPrompt, model, agentDir, webAccess,
-                    "Pi process timed out after " + timeoutSeconds + "s");
+                throw new AIServiceException(502, "Pi process timed out after " + timeoutSeconds
+                    + "s (agentDir=" + agentDir + ", model=" + model + ").");
             }
 
             readerThread.join(2000L);
@@ -462,29 +478,34 @@ public class PiHarnessService {
             String combinedErr = parsed.errorMessage.isEmpty() ? rawStderr : parsed.errorMessage;
             if (exitCode != 0 || finalAnswer.isEmpty() || isApiErrorOutput(finalAnswer)
                 || isApiErrorOutput(combinedErr)) {
-                String reason = "Pi exited with code " + exitCode;
+                String reason;
                 if (isApiErrorOutput(combinedErr)) {
                     reason = "Live API error or quota exhausted (" + summarizeFirstLine(combinedErr) + ")";
                 } else if (isApiErrorOutput(finalAnswer)) {
                     reason = "Live API error or quota exhausted (" + summarizeFirstLine(finalAnswer) + ")";
+                } else if (finalAnswer.isEmpty() && !combinedErr.isEmpty()) {
+                    reason = summarizeFirstLine(combinedErr);
                 } else if (finalAnswer.isEmpty()) {
-                    reason = combinedErr.isEmpty() ? "Pi returned empty output" : summarizeFirstLine(combinedErr);
+                    reason = "Pi returned empty output";
+                } else {
+                    reason = summarizeFirstLine(combinedErr.isEmpty() ? finalAnswer : combinedErr);
                 }
-                return runDeterministicFallback(fallbackPrompt, model, agentDir, webAccess, reason);
+                throw new AIServiceException(502, "Pi harness failure (exit code " + exitCode
+                    + ", agentDir=" + agentDir + ", model=" + model + "): " + reason);
             }
 
             String[] citations = new String[0];
-            return new AiChatResult(MODE_LIVE, model, agentDir, webAccess, finalAnswer, citations, 0, null,
+            return new AiChatResult(MODE_LIVE, model, agentDir, webAccess, finalAnswer, citations, 0,
                 parsed.toolActions, parsed.toolActionCount);
         } catch (IOException ex) {
-            return runDeterministicFallback(
-                fallbackPrompt, model, agentDir, webAccess, "Pi CLI unavailable on host: " + ex.getMessage());
+            throw new AIServiceException(502, "Pi CLI unavailable on host (agentDir=" + agentDir
+                + ", model=" + model + "): " + ex.getMessage());
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
             if (process != null) {
                 process.destroyForcibly();
             }
-            return runDeterministicFallback(fallbackPrompt, model, agentDir, webAccess, "Pi invocation interrupted");
+            throw new AIServiceException(502, "Pi invocation interrupted.");
         }
     }
 
@@ -761,13 +782,6 @@ public class PiHarnessService {
         return first.length() > 120 ? first.substring(0, 120) + "..." : first;
     }
 
-    public AiChatResult runDeterministicFallback(
-        String prompt, String model, String agentDir, boolean webAccess, String reason) {
-        String answer = knowledgeRagService.getFallbackAnswer(prompt);
-        String[] citations = knowledgeRagService.getFallbackCitations(prompt);
-        return new AiChatResult(MODE_OFFLINE, model, agentDir, webAccess, answer, citations, citations.length, reason);
-    }
-
     public static boolean isWebAccessConfigured(String agentDir) {
         File settingsFile = new File(agentDir, "settings.json");
         if (!settingsFile.isFile()) {
@@ -787,51 +801,6 @@ public class PiHarnessService {
     }
 
     public static String resolveSetting(String key, String defaultValue) {
-        String envVal = System.getenv(key);
-        if (envVal != null && !envVal.trim().isEmpty()) {
-            return envVal.trim();
-        }
-        String propVal = System.getProperty(key);
-        if (propVal != null && !propVal.trim().isEmpty()) {
-            return propVal.trim();
-        }
-        String dotEnvVal = readDotEnvValue(key);
-        if (dotEnvVal != null && !dotEnvVal.trim().isEmpty()) {
-            return dotEnvVal.trim();
-        }
-        return defaultValue;
-    }
-
-    private static String readDotEnvValue(String targetKey) {
-        File dotEnv = new File(".env");
-        if (!dotEnv.isFile()) {
-            return null;
-        }
-        try (BufferedReader reader = new BufferedReader(
-                 new InputStreamReader(new FileInputStream(dotEnv), StandardCharsets.UTF_8))) {
-            String line;
-            while ((line = reader.readLine()) != null) {
-                String trimmed = line.trim();
-                if (trimmed.isEmpty() || trimmed.startsWith("#")) {
-                    continue;
-                }
-                int eq = trimmed.indexOf('=');
-                if (eq <= 0) {
-                    continue;
-                }
-                String k = trimmed.substring(0, eq).trim();
-                if (k.equals(targetKey)) {
-                    String v = trimmed.substring(eq + 1).trim();
-                    if (v.length() >= 2
-                        && ((v.startsWith("\"") && v.endsWith("\"")) || (v.startsWith("'") && v.endsWith("'")))) {
-                        v = v.substring(1, v.length() - 1);
-                    }
-                    return v;
-                }
-            }
-        } catch (IOException ignored) {
-            return null;
-        }
-        return null;
+        return ConfigService.resolveSetting(key, defaultValue);
     }
 }
