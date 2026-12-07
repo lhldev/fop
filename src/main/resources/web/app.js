@@ -305,8 +305,10 @@ $("btn-reload-data").addEventListener("click", async () => {
   } catch (e) { /* banner already shown by api() */ }
 });
 
-/* ---------------- tabs ---------------- */
-const TAB_ORDER = ["viz", "ai", "banking", "demos"];
+/* ---------------- tabs & pages ---------------- */
+const TAB_ORDER = ["viz", "banking", "history"];
+const PAGE_KEYS = ["viz", "banking", "history", "accounts", "insights", "demos"];
+const MENU_ITEMS = ["menu-accounts", "menu-insights", "menu-demos"];
 document.querySelectorAll(".tab-btn").forEach((btn) => {
   btn.addEventListener("click", () => selectTab(btn.dataset.tab));
   btn.addEventListener("keydown", (event) => {
@@ -323,50 +325,128 @@ document.querySelectorAll(".tab-btn").forEach((btn) => {
     $("tab-btn-" + name).focus();
   });
 });
+
+/* Selects any of the six pages. The three tab buttons stay a tablist; a menu page
+   leaves no tab selected but keeps Overview reachable in the roving order. */
 function selectTab(name) {
-  try { sessionStorage.setItem("campus-tab", name); } catch (_) {}
-  document.body.dataset.tab = name;
+  const page = PAGE_KEYS.includes(name) ? name : "viz";
+  try { sessionStorage.setItem("campus-tab", page); } catch (_) {}
+  document.body.dataset.tab = page;
+  const menuPage = !TAB_ORDER.includes(page);
   document.querySelectorAll(".tab-btn").forEach((b) => {
-    const on = b.dataset.tab === name;
+    const on = b.dataset.tab === page && !menuPage;
     b.classList.toggle("active", on);
     b.setAttribute("aria-selected", on ? "true" : "false");
-    b.tabIndex = on ? 0 : -1;
+    b.tabIndex = menuPage ? (b.id === "tab-btn-viz" ? 0 : -1) : (on ? 0 : -1);
+  });
+  const moreBtn = $("btn-more");
+  if (moreBtn) moreBtn.classList.toggle("is-active", menuPage);
+  document.querySelectorAll(".more-menu__item").forEach((item) => {
+    if (item.dataset.tab === page) item.setAttribute("aria-current", "page");
+    else item.removeAttribute("aria-current");
   });
   document.querySelectorAll(".tab-panel").forEach((p) => {
-    p.classList.toggle("active", p.id === "tab-" + name);
-    p.hidden = p.id !== "tab-" + name;
+    p.classList.toggle("active", p.id === "tab-" + page);
+    p.hidden = p.id !== "tab-" + page;
   });
 }
+
+/* ---------- three-dot more menu ---------- */
+let moreOpen = false;
+function menuItems() { return MENU_ITEMS.map((id) => $(id)); }
+function menuFocus(dir) {
+  const items = menuItems();
+  const i = items.indexOf(document.activeElement);
+  const next = i < 0 ? (dir > 0 ? 0 : items.length - 1)
+    : dir > 0 ? (i + 1) % items.length : (i - 1 + items.length) % items.length;
+  items[next].focus();
+}
+function setMoreMenu(open) {
+  moreOpen = open;
+  $("more-menu").hidden = !open;
+  $("btn-more").setAttribute("aria-expanded", open ? "true" : "false");
+}
+function closeMoreMenu(returnFocus) {
+  if (!moreOpen) return;
+  setMoreMenu(false);
+  if (returnFocus) $("btn-more").focus();
+}
+function chooseMoreItem(item) {
+  const page = item.dataset.tab;
+  setMoreMenu(false);
+  selectTab(page);
+  const h1 = document.querySelector("#tab-" + page + " h1");
+  if (h1) h1.focus();
+}
+const moreBtn = $("btn-more");
+moreBtn.addEventListener("click", () => {
+  if (moreOpen) { closeMoreMenu(true); return; }
+  setMoreMenu(true);
+  menuFocus(1);
+});
+moreBtn.addEventListener("keydown", (event) => {
+  if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    event.preventDefault();
+    if (!moreOpen) { setMoreMenu(true); menuFocus(event.key === "ArrowDown" ? 1 : -1); }
+  }
+});
+$("more-menu").addEventListener("keydown", (event) => {
+  if (!moreOpen) return;
+  if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); menuFocus(event.key === "ArrowDown" ? 1 : -1); }
+  else if (event.key === "Home") { event.preventDefault(); menuItems()[0].focus(); }
+  else if (event.key === "End") { event.preventDefault(); menuItems()[menuItems().length - 1].focus(); }
+  else if (event.key === "Escape") { event.preventDefault(); closeMoreMenu(true); }
+  else if (event.key === "Tab") { setMoreMenu(false); }
+});
+const appbarMoreWrap = document.querySelector(".appbar__more");
+if (appbarMoreWrap) {
+  appbarMoreWrap.addEventListener("focusout", (event) => {
+    if (event.relatedTarget && !appbarMoreWrap.contains(event.relatedTarget)) setMoreMenu(false);
+  });
+}
+document.querySelectorAll(".more-menu__item").forEach((item) => {
+  item.addEventListener("click", () => chooseMoreItem(item));
+});
+document.addEventListener("click", (event) => {
+  if (!moreOpen) return;
+  if (event.target.closest(".appbar__more")) return;
+  setMoreMenu(false);
+});
+
+/* ---------- cross-page links ---------- */
+$("btn-goto-accounts").addEventListener("click", () => selectTab("accounts"));
+$("btn-goto-history").addEventListener("click", () => selectTab("history"));
 
 /* ============================================================
    TAB 1 — Assistant (minimal AI-chat layout + notices sidebar)
    ============================================================ */
 const chatLog = $("chat-log");
-const chatCol = $("ai-chat-col");
 const chatEmpty = $("chat-empty");
-const chatHistory = [];
-const MAX_CHAT_HISTORY = 24;
 
 /* Empty state shows the heading, composer and suggestion tiles; any message replaces it. */
 function syncEmptyState() {
   const empty = !chatLog.querySelector(".chat-msg");
-  chatCol.dataset.empty = empty ? "true" : "false";
   chatEmpty.hidden = !empty;
-  $("btn-new-chat").hidden = empty;
+  if (typeof updateComposerPlaceholder === "function") updateComposerPlaceholder();
 }
-/* True when the viewport is within 120px of the page bottom; measure it BEFORE the DOM grows. */
+/* True when the chat log is pinned near its bottom; measured BEFORE the DOM grows. */
 function isNearBottom() {
-  return window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 120;
+  return chatLog.scrollHeight - chatLog.scrollTop - chatLog.clientHeight <= 80;
 }
-/* Follows the stream only when forced or when the reader was already pinned to the bottom. */
+/* Follows the stream only when the chat panel is on screen and the reader was already pinned. */
 function scrollChatToEnd(force, pinned) {
-  if (document.body.dataset.tab !== "ai") return;
+  if ($("assistant-window").hidden || $("apanel-chat").hidden) return;
   if (!force && !pinned) return;
-  window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" });
+  chatLog.scrollTop = chatLog.scrollHeight;
 }
 
-function pushMsg(role, html) {
+function pushMsg(role, html, pageLabel) {
   const wrap = el("div", { class: "chat-msg " + role });
+  if (role === "user" && pageLabel) {
+    const from = el("div", { class: "msg-from" });
+    from.innerHTML = ico("file-text") + "<span>Asked from " + esc(pageLabel) + "</span>";
+    wrap.appendChild(from);
+  }
   const body = el("div", { class: "msg-body" });
   body.innerHTML = html;
   wrap.appendChild(body);
@@ -450,10 +530,12 @@ function setCount(id, n) {
 function setModeBadge(mode, live) {
   const label = live === true ? "Live" : live === false ? "Offline" : (mode || "unknown");
   const cls = live === true ? "mode-live" : live === false ? "mode-offline" : "mode-unknown";
-  ["ai-mode-badge", "ai-mode-inline"].forEach((id) => {
+  ["ai-mode-badge"].forEach((id) => {
     const badge = $(id);
-    badge.className = "mode-badge " + cls;
-    badge.querySelector(".mode-label").textContent = label;
+    if (!badge) return;
+    badge.className = "mode-badge mode-badge--ink " + cls;
+    const lab = badge.querySelector(".mode-label");
+    if (lab) lab.textContent = live === true ? "Live" : live === false ? "Offline" : (mode || "unknown");
     badge.title = mode || "AI engine mode";
   });
   $("ai-offline-note").classList.toggle("hidden", live !== false);
@@ -599,29 +681,100 @@ function addMsgActions(wrap, raw) {
   wrap.appendChild(row);
 }
 
-/* ---------- chat history persistence (text only, as before) ---------- */
-const CHAT_STORAGE_KEY = "campus-chat";
+/* ---------- chat persistence: up to 10 named conversations (sessionStorage) ---------- */
+const CHATS_KEY = "campus-chats";
+const ACTIVE_CHAT_KEY = "campus-chat-active";
+const OLD_CHAT_KEY = "campus-chat";
+const MAX_CONVERSATIONS = 10;
+const MAX_CHAT_HISTORY = 24;
+let chatHistory = [];      // items of the active conversation: {role, content, page}
+let activeChatId = "";     // "" while no conversation has been saved yet
 
-function saveChatHistory() {
+function currentPageLabel() {
+  const k = document.body.dataset.tab || "viz";
+  return (PAGE_PRESETS[k] || PAGE_PRESETS.viz).label;
+}
+function chatTitleOf(items) {
+  const first = (items || []).find((m) => m && m.role === "user");
+  const t = String(first ? first.content : "").trim();
+  return t.length > 60 ? t.slice(0, 59) + "\u2026" : (t || "New chat");
+}
+function loadStoredChats() {
+  let list = [];
+  try { const raw = sessionStorage.getItem(CHATS_KEY); const p = raw ? JSON.parse(raw) : null; if (Array.isArray(p)) list = p; } catch (_) {}
+  return list.filter((c) => c && typeof c === "object" && Array.isArray(c.items));
+}
+function storeChats(list) {
   try {
-    let items = chatHistory.slice();
+    let trimmed = list.slice(0, MAX_CONVERSATIONS);
     while (true) {
       try {
-        if (items.length === 0) sessionStorage.removeItem(CHAT_STORAGE_KEY);
-        else sessionStorage.setItem(CHAT_STORAGE_KEY, JSON.stringify(items));
+        if (trimmed.length) sessionStorage.setItem(CHATS_KEY, JSON.stringify(trimmed));
+        else sessionStorage.removeItem(CHATS_KEY);
         return;
       } catch (_) {
-        if (items.length === 0) return;
-        items = items.slice(2);
+        if (!trimmed.length) return;
+        trimmed = trimmed.slice(0, trimmed.length - 1);
       }
     }
   } catch (_) {}
 }
+function setActiveChatId(id) {
+  activeChatId = id || "";
+  try {
+    if (activeChatId) sessionStorage.setItem(ACTIVE_CHAT_KEY, activeChatId);
+    else sessionStorage.removeItem(ACTIVE_CHAT_KEY);
+  } catch (_) {}
+}
+/* Saves the current conversation (if it has messages) and keeps the list newest-first. */
+function saveCurrentChat() {
+  if (!chatHistory.length) return;
+  const list = loadStoredChats();
+  const id = activeChatId || ("chat-" + Date.now() + "-" + Math.floor(Math.random() * 1e6));
+  const idx = list.findIndex((c) => c.id === id);
+  const entry = {
+    id,
+    title: chatTitleOf(chatHistory),
+    page: currentPageLabel(),
+    updated: Date.now(),
+    items: chatHistory.map((m) => ({ role: m.role, content: m.content, page: m.page || "" }))
+  };
+  if (idx >= 0) list[idx] = entry; else list.unshift(entry);
+  list.sort((a, b) => (b.updated || 0) - (a.updated || 0));
+  storeChats(list);
+  setActiveChatId(id);
+}
+function saveChatHistory() { saveCurrentChat(); } // kept name: called after each turn
 
+function renderChatItems(items) {
+  chatLog.querySelectorAll(".chat-msg").forEach((n) => n.remove());
+  (items || []).forEach((m) => {
+    const wrap = pushMsg(m.role, m.role === "user" ? esc(m.content) : renderMarkdown(m.content), m.page || "");
+    wrap.classList.add("restored");
+    if (m.role === "user") wrap.dataset.prompt = m.content;
+    else addMsgActions(wrap, m.content);
+  });
+  syncEmptyState();
+  chatLog.scrollTop = chatLog.scrollHeight;
+}
+
+/* Loads the active conversation, migrating a legacy single-chat key once. */
 function restoreChatHistory() {
+  migrateOldChatKey();
+  let list = loadStoredChats();
+  let activeId = "";
+  try { activeId = sessionStorage.getItem(ACTIVE_CHAT_KEY) || ""; } catch (_) {}
+  let entry = list.find((c) => c.id === activeId);
+  if (!entry) return;
+  activeChatId = entry.id;
+  chatHistory = entry.items.map((m) => ({ role: m.role, content: m.content, page: m.page || "" }));
+  renderChatItems(chatHistory);
+}
+function migrateOldChatKey() {
   let raw = null;
-  try { raw = sessionStorage.getItem(CHAT_STORAGE_KEY); } catch (_) { return; }
+  try { raw = sessionStorage.getItem(OLD_CHAT_KEY); } catch (_) { return; }
   if (raw == null) return;
+  try { sessionStorage.removeItem(OLD_CHAT_KEY); } catch (_) {}
   let items = null;
   try {
     const parsed = JSON.parse(raw);
@@ -630,19 +783,13 @@ function restoreChatHistory() {
       items = parsed.slice(-MAX_CHAT_HISTORY);
     }
   } catch (_) {}
-  if (!items) {
-    try { sessionStorage.removeItem(CHAT_STORAGE_KEY); } catch (_) {}
-    return;
-  }
-  for (const m of items) {
-    chatHistory.push({ role: m.role, content: m.content });
-    const wrap = pushMsg(m.role, m.role === "user" ? esc(m.content) : renderMarkdown(m.content));
-    wrap.classList.add("restored");
-    if (m.role === "user") wrap.dataset.prompt = m.content;
-    else addMsgActions(wrap, m.content);
-  }
+  if (!items || !items.length) return;
+  const list = loadStoredChats();
+  const entry = { id: "chat-migrated", title: chatTitleOf(items), page: "", updated: Date.now(), items };
+  list.unshift(entry);
+  storeChats(list);
+  setActiveChatId(entry.id);
 }
-
 /* ---------- sending ---------- */
 async function sendChat(prompt) {
   const input = $("ai-chat-input");
@@ -652,7 +799,10 @@ async function sendChat(prompt) {
   autosizeComposer();
   send.disabled = true;
   $("btn-new-chat").disabled = true;
-  const userMsg = pushMsg("user", esc(prompt));
+  $("btn-chat-history").disabled = true;
+  closeChatHistoryMenu();
+  const pageLabel = currentPageLabel();
+  const userMsg = pushMsg("user", esc(prompt), pageLabel);
   userMsg.dataset.prompt = prompt;
   const turn = newAssistantTurn();
   scrollChatToEnd(true);
@@ -700,7 +850,7 @@ async function sendChat(prompt) {
     const res = await fetch(API_BASE + "/api/ai/chat/stream", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ prompt: prompt, history: chatHistory })
+      body: JSON.stringify({ prompt: prompt, history: chatHistory.map(({ role, content }) => ({ role, content })) })
     });
     if (!res.ok) {
       const errText = await res.text();
@@ -785,7 +935,7 @@ async function sendChat(prompt) {
     renderCitations(sources);
     renderToolActions(finalTools);
     hideExceptionBanner();
-    chatHistory.push({ role: "user", content: prompt });
+    chatHistory.push({ role: "user", content: prompt, page: pageLabel });
     chatHistory.push({ role: "assistant", content: finalAnswer });
     while (chatHistory.length > MAX_CHAT_HISTORY) {
       chatHistory.shift();
@@ -804,19 +954,22 @@ async function sendChat(prompt) {
   } finally {
     send.disabled = false;
     $("btn-new-chat").disabled = false;
-    input.focus();
+    $("btn-chat-history").disabled = false;
+    if (!$("assistant-window").hidden && !$("apanel-chat").hidden) input.focus();
   }
 }
 
-/* New chat: clear the transcript, history, stored copy and the sidebar panels; the empty state (heading + tiles) returns. */
+/* New chat: keep the current conversation in the past-chats list, then start an empty one. */
 function newChat() {
   if ($("ai-chat-send").disabled) return; // a stream is still running
+  saveCurrentChat();
   chatLog.querySelectorAll(".chat-msg").forEach((n) => n.remove());
-  chatHistory.length = 0;
-  try { sessionStorage.removeItem(CHAT_STORAGE_KEY); } catch (_) {}
+  chatHistory = [];
+  setActiveChatId("");
   renderCitations([]);
   renderToolActions([]);
   syncEmptyState();
+  renderChatHistoryMenu();
   $("ai-chat-input").focus();
 }
 $("btn-new-chat").addEventListener("click", newChat);
@@ -843,24 +996,256 @@ $("ai-chat-form").addEventListener("submit", (ev) => {
   const v = $("ai-chat-input").value.trim();
   if (v) sendChat(v);
 });
-document.querySelectorAll("#quick-chips [data-prompt]").forEach((c) => {
-  c.addEventListener("click", () => sendChat(c.dataset.prompt));
+document.addEventListener("click", (ev) => {
+  const tile = ev.target.closest && ev.target.closest("#quick-chips .suggest-tile[data-prompt]");
+  if (tile) sendChat(tile.dataset.prompt);
 });
 
-/* Sidebar panels: always open on desktop, closed <details> sections on mobile. */
-const sideMQ = window.matchMedia("(max-width: 760px)");
-function syncSidePanels() {
-  document.querySelectorAll(".side-panel").forEach((d) => {
-    d.open = !sideMQ.matches;
-    d.querySelector("summary").tabIndex = sideMQ.matches ? 0 : -1;
+/* ============================================================
+   Assistant floating window: launcher, hint, open/close,
+   page-aware presets, view tabs and the past-chats menu
+   ============================================================ */
+const assistantWindow = $("assistant-window");
+const HINT_KEY = "campus-assistant-hint";
+const OPEN_KEY = "campus-assistant-open";
+
+/* Page-aware presets: three suggestions per page, keyed by document.body.dataset.tab. */
+const PRESET_503020 = ["coin", "Am I on track with 50/30/20?", "Am I on track with the 50/30/20 budgeting rule this month? Show category breakdown."];
+const PRESET_PTPTN = ["building-bank", "How does PTPTN repayment work?", "How does PTPTN repayment work? Search the Malaysian finance knowledge base, explain when repayment starts, and cite the passage you used."];
+const PRESET_LHDN = ["receipt", "Which LHDN reliefs apply to me?", "Which LHDN lifestyle tax reliefs might apply to a Malaysian student? Cite the local material you use."];
+const PRESET_UNUSUAL = ["alert-triangle", "Anything unusual this month?", "Is any spending category more than 2x its average this month? Run the anomaly check and explain why."];
+const PRESET_FOOD = ["utensils", "How is my food budget doing?", "Audit my food budget and flag any anomalous expenses above twice the category average."];
+const PRESET_FOOD_AUDIT = ["utensils", "Audit my food spending", "Audit my food budget and flag any anomalous expenses above twice the category average."];
+const PAGE_PRESETS = {
+  viz: { label: "Overview", tiles: [PRESET_FOOD, PRESET_503020, PRESET_UNUSUAL] },
+  banking: { label: "Transfer", tiles: [
+    ["send", "How does DuitNow work?", "How do DuitNow QR and FPX transfers work with Malaysian e-wallets? Cite the local guide you use."],
+    PRESET_PTPTN,
+    ["arrows-shuffle", "Sync the DuitNow and TNG feed", "Sync the DuitNow / TNG e-wallet feed via MCP and tell me what changed."]
+  ] },
+  history: { label: "History", tiles: [
+    ["search", "What did I spend most on?", "Which spending category is highest this month? Show category breakdown."],
+    PRESET_UNUSUAL,
+    PRESET_FOOD_AUDIT
+  ] },
+  accounts: { label: "Accounts", tiles: [
+    ["wallet", "Which budget is closest to its limit?", "Which of my budgets is closest to its limit this month? Show category breakdown."],
+    PRESET_503020,
+    ["building-bank", "Where are my savings protected?", "How does PIDM deposit protection work for my savings? Cite the local guide you use."]
+  ] },
+  insights: { label: "Insights", tiles: [
+    ["coin", "Explain my cash flow", "Explain my cash flow this month using the 50/30/20 budgeting framework. Show category breakdown."],
+    PRESET_UNUSUAL,
+    PRESET_LHDN
+  ] },
+  demos: { label: "Demos", tiles: [PRESET_PTPTN, PRESET_503020, PRESET_LHDN] }
+};
+
+function pagePreset() {
+  return PAGE_PRESETS[document.body.dataset.tab] || PAGE_PRESETS.viz;
+}
+/* Rebuilds the suggestion list for the current page (only while the log is empty). */
+function renderPagePresets() {
+  const preset = pagePreset();
+  const label = $("page-suggest-label");
+  const grid = $("quick-chips");
+  if (label) {
+    label.innerHTML = ico("file-text") + "<span>Suggestions for <b>" + esc(preset.label) + "</b></span>";
+  }
+  if (!grid) return;
+  grid.innerHTML = "";
+  preset.tiles.forEach(([ic, text, prompt]) => {
+    const btn = el("button", { type: "button", class: "suggest-tile", "data-prompt": prompt, title: text });
+    btn.innerHTML = ico(ic) + '<span class="suggest-tile__label ellipsis">' + esc(text) + "</span>" + ico("chevron-right", "suggest-tile__chev");
+    grid.appendChild(btn);
   });
 }
-sideMQ.addEventListener("change", syncSidePanels);
-syncSidePanels();
-document.querySelectorAll(".side-panel > summary").forEach((s) => {
-  s.addEventListener("click", (ev) => { if (!sideMQ.matches) ev.preventDefault(); });
+function updateComposerPlaceholder() {
+  const input = $("ai-chat-input");
+  if (!input) return;
+  const hasChat = !!chatLog.querySelector(".chat-msg");
+  const preset = pagePreset();
+  input.placeholder = hasChat ? "Reply" : "Ask about " + preset.label.toLowerCase() + " or anything else";
+}
+
+/* ---------- open / close ---------- */
+function assistantWindowOpen() {
+  return !assistantWindow.hidden;
+}
+function openAssistant(opts) {
+  if (assistantWindowOpen()) return;
+  assistantWindow.hidden = false;
+  document.body.classList.add("assistant-sheet-open");
+  hideAssistantHint(true);
+  renderPagePresets();
+  updateComposerPlaceholder();
+  syncAssistantLauncher();
+  try { sessionStorage.setItem(OPEN_KEY, "1"); } catch (_) {}
+  if (!(opts && opts.noFocus)) $("ai-chat-input").focus();
+}
+function closeAssistant() {
+  if (!assistantWindowOpen()) return;
+  assistantWindow.hidden = true;
+  document.body.classList.remove("assistant-sheet-open");
+  closeChatHistoryMenu();
+  syncAssistantLauncher();
+  try { sessionStorage.removeItem(OPEN_KEY); } catch (_) {}
+  $("btn-assistant").focus();
+}
+function syncAssistantLauncher() {
+  const btn = $("btn-assistant");
+  const open = assistantWindowOpen();
+  btn.setAttribute("aria-expanded", open ? "true" : "false");
+  btn.querySelector(".assistant-fab__label").textContent = open ? "Close" : "Assistant";
+  btn.querySelector(".assistant-fab__ico").innerHTML = '<svg class="i" aria-hidden="true"><use href="icons.svg#i-' + (open ? "x" : "sparkle") + '"/></svg>';
+  const badge = $("assistant-unread-badge");
+  if (badge) badge.classList.toggle("hidden", open || !badge.textContent || badge.textContent === "0");
+}
+$("btn-assistant").addEventListener("click", () => {
+  if (assistantWindowOpen()) closeAssistant(); else openAssistant();
+});
+$("btn-assistant-close").addEventListener("click", closeAssistant);
+document.addEventListener("keydown", (ev) => {
+  if (ev.key !== "Escape") return;
+  const pc = $("preview-card"); if (pc && pc.contains(document.activeElement)) { closePreview(); selectAssistantView("notices", true); return; }
+  if (!$("chat-history-menu").hidden) { closeChatHistoryMenu(); $("btn-chat-history").focus(); return; }
+  if (assistantWindowOpen() && assistantWindow.contains(document.activeElement)) closeAssistant();
 });
 
+/* ---------- hint bubble ---------- */
+function hideAssistantHint(persist) {
+  const hint = $("assistant-hint");
+  if (hint) hint.hidden = true;
+  if (persist) { try { localStorage.setItem(HINT_KEY, "off"); } catch (_) {} }
+}
+$("assistant-hint-close").addEventListener("click", () => hideAssistantHint(true));
+function maybeShowAssistantHint() {
+  const hint = $("assistant-hint");
+  if (!hint) return;
+  let off = false;
+  try { off = localStorage.getItem(HINT_KEY) === "off"; } catch (_) {}
+  let open = false;
+  try { open = sessionStorage.getItem(OPEN_KEY) === "1"; } catch (_) {}
+  hint.hidden = off || open;
+}
+maybeShowAssistantHint();
+tuckHint();
+
+/* Tuck the hint aside while it overlaps the persistence bar so it never covers it. */
+function tuckHint() {
+  const hintEl = $("assistant-hint");
+  const barEl = $("persistence-bar");
+  if (!hintEl || !barEl) return;
+  const a = hintEl.getBoundingClientRect();
+  const b = barEl.getBoundingClientRect();
+  const overlaps = a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+  hintEl.classList.toggle("is-tucked", !hintEl.hidden && overlaps);
+}
+window.addEventListener("scroll", tuckHint, { passive: true });
+window.addEventListener("resize", tuckHint, { passive: true });
+if (typeof ResizeObserver === "function") new ResizeObserver(() => tuckHint()).observe(document.body);
+
+/* ---------- view tabs (Chat / Notices / Sources / Tools) ---------- */
+const VIEW_ORDER = ["chat", "notices", "sources", "tools"];
+function selectAssistantView(name, focus) {
+  if (!VIEW_ORDER.includes(name)) return;
+  VIEW_ORDER.forEach((v) => {
+    const tab = $("atab-" + v);
+    const panel = $("apanel-" + v);
+    if (!tab || !panel) return;
+    const on = v === name;
+    tab.classList.toggle("active", on);
+    tab.setAttribute("aria-selected", on ? "true" : "false");
+    tab.tabIndex = on ? 0 : -1;
+    panel.hidden = !on;
+  });
+  if (focus) $("atab-" + name).focus();
+}
+VIEW_ORDER.forEach((v) => {
+  const tab = $("atab-" + v);
+  if (!tab) return;
+  tab.addEventListener("click", () => selectAssistantView(v));
+  tab.addEventListener("keydown", (ev) => {
+    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(ev.key)) return;
+    ev.preventDefault();
+    const n = VIEW_ORDER.length;
+    const i = VIEW_ORDER.indexOf(v);
+    const next = ev.key === "Home" ? 0
+      : ev.key === "End" ? n - 1
+      : ev.key === "ArrowRight" ? (i + 1) % n
+      : (i - 1 + n) % n;
+    selectAssistantView(VIEW_ORDER[next], true);
+  });
+});
+
+/* ---------- past chats menu ---------- */
+function renderChatHistoryMenu() {
+  const menu = $("chat-history-menu");
+  if (!menu) return;
+  menu.innerHTML = "";
+  const list = loadStoredChats();
+  if (!list.length) {
+    menu.appendChild(el("div", { class: "chat-history-empty side-empty" }, "No earlier chats"));
+    return;
+  }
+  list.forEach((c) => {
+    const row = el("button", { type: "button", class: "chat-history-row", role: "menuitem", title: c.title || "" });
+    if (c.id === activeChatId) row.classList.add("is-active");
+    row.appendChild(el("span", { class: "chat-history-row__title ellipsis" }, c.title || "New chat"));
+    row.addEventListener("click", () => {
+      loadConversation(c.id);
+      closeChatHistoryMenu();
+      $("ai-chat-input").focus();
+    });
+    menu.appendChild(row);
+  });
+}
+function toggleChatHistoryMenu() {
+  const menu = $("chat-history-menu");
+  if (!menu) return;
+  if (menu.hidden) {
+    renderChatHistoryMenu();
+    menu.hidden = false;
+    $("btn-chat-history").setAttribute("aria-expanded", "true");
+    const first = menu.querySelector("button");
+    if (first) first.focus();
+  } else {
+    closeChatHistoryMenu();
+  }
+}
+function closeChatHistoryMenu() {
+  const menu = $("chat-history-menu");
+  if (!menu || menu.hidden) return;
+  menu.hidden = true;
+  $("btn-chat-history").setAttribute("aria-expanded", "false");
+}
+$("btn-chat-history").addEventListener("click", toggleChatHistoryMenu);
+document.addEventListener("click", (ev) => {
+  const menu = $("chat-history-menu");
+  if (!menu || menu.hidden) return;
+  if (!menu.contains(ev.target) && ev.target !== $("btn-chat-history") && !$("btn-chat-history").contains(ev.target)) closeChatHistoryMenu();
+});
+/* Loads a stored conversation into the log (blocked while a stream runs). */
+function loadConversation(id) {
+  if ($("ai-chat-send").disabled) return; // a stream is still running
+  const entry = loadStoredChats().find((c) => c.id === id);
+  if (!entry) return;
+  saveCurrentChat();
+  activeChatId = entry.id;
+  setActiveChatId(entry.id);
+  chatHistory = entry.items.map((m) => ({ role: m.role, content: m.content, page: m.page || "" }));
+  renderChatItems(chatHistory);
+  renderChatHistoryMenu();
+}
+
+/* Page switch while the window is open: refresh presets + placeholder. */
+const selectTabInner = selectTab;
+selectTab = function (name) {
+  selectTabInner(name);
+  renderPagePresets();
+  updateComposerPlaceholder();
+  tuckHint();
+};
 /* ============================================================
    Proactive assistant — inbox, unread badge, what-if previews
    (thin client: all decisions and math live in the Java backend)
@@ -869,8 +1254,9 @@ let assistantFeedCache = [];
 
 function updateUnreadBadge(unread) {
   const badge = $("assistant-unread-badge");
+  if (!badge) return;
   badge.textContent = unread > 9 ? "9+" : String(unread);
-  badge.classList.toggle("hidden", !unread);
+  badge.classList.toggle("hidden", !unread || assistantWindowOpen());
   badge.setAttribute("aria-label", unread + " unread assistant messages");
 }
 
@@ -957,7 +1343,7 @@ function renderAssistantInbox(feed) {
     const actions = el("div", { class: "notice__actions" });
     if (m.transactionId) {
       const view = el("button", { type: "button", class: "link-btn" }, "View entry");
-      view.addEventListener("click", () => revealTransaction(m.transactionId));
+      view.addEventListener("click", () => { if (window.matchMedia("(max-width: 760px)").matches) closeAssistant(); revealTransaction(m.transactionId); });
       actions.appendChild(view);
     }
     if (d.category && d.limit && !d.over) {
@@ -1030,7 +1416,7 @@ async function revealTransaction(txId) {
   $("tx-filter-q").value = txId;
   txFilterState = { accountId: "", category: "", type: "", q: txId, sortBy: "date", order: "desc" };
   updateMonthHeading();
-  selectTab("viz");
+  selectTab("history");
   await refreshAll();
   const row = document.querySelector('#transactions-tbody [data-transaction-id="' + CSS.escape(txId) + '"]');
   if (row) {
@@ -1091,7 +1477,7 @@ function openPreview(message) {
     }
   });
   $("preview-close").addEventListener("click", closePreview);
-  $("panel-notices").open = true;
+  selectAssistantView("notices");
   card.scrollIntoView({ block: "nearest" });
   form.elements.amount.focus();
 }
@@ -1100,7 +1486,7 @@ function closePreview() {
   if (existing) existing.remove();
 }
 document.addEventListener("keydown", (ev) => {
-  if (ev.key === "Escape") closePreview();
+  if (ev.key === "Escape") { const pc = $("preview-card"); if (pc && pc.contains(document.activeElement)) closePreview(); }
 });
 
 /* Compact notice next to the saved transaction (stays on the Ledger tab). */
@@ -1120,9 +1506,8 @@ async function pollForAssistantAlert(afterTxId) {
     notice.appendChild(document.createTextNode(" " + (match.title || "Assistant alert") + " " + (match.data && match.data.daily ? "RM" + match.data.remaining + " left · RM" + match.data.daily + "/day " : "")));
     const open = el("button", { class: "btn btn-ghost btn-small" }, "Open");
     open.addEventListener("click", () => {
-      selectTab("ai");
-      const panel = $("panel-notices");
-      if (panel) panel.open = true;
+      openAssistant();
+      selectAssistantView("notices", true);
       const row = Array.from(document.querySelectorAll("#assistant-inbox .notice"))
         .find((n) => n.dataset.noticeId === String(match.id));
       if (row) {
@@ -1404,6 +1789,7 @@ function budgetCard(b, info) {
 }
 
 function openBudgetForCategory(category) {
+  selectTab("accounts");
   $("btn-add-budget").click();
   const form = $("budget-form");
   form.elements.category.value = category || "";
@@ -1932,6 +2318,7 @@ function renderTransactionsTable(txs) {
         $("tx-filter-q").value = savedTransaction.id;
         txFilterState = {accountId:"", category:"", type:"", q:savedTransaction.id, sortBy:"date", order:"desc"};
         updateMonthHeading();
+        selectTab("history");
         await refreshAll();
         tb.scrollIntoView({block:"center"});
       });
@@ -2449,6 +2836,12 @@ async function refreshAll() {
 async function boot() {
   initInlineValidation();
   restoreChatHistory();
+  renderPagePresets();
+  renderChatHistoryMenu();
+  let assistantOpen = false;
+  try { assistantOpen = sessionStorage.getItem(OPEN_KEY) === "1"; } catch (_) {}
+  if (assistantOpen) openAssistant({ noFocus: true });
+  else syncAssistantLauncher();
   $("ledger-month").value = localToday().slice(0,7);
   updateMonthHeading();
   const today = new Date();
@@ -2456,7 +2849,7 @@ async function boot() {
   let initialTab = "viz";
   try {
     const saved = sessionStorage.getItem("campus-tab");
-    if (TAB_ORDER.includes(saved)) initialTab = saved;
+    if (PAGE_KEYS.includes(saved)) initialTab = saved;
   } catch (_) {}
   selectTab(initialTab);
   await refreshAll();
@@ -2473,6 +2866,7 @@ function updateMonthHeading() {
   const value = $("ledger-month").value;
   if (!value) return;
   $("month-title").textContent = monthLabel(value);
+  $("history-month-title").textContent = monthLabel(value);
 }
 function changeLedgerMonth() {
   if (!$("ledger-month").value) return;
@@ -2490,6 +2884,8 @@ function shiftMonth(delta) {
 $("ledger-month").addEventListener("change", changeLedgerMonth);
 $("btn-month-prev").addEventListener("click", () => shiftMonth(-1));
 $("btn-month-next").addEventListener("click", () => shiftMonth(1));
+$("history-month-prev").addEventListener("click", () => shiftMonth(-1));
+$("history-month-next").addEventListener("click", () => shiftMonth(1));
 $("retry-spending").addEventListener("click", refreshAnalytics);
 $("banking-task").addEventListener("change", event => applyBankingTask(event.target.value));
 document.querySelectorAll(".bank-nav__btn").forEach((btn) => btn.addEventListener("click", () => setBankingTask(btn.dataset.task)));
@@ -2544,78 +2940,79 @@ function renderPersonaChip(data) {
 
 const plural = (n, word) => `${n} ${word}${Number(n) === 1 ? "" : "s"}`;
 
+function personaInitials(name) {
+  const words = String(name || '').trim().split(/\s+/).filter(Boolean).slice(0, 2);
+  const text = words.map(w => w.charAt(0).toUpperCase()).join('');
+  return text || '?';
+}
+
 function renderPersonaCards(data) {
   const grid = $("persona-grid");
   grid.textContent = "";
   for (const p of data.personas || []) {
     const active = p.id === data.active;
-    const card = document.createElement("article");
-    card.className = "bank-card persona-card persona-card--" + String(p.id).replace(/[^a-z0-9-]/gi, "") + (active ? " is-active" : "");
-    card.style.setProperty("--card-ratio", "2.1");
+    const row = document.createElement("article");
+    row.className = "persona-row persona-row--" + String(p.id).replace(/[^a-z0-9-]/gi, "") + (active ? " is-active" : "");
 
-    const top = document.createElement("div");
-    top.className = "bank-card__top";
+    const swatch = document.createElement("span");
+    swatch.className = "persona-row__swatch";
+    swatch.setAttribute("aria-hidden", "true");
+    swatch.textContent = personaInitials(p.name);
+
+    const text = document.createElement("div");
+    text.className = "persona-row__text";
     const name = document.createElement("h3");
-    name.className = "persona-card__name";
-    name.textContent = p.name;
+    name.className = "persona-row__name";
+    const nameLabel = document.createElement("span");
+    nameLabel.className = "persona-row__label";
+    nameLabel.textContent = p.name;
+    name.append(nameLabel);
     name.title = p.description ? `${p.name}: ${p.description}` : p.name;
-    const head = document.createElement("div");
-    head.className = "persona-card__head";
-    head.append(name);
-    if (p.description) {
-      const desc = document.createElement("p");
-      desc.className = "persona-card__desc";
-      desc.textContent = p.description;
-      desc.title = p.description;
-      head.append(desc);
-    }
-    top.append(head);
+    text.append(name);
     if (active) {
       const pill = document.createElement("span");
-      pill.className = "persona-card__loaded";
+      pill.className = "persona-row__loaded";
       pill.textContent = "loaded";
-      top.append(pill);
+      name.append(pill);
     }
-
-    const mid = document.createElement("div");
-    mid.className = "bank-card__mid";
-    const chip = document.createElement("span");
-    chip.className = "bank-card__chip";
-    chip.setAttribute("aria-hidden", "true");
-    chip.innerHTML = "<span></span><span></span><span></span><span></span><span></span><span></span>";
-    mid.append(chip);
-    // The personas API supplies no opening total, so no balance figure is rendered here.
-
-    const foot = document.createElement("div");
-    foot.className = "persona-card__foot";
-    const stats = document.createElement("span");
-    stats.className = "persona-card__stats ellipsis";
+    if (p.description) {
+      const desc = document.createElement("p");
+      desc.className = "persona-row__desc";
+      desc.textContent = p.description;
+      desc.title = p.description;
+      text.append(desc);
+    }
+    const stats = document.createElement("p");
+    stats.className = "persona-row__stats";
     const parts = [];
     // Counts are read from the persona's files, so a persona that is not materialised yet reports 0: omit them then.
     if (p.materialised !== false || p.accounts > 0) {
       if (Number.isFinite(p.accounts)) parts.push(plural(p.accounts, "account"));
       if (Number.isFinite(p.budgets)) parts.push(plural(p.budgets, "budget"));
     }
-    stats.textContent = parts.join(" · ");
+    if (parts.length) {
+      stats.textContent = parts.join(" \u00b7 ");
+      text.append(stats);
+    }
+
     const btn = document.createElement("button");
     btn.type = "button";
     btn.dataset.personaBtn = p.id;
     if (active) {
-      btn.className = "persona-card__btn persona-card__btn--outline";
+      btn.className = "persona-row__btn persona-row__btn--reset";
       btn.textContent = "Reset";
       btn.setAttribute("aria-label", `Reset ${p.name}`);
       btn.title = "Rebuild this demo from its factory template";
       btn.addEventListener("click", () => showPersonaConfirm(p, btn));
     } else {
-      btn.className = "persona-card__btn";
+      btn.className = "persona-row__btn";
       btn.textContent = "Load";
       btn.setAttribute("aria-label", `Load ${p.name}`);
       btn.addEventListener("click", () => activatePersona(p));
     }
-    foot.append(stats, btn);
 
-    card.append(top, mid, foot);
-    grid.append(card);
+    row.append(swatch, text, btn);
+    grid.append(row);
   }
 }
 
@@ -2894,7 +3291,7 @@ function renderDirectorLog(entries, pendingNow) {
 
 /** Deep-link: reuse the app's own transaction reveal; a 404 means the entry belongs to another persona. */
 async function jumpToTransaction(txId) {
-  if (typeof revealTransaction !== "function") { selectTab("viz"); return; }
+  if (typeof revealTransaction !== "function") { selectTab("history"); return; }
   try {
     await api("GET", "/api/transactions/" + encodeURIComponent(txId));
   } catch (e) {
@@ -2969,11 +3366,13 @@ setInterval(() => { if (personaActive) refreshDirector(); }, 5000);
 refreshPersonas();
 
 $("btn-first-account").addEventListener("click", () => {
+  selectTab("accounts");
   $("btn-add-account").click();
   $("account-form").scrollIntoView({block:"center"});
   $("account-form").elements.id.focus();
 });
 $("btn-budget-shortcut").addEventListener("click", () => {
+  selectTab("accounts");
   $("budget-management-title").focus();
   $("budget-management-title").scrollIntoView({block:"center"});
 });

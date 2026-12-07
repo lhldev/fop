@@ -22,12 +22,30 @@
     <span aria-hidden="true">·</span>
     <button type="button" id="btn-chip-restore" class="appbar__demo-restore" title="Return to your own ledger">Return to my data</button>
   </span>
-  <div class="appbar__nav" role="tablist" aria-label="Your finances">
-    <button id="tab-btn-viz" class="tab-btn active" data-tab="viz" role="tab" aria-controls="tab-viz" aria-selected="true" type="button">Ledger</button>
-    <button id="tab-btn-ai" class="tab-btn" data-tab="ai" role="tab" aria-controls="tab-ai" aria-selected="false" tabindex="-1" type="button">Assistant<span id="assistant-unread-badge" class="unread-badge hidden" aria-label="unread assistant messages">0</span></button>
-    <button id="tab-btn-banking" class="tab-btn" data-tab="banking" role="tab" aria-controls="tab-banking" aria-selected="false" tabindex="-1" type="button">Banking</button>
-    <button id="tab-btn-demos" class="tab-btn" data-tab="demos" role="tab" aria-controls="tab-demos" aria-selected="false" tabindex="-1" type="button">Demos</button>
-  </div>
+  <nav class="appbar__navwrap" aria-label="Pages">
+    <div class="appbar__nav" role="tablist" aria-label="Your finances">
+      <button id="tab-btn-viz" class="tab-btn active" data-tab="viz" role="tab" aria-controls="tab-viz" aria-selected="true" type="button">Overview</button>
+      <button id="tab-btn-banking" class="tab-btn" data-tab="banking" role="tab" aria-controls="tab-banking" aria-selected="false" tabindex="-1" type="button">Transfer</button>
+      <button id="tab-btn-history" class="tab-btn" data-tab="history" role="tab" aria-controls="tab-history" aria-selected="false" tabindex="-1" type="button">History</button>
+    </div>
+    <div class="appbar__more">
+      <button id="btn-more" class="more-btn" type="button" aria-label="More pages" aria-haspopup="menu" aria-expanded="false" aria-controls="more-menu">
+        <svg class="i i-20" aria-hidden="true"><use href="icons.svg#i-dots"/></svg>
+      </button>
+      <div id="more-menu" class="more-menu" role="menu" aria-label="More pages" hidden>
+        <button id="menu-accounts" class="more-menu__item" type="button" role="menuitem" data-tab="accounts">
+          <svg class="i" aria-hidden="true"><use href="icons.svg#i-wallet"/></svg><span>Accounts</span><small>and budgets</small>
+        </button>
+        <button id="menu-insights" class="more-menu__item" type="button" role="menuitem" data-tab="insights">
+          <svg class="i" aria-hidden="true"><use href="icons.svg#i-coin"/></svg><span>Insights</span>
+        </button>
+        <hr class="more-menu__rule">
+        <button id="menu-demos" class="more-menu__item" type="button" role="menuitem" data-tab="demos">
+          <svg class="i" aria-hidden="true"><use href="icons.svg#i-users"/></svg><span>Demos</span><small>personas</small>
+        </button>
+      </div>
+    </div>
+  </nav>
 </header>
 
 <!-- ============ Exception banner (class, HTTP status, message) ============ -->
@@ -37,86 +55,87 @@
 </div>
 
 <main id="workspaces" class="app-main" tabindex="-1">
-  <!-- ============ TAB 1: AI Financial Harness ============ -->
-  <section id="tab-ai" class="tab-panel" hidden role="tabpanel" aria-labelledby="tab-btn-ai">
+  <!-- ============ Assistant floating window (was Tab 1: AI Financial Harness) ============ -->
+  <section id="assistant-window" class="assistant-window" role="dialog" aria-modal="false" aria-labelledby="assistant-title" hidden>
     <h1 class="sr-only">Assistant</h1>
-
-    <div class="ai-layout">
-      <div id="ai-chat-col" class="ai-chat-col" data-empty="true">
+    <header class="assistant-head">
+      <span class="assistant-head__ico" aria-hidden="true"><svg class="i" aria-hidden="true"><use href="icons.svg#i-sparkle"/></svg></span>
+      <h2 id="assistant-title">Assistant</h2>
+      <span id="ai-mode-badge" class="mode-badge mode-unknown" title="AI engine mode"><span class="mode-dot" aria-hidden="true"></span><span class="mode-label">Checking</span></span>
+      <span class="assistant-head__actions">
+        <button type="button" class="assistant-head__btn" id="btn-chat-history" aria-label="Past chats" aria-expanded="false" aria-controls="chat-history-menu" title="Past chats"><svg class="i" aria-hidden="true"><use href="icons.svg#i-chevron-down"/></svg></button>
+        <button type="button" class="assistant-head__btn" id="btn-new-chat" aria-label="New chat" title="New chat"><svg class="i" aria-hidden="true"><use href="icons.svg#i-plus"/></svg></button>
+        <button type="button" class="assistant-head__btn" id="btn-assistant-close" aria-label="Close assistant" title="Close"><svg class="i" aria-hidden="true"><use href="icons.svg#i-x"/></svg></button>
+      </span>
+    </header>
+    <nav class="assistant-views" role="tablist" aria-label="Assistant views">
+      <button type="button" class="view-tab active" id="atab-chat" role="tab" aria-controls="apanel-chat" aria-selected="true">Chat</button>
+      <button type="button" class="view-tab" id="atab-notices" role="tab" aria-controls="apanel-notices" aria-selected="false" tabindex="-1">Notices<span id="notice-count" class="count-badge num" hidden>0</span></button>
+      <button type="button" class="view-tab" id="atab-sources" role="tab" aria-controls="apanel-sources" aria-selected="false" tabindex="-1">Sources<span id="source-count" class="count-badge count-badge--soft num" hidden>0</span></button>
+      <button type="button" class="view-tab" id="atab-tools" role="tab" aria-controls="apanel-tools" aria-selected="false" tabindex="-1">Tools<span id="tool-count" class="count-badge count-badge--soft num" hidden>0</span></button>
+    </nav>
+    <div class="assistant-body">
+      <div class="apanel" id="apanel-chat" role="tabpanel" aria-labelledby="atab-chat">
         <div id="chat-log" class="chat-log" aria-live="polite">
           <div id="chat-empty" class="chat-empty">
             <h2 class="chat-empty__title">What would you like to know?</h2>
-            <p class="chat-empty__sub">Answers use your ledger, the Campus Ledger tools and six Malaysian finance guides. <span id="ai-mode-inline" class="mode-badge mode-unknown"><span class="mode-dot" aria-hidden="true"></span><span class="mode-label">Checking</span></span></p>
+            <p class="chat-empty__sub">Answers use your ledger, the Campus Ledger tools and six Malaysian finance guides.</p>
+            <div class="chat-empty__spacer" aria-hidden="true"></div>
+            <p class="page-suggest-label" id="page-suggest-label"></p>
+            <div class="suggest-grid" id="quick-chips" role="group" aria-label="Suggested questions"></div>
           </div>
         </div>
-
         <div class="composer-dock">
-          <div id="ai-offline-note" class="offline-note hidden" role="status">The assistant model is unreachable, so answers come from the offline fallback.</div>
-          <!-- Presets: 2x2 tiles under the composer while empty; one scrolling chip row (with New chat) above it once a chat exists. -->
-          <div class="chip-bar">
-            <button type="button" id="btn-new-chat" class="icon-btn chip-bar__new" aria-label="New chat" title="New chat" hidden><svg class="i" aria-hidden="true"><use href="icons.svg#i-plus"/></svg></button>
-            <div class="suggest-grid" id="quick-chips" role="group" aria-label="Suggested questions">
-              <button type="button" class="suggest-tile" data-prompt="Sync the DuitNow / TNG e-wallet feed via MCP and tell me what changed."><svg class="i" aria-hidden="true"><use href="icons.svg#i-arrows-shuffle"/></svg><span>Import the DuitNow and TNG feed</span></button>
-              <button type="button" class="suggest-tile" data-prompt="Audit my food budget and flag any anomalous expenses above twice the category average."><svg class="i" aria-hidden="true"><use href="icons.svg#i-utensils"/></svg><span>Audit my food budget</span></button>
-              <button type="button" class="suggest-tile" data-prompt="How does PTPTN repayment work? Search the Malaysian finance knowledge base, explain when repayment starts, and cite the passage you used."><svg class="i" aria-hidden="true"><use href="icons.svg#i-school"/></svg><span>How does PTPTN repayment work?</span></button>
-              <button type="button" class="suggest-tile" data-prompt="Am I on track with the 50/30/20 budgeting rule this month? Show category breakdown."><svg class="i" aria-hidden="true"><use href="icons.svg#i-coin"/></svg><span>Am I on track with 50/30/20?</span></button>
-              <button type="button" class="suggest-tile" data-prompt="Which LHDN lifestyle tax reliefs might apply to a Malaysian student? Cite the local material you use."><svg class="i" aria-hidden="true"><use href="icons.svg#i-receipt"/></svg><span>Ask about LHDN reliefs</span></button>
-            </div>
-          </div>
+          <p id="ai-offline-note" class="offline-note hidden" role="status">The assistant model is unreachable, so answers come from the offline fallback.</p>
           <form id="ai-chat-form" class="composer" autocomplete="off">
             <label class="sr-only" for="ai-chat-input">Your question</label>
             <textarea id="ai-chat-input" rows="1" maxlength="500" placeholder="Ask about your money"></textarea>
             <span id="ai-char-count" class="composer__count num hidden" aria-live="polite"></span>
             <button type="submit" class="composer__send" id="ai-chat-send" aria-label="Send"><svg class="i" aria-hidden="true"><use href="icons.svg#i-arrow-up"/></svg></button>
           </form>
-          <p class="composer-foot"><span>Simulated ledger. Not financial advice.</span> <span id="ai-mode-badge" class="mode-badge mode-unknown" title="AI engine mode"><span class="mode-dot" aria-hidden="true"></span><span class="mode-label">Checking</span></span></p>
+          <p class="composer-foot"><span>Simulated ledger. Not financial advice.</span></p>
         </div>
       </div>
-
-      <aside class="ai-side-col" aria-label="Notices, sources and tool activity">
-        <details class="side-panel" id="panel-notices" open>
-          <summary><h2 class="side-title">Notices</h2><span id="notice-count" class="count-badge num" hidden>0</span><svg class="i side-chev" aria-hidden="true"><use href="icons.svg#i-chevron-down"/></svg></summary>
-          <div class="side-body">
-            <div class="notice-tools"><button type="button" id="btn-assistant-settings" class="pill-btn" aria-expanded="false" aria-controls="assistant-settings-form">Reviews</button></div>
-            <form id="assistant-settings-form" class="review-switches hidden" aria-label="Review settings">
-              <label class="switch-row"><span>Weekly review</span><input type="checkbox" role="switch" class="switch" id="pref-weekly"></label>
-              <label class="switch-row"><span>Monthly review</span><input type="checkbox" role="switch" class="switch" id="pref-monthly"></label>
-              <span id="assistant-settings-hint" class="side-hint muted" role="status"></span>
-            </form>
-            <div id="preview-slot"></div>
-            <ul id="assistant-inbox" class="notice-list" aria-live="polite" aria-label="Assistant messages">
-              <li class="side-empty">No notices. Budgets and unusual spending show up here.</li>
-            </ul>
-            <div class="side-foot"><button type="button" id="btn-mark-all-read" class="link-btn" hidden>Mark all read</button></div>
-          </div>
-        </details>
-
-        <details class="side-panel" id="panel-sources" open>
-          <summary><h2 class="side-title">Sources</h2><span id="source-count" class="count-badge count-badge--soft num" hidden>0</span><svg class="i side-chev" aria-hidden="true"><use href="icons.svg#i-chevron-down"/></svg></summary>
-          <div class="side-body">
-            <ol id="knowledge-citations" class="citation-list">
-              <li class="side-empty">Sources appear after an answer that cites the guides.</li>
-            </ol>
-          </div>
-        </details>
-
-        <details class="side-panel" id="panel-tools" open>
-          <summary><h2 class="side-title">Tool activity</h2><span id="tool-count" class="count-badge count-badge--soft num" hidden>0</span><svg class="i side-chev" aria-hidden="true"><use href="icons.svg#i-chevron-down"/></svg></summary>
-          <div class="side-body">
-            <ul id="mcp-activity" class="tool-list">
-              <li class="side-empty">No tools used yet.</li>
-            </ul>
-          </div>
-        </details>
-      </aside>
+      <div class="apanel" id="apanel-notices" role="tabpanel" aria-labelledby="atab-notices" hidden>
+        <div class="apanel__inner">
+          <div class="notice-tools"><button type="button" id="btn-assistant-settings" class="pill-btn" aria-expanded="false" aria-controls="assistant-settings-form">Reviews</button></div>
+          <form id="assistant-settings-form" class="review-switches hidden" aria-label="Review settings">
+            <label class="switch-row"><span>Weekly review</span><input type="checkbox" role="switch" class="switch" id="pref-weekly"></label>
+            <label class="switch-row"><span>Monthly review</span><input type="checkbox" role="switch" class="switch" id="pref-monthly"></label>
+            <span id="assistant-settings-hint" class="side-hint muted" role="status"></span>
+          </form>
+          <div id="preview-slot"></div>
+          <ul id="assistant-inbox" class="notice-list" aria-live="polite" aria-label="Assistant messages">
+            <li class="side-empty">No notices. Budgets and unusual spending show up here.</li>
+          </ul>
+          <div class="side-foot"><button type="button" id="btn-mark-all-read" class="link-btn" hidden>Mark all read</button></div>
+        </div>
+      </div>
+      <div class="apanel" id="apanel-sources" role="tabpanel" aria-labelledby="atab-sources" hidden>
+        <div class="apanel__inner">
+          <ol id="knowledge-citations" class="citation-list">
+            <li class="side-empty">Sources appear after an answer that cites the guides.</li>
+          </ol>
+        </div>
+      </div>
+      <div class="apanel" id="apanel-tools" role="tabpanel" aria-labelledby="atab-tools" hidden>
+        <div class="apanel__inner">
+          <ul id="mcp-activity" class="tool-list">
+            <li class="side-empty">No tools used yet.</li>
+          </ul>
+        </div>
+      </div>
     </div>
+    <div id="chat-history-menu" class="chat-history-menu" role="menu" aria-label="Past chats" hidden></div>
   </section>
+  <!-- ============ TAB: Ledger (Overview) ============ -->
+  <div id="save-feedback" class="save-feedback hidden" role="status"></div>
+  <div id="assistant-notice" class="assistant-notice hidden" role="status" aria-label="Assistant alert"></div>
 
-  <!-- ============ TAB: Ledger ============ -->
-  <section id="tab-viz" class="tab-panel active" role="tabpanel" aria-labelledby="tab-btn-viz">
-    <h1 class="sr-only">Ledger</h1>
+  <section id="tab-viz" class="tab-panel active" role="tabpanel" aria-labelledby="overview-page-title">
+    <h1 class="sr-only" id="overview-page-title" tabindex="-1">Overview</h1>
 
-    <div class="hero on-ink">
+    <div class="hero">
       <div class="header-grid">
         <section class="header-panel nw-panel" aria-label="Net worth summary">
           <div class="nw-panel__head">
@@ -143,21 +162,18 @@
             <div class="flow-row__top"><span class="flow-row__name">Out</span><span class="flow-row__val flow-row__val--out num" id="stat-expense" aria-live="polite">Loading…</span></div>
             <div class="flow-track" aria-hidden="true"><div class="flow-fill flow-fill--out" id="flow-out-bar"></div></div>
           </div>
-          <button type="button" class="flagged-link hidden" id="flagged-entry"></button>
           <button type="button" id="btn-add-expense" class="header-add-btn"><svg class="i" aria-hidden="true"><use href="icons.svg#i-plus"/></svg>Add expense</button>
+          <button type="button" class="flagged-link hidden" id="flagged-entry"></button>
         </section>
       </div>
     </div>
 
     <div class="ledger-main">
-      <div id="save-feedback" class="save-feedback hidden" role="status"></div>
-      <div id="assistant-notice" class="assistant-notice hidden" role="status" aria-label="Assistant alert"></div>
-
       <!-- Your accounts -->
       <section aria-labelledby="accounts-heading">
         <div class="section-head">
           <h2 id="accounts-heading" class="h2">Your accounts</h2>
-          <button type="button" id="btn-add-account" class="section-link">+ New account</button>
+          <button type="button" id="btn-goto-accounts" class="section-link">Accounts &rsaquo;</button>
         </div>
         <div id="accounts-grid" class="accounts-grid"></div>
         <div id="first-account" class="empty-box hidden"><h3 class="h3">Start with what you have.</h3><p class="muted">Add a wallet or bank account to begin your ledger.</p><button type="button" id="btn-first-account" class="btn btn--ink">Add your first account</button></div>
@@ -168,7 +184,7 @@
         <section class="panel" aria-labelledby="recent-heading">
           <div class="panel-head">
             <h2 id="recent-heading" class="h2">Recent transactions</h2>
-            <a class="section-link" href="#all-transactions">See all</a>
+            <button type="button" class="section-link" id="btn-goto-history">History &rsaquo;</button>
           </div>
           <div id="recent-list"><p class="muted">Loading…</p></div>
         </section>
@@ -182,15 +198,33 @@
           <div id="gauges" class="budget-stack"></div>
           <div class="budget-quiet">
             <span id="budget-quiet-slot"></span>
-            <button id="btn-budget-shortcut" class="section-link" type="button">Manage budgets</button>
+            <button id="btn-budget-shortcut" class="section-link" type="button">Edit budgets &rsaquo;</button>
           </div>
         </section>
       </div>
 
+      </section>
+    </div>
+  </section>
+
+  <!-- ============ PAGE: History (server-side search, filter, sort) ============ -->
+  <section id="tab-history" class="tab-panel" hidden role="tabpanel" aria-labelledby="history-page-title">
+    <div class="page-content">
       <!-- All transactions: server-side search, filter, sort -->
+      <div class="page-head">
+        <div class="page-head__text">
+          <h1 class="page-title" id="history-page-title" tabindex="-1">History</h1>
+          <p class="page-sub">Every entry, searched, filtered and sorted by the server.</p>
+        </div>
+        <div class="month-switch month-switch--light" aria-label="Ledger month">
+          <button type="button" class="month-switch__btn" id="history-month-prev" aria-label="Previous month"><svg class="i" aria-hidden="true"><use href="icons.svg#i-chevron-left"/></svg></button>
+          <span class="month-switch__label" id="history-month-title"></span>
+          <button type="button" class="month-switch__btn" id="history-month-next" aria-label="Next month"><svg class="i" aria-hidden="true"><use href="icons.svg#i-chevron-right"/></svg></button>
+        </div>
+      </div>
       <section id="all-transactions" class="panel" aria-labelledby="all-tx-heading">
         <div class="panel-head">
-          <h2 id="all-tx-heading" class="h2">All transactions</h2>
+          <h2 id="all-tx-heading" class="h2">All entries</h2>
           <button class="btn btn--ghost" id="btn-add-tx" type="button">Add income or transfer</button>
         </div>
         <div class="tx-toolbar">
@@ -220,34 +254,23 @@
         </div>
       </section>
 
-      <!-- Insights: category spend, cash flow, account distribution (budget gauges sit in the Budgets panel) -->
-      <section aria-labelledby="insights-heading" id="spending-details">
-        <div class="section-head"><h2 id="insights-heading" class="h2">Insights</h2></div>
-        <div class="insights-grid">
-          <div class="panel chart-card">
-            <h3 class="h3">Spending by category</h3>
-            <svg id="chart-category" class="chart-svg" viewBox="0 0 400 230" role="img" aria-label="Category spending bar chart"></svg>
-            <ul id="chart-category-legend" class="chart-legend"></ul>
-          </div>
-          <div class="panel chart-card">
-            <h3 class="h3">Cash flow by month</h3>
-            <svg id="chart-cashflow" class="chart-svg" viewBox="0 0 400 230" role="img" aria-label="Monthly income versus expense chart"></svg>
-            <ul id="chart-cashflow-legend" class="chart-legend"></ul>
-          </div>
-          <div class="panel chart-card chart-card--wide">
-            <h3 class="h3">Where your money is</h3>
-            <svg id="chart-accounts" class="chart-svg" viewBox="0 0 800 28" role="img" aria-label="Account balance distribution by type"></svg>
-            <ul id="chart-accounts-legend" class="chart-legend chart-legend--rows"></ul>
-          </div>
-        </div>
-      </section>
+    </div>
+  </section>
 
+  <!-- ============ PAGE: Accounts & budgets management ============ -->
+  <section id="tab-accounts" class="tab-panel" hidden aria-labelledby="accounts-page-title">
+    <div class="page-content">
       <!-- Management: accounts and budgets -->
+      <div class="page-head">
+        <h1 class="page-title" id="accounts-page-title" tabindex="-1">Accounts</h1>
+        <p class="page-sub">Open or close accounts and set monthly budgets.</p>
+      </div>
       <section id="ledger-controls" aria-label="Accounts and budgets">
         <div class="ledger-layout">
           <div class="panel">
             <div class="panel-head">
-              <h2 class="h2">Manage accounts</h2>
+              <h2 class="h2">Accounts</h2>
+              <button type="button" id="btn-add-account" class="section-link">+ New account</button>
             </div>
             <div id="accounts-list" class="table-wrap">
               <table class="data-table" id="accounts-table">
@@ -280,7 +303,7 @@
 
           <div class="panel">
             <div class="panel-head">
-              <h2 class="h2" id="budget-management-title" tabindex="-1">Manage budgets</h2>
+              <h2 class="h2" id="budget-management-title" tabindex="-1">Budgets</h2>
               <button class="btn btn--ink" id="btn-add-budget" type="button">+ Add Budget</button>
             </div>
             <div class="table-wrap">
@@ -306,13 +329,46 @@
             </form>
           </div>
         </div>
-      </section>
     </div>
   </section>
 
-  <!-- ============ TAB: Banking (moved out of the Ledger tab, unchanged) ============ -->
-  <section id="tab-banking" class="tab-panel" hidden role="tabpanel" aria-labelledby="tab-btn-banking">
-    <h1 class="sr-only">Banking</h1>
+  <!-- ============ PAGE: Insights (charts) ============ -->
+  <section id="tab-insights" class="tab-panel" hidden aria-labelledby="insights-page-title">
+    <div class="page-content">
+      <!-- Insights: category spend, cash flow, account distribution (budget gauges sit in the Budgets panel) -->
+      <div class="page-head">
+        <h1 class="page-title" id="insights-page-title" tabindex="-1">Insights</h1>
+        <p class="page-sub">Where your money goes, month by month.</p>
+      </div>
+      <section id="spending-details" aria-labelledby="insights-page-title">
+        <div class="insights-grid">
+          <div class="panel chart-card">
+            <h3 class="h3">Spending by category</h3>
+            <svg id="chart-category" class="chart-svg" viewBox="0 0 400 230" role="img" aria-label="Category spending bar chart"></svg>
+            <ul id="chart-category-legend" class="chart-legend"></ul>
+          </div>
+          <div class="panel chart-card">
+            <h3 class="h3">Cash flow by month</h3>
+            <svg id="chart-cashflow" class="chart-svg" viewBox="0 0 400 230" role="img" aria-label="Monthly income versus expense chart"></svg>
+            <ul id="chart-cashflow-legend" class="chart-legend"></ul>
+          </div>
+          <div class="panel chart-card chart-card--wide">
+            <h3 class="h3">Where your money is</h3>
+            <svg id="chart-accounts" class="chart-svg" viewBox="0 0 800 28" role="img" aria-label="Account balance distribution by type"></svg>
+            <ul id="chart-accounts-legend" class="chart-legend chart-legend--rows"></ul>
+          </div>
+        </div>
+      </section>
+
+    </div>
+  </section>
+
+  <!-- ============ PAGE: Transfer (banking tasks) ============ -->
+  <section id="tab-banking" class="tab-panel" hidden role="tabpanel" aria-labelledby="banking-page-title">
+    <div class="page-head">
+      <h1 class="page-title" id="banking-page-title" tabindex="-1">Transfer</h1>
+      <p class="page-sub">Send, pay bills, deposit, loans and statements.</p>
+    </div>
     <div class="bank-layout" id="banking-card">
       <nav class="bank-nav" id="bank-nav" aria-label="Banking tasks">
         <button type="button" class="bank-nav__btn" data-task="cash" title="Deposit / withdraw" aria-label="Deposit / withdraw"><svg class="i" aria-hidden="true"><use href="icons.svg#i-cash"/></svg><span>Deposit/withdraw</span></button>
@@ -506,8 +562,11 @@
   </section>
 
 <!-- ============ TAB 3: DEMOS (personas + director) ============ -->
-<section id="tab-demos" class="tab-panel" hidden role="tabpanel" aria-labelledby="tab-btn-demos">
-  <h1 class="sr-only">Demos</h1>
+<section id="tab-demos" class="tab-panel" hidden aria-labelledby="demos-page-title">
+  <div class="page-head">
+    <h1 class="page-title" id="demos-page-title" tabindex="-1">Demos</h1>
+    <p class="page-sub">Load a simulated persona, then direct live events into its ledger.</p>
+  </div>
   <div class="demos-page">
 
     <!-- STEP 1: persona picker, its own panel -->
@@ -517,12 +576,13 @@
         <h2 class="demo-step-title" id="demo-step1-title">Choose a persona</h2>
       </div>
       <p class="demo-subline muted">
-        <span>Simulated data · your own ledger stays untouched ·</span>
+        Simulated data. Your own ledger stays untouched.
+        <br>
         <button type="button" class="link-btn" id="btn-walkthrough" aria-expanded="false" aria-controls="demo-walkthrough">60-second walkthrough <span aria-hidden="true">›</span></button>
         <button type="button" class="link-btn hidden" id="btn-persona-restore">Return to my data</button>
       </p>
       <ol id="demo-walkthrough" class="demo-walkthrough" hidden>
-        <li><strong>Load a persona.</strong> Pick one of the cards below. The whole app becomes that persona's ledger; your own data is untouched.</li>
+        <li><strong>Load a persona.</strong> Pick one of the personas below. The whole app becomes that persona's ledger; your own data is untouched.</li>
         <li><strong>Record an event.</strong> In Director mode, press <em>Next event</em> or choose an event from the script and watch the event log.</li>
         <li><strong>Approve a large transfer.</strong> Events that need approval are held, not recorded. Press <em>Approve</em> to commit one or <em>Reject</em> to discard it.</li>
         <li><strong>See a live exception.</strong> Trigger the event marked <em>over budget</em>. The ledger rejects it with <code>BudgetLimitExceededException</code> (HTTP 422) in the red banner.</li>
@@ -535,7 +595,7 @@
           <button type="button" id="btn-persona-confirm-no" class="btn btn--ghost">Cancel</button>
         </div>
       </div>
-      <div id="persona-grid" class="persona-grid" aria-label="Demo personas"></div>
+      <div id="persona-grid" aria-label="Demo personas"></div>
     </section>
 
     <!-- STEP 2: Director mode, a separate block -->
@@ -611,6 +671,20 @@
   <p class="persist__info"><span id="persistence-status-text">Persistence: loading…</span> <span class="muted">· Campus Ledger · Universiti Malaya · WIX1002 Track 8</span></p>
   <button id="btn-reload-data" class="persist__reload" type="button" title="POST /api/system/reload"><svg class="i" aria-hidden="true"><use href="icons.svg#i-refresh"/></svg>Reload from files</button>
 </footer>
+
+<!-- ============ Assistant launcher ============ -->
+<div class="assistant-launcher">
+  <div class="assistant-hint" id="assistant-hint" role="status" hidden>
+    <p class="assistant-hint__strong">Questions about your money?</p>
+    <p class="assistant-hint__muted">Ask the assistant. It knows which page you are on.</p>
+    <button type="button" class="assistant-hint__close" id="assistant-hint-close" aria-label="Dismiss hint" title="Dismiss hint"><svg class="i" aria-hidden="true"><use href="icons.svg#i-x"/></svg></button>
+  </div>
+  <button type="button" id="btn-assistant" class="assistant-fab" aria-controls="assistant-window" aria-expanded="false">
+    <span class="assistant-fab__label">Assistant</span>
+    <span class="assistant-fab__ico" aria-hidden="true"><svg class="i" aria-hidden="true"><use href="icons.svg#i-sparkle"/></svg></span>
+    <span id="assistant-unread-badge" class="unread-badge hidden" aria-label="unread assistant messages">0</span>
+  </button>
+</div>
 
 <script src="app.js"></script>
 </body>
