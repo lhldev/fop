@@ -67,16 +67,19 @@ public final class LedgerService {
     }
 
     /**
-     * Activates a persona demo: materialises the persona's isolated data directory (rebuilt from
-     * the Java template when absent), swaps the ledger's data directory to it and reloads state.
-     * The operator's own data files are never read or written while a persona is active.
+     * Activates a persona demo: materialises the persona's isolated data directory only when it
+     * is missing or when its .anchor month differs from the current month (demo work is kept
+     * within a month; a month change re-shifts the template dates so budgets and the budget
+     * buster always land in the live month), swaps the ledger's data directory to it and
+     * reloads state. The operator's own data files are never read or written while a persona is
+     * active.
      */
     public synchronized String activatePersona(String personaId) throws IOException {
         if (!DemoTemplateService.isKnown(personaId)) {
             throw new my.um.fop.exception.FinanceException(404, "Unknown persona: " + personaId);
         }
         if (activePersonaId != null && !activePersonaId.equals(personaId)) persistOwnFeedState();
-        personas.materialise(personaId);
+        personas.ensureMaterialised(personaId);
         store.retarget(personas.directoryFor(personaId));
         activePersonaId = personaId;
         if (assistant != null) assistant.retarget(personas.directoryFor(personaId));
@@ -88,6 +91,17 @@ public final class LedgerService {
         }
         if (director != null) director.personaChanged(personaId, false);
         return listPersonas();
+    }
+
+    /**
+     * True when a persona is active but its materialised .anchor month no longer equals the
+     * current month (the server crossed a month boundary while the persona stayed loaded), so
+     * the demo must be re-activated to re-shift its fixture dates. Returns false when no
+     * persona is active or the anchor is still current.
+     */
+    public synchronized boolean activePersonaMonthStale() {
+        if (activePersonaId == null) return false;
+        return personas.isStale(activePersonaId);
     }
 
     /** Returns to the operator's own data directory and reloads it. */
@@ -109,7 +123,7 @@ public final class LedgerService {
         if (!DemoTemplateService.isKnown(personaId)) {
             throw new my.um.fop.exception.FinanceException(404, "Unknown persona: " + personaId);
         }
-        personas.materialise(personaId);
+        personas.rebuild(personaId);
         if (personaId.equals(activePersonaId)) {
             store.retarget(personas.directoryFor(personaId));
             try {
@@ -118,6 +132,7 @@ public final class LedgerService {
             } catch (CorruptedDataFileException ex) {
                 loadError = ex;
             }
+            if (assistant != null) assistant.retarget(personas.directoryFor(personaId));
             if (director != null) director.personaChanged(personaId, true);
         }
         return listPersonas();
