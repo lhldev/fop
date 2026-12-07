@@ -85,6 +85,14 @@ async function fillExpense(page, amount, description) {
     await page.setViewportSize({width:1440,height:1000});
     let creations = 0;
     page.on('request', request => { if (request.url().endsWith('/api/transactions') && request.method() === 'POST') creations++; });
+    await checkText(page, '#safe-to-spend-label', 'Within your budgets today');
+    await checkText(page, '#stat-safe-remaining', 'RM 50.00 left across 1 category');
+    const previewRoute = '**/api/transactions/expense-preview?*';
+    await page.route(previewRoute, route => route.fulfill({status:503, json:{message:'Preview unavailable'}}));
+    await page.locator('#save-expense').click();
+    await checkText(page, '#receipt-error', 'Could not check upcoming bills');
+    assert.equal(creations, 0, 'Failed bill checks must leave the expense unsaved');
+    await page.unroute(previewRoute);
     await page.evaluate(() => { document.querySelector('#tx-form').requestSubmit(); document.querySelector('#tx-form').requestSubmit(); });
     await page.locator('#receipt').waitFor({state:'hidden'});
     await checkText(page,'#transactions-tbody','Nasi lemak');
@@ -629,13 +637,10 @@ async function fillExpense(page, amount, description) {
     await page.reload();
     await page.locator('#tab-btn-viz').waitFor();
     const safeSpend = await (await fetch(url + '/api/analytics/safe-to-spend-bills')).json();
+    const expectedDaily = 'RM ' + Number(safeSpend.plannedDailySpend).toLocaleString('en-MY',
+      {minimumFractionDigits:2, maximumFractionDigits:2}) + '/day';
     await page.waitForFunction(expected => document.getElementById('stat-safe-daily').textContent === expected,
-      safeSpend.dailySpend + '/day' === '0.00/day' ? 'RM 0.00/day' : 'RM ' + Number(safeSpend.dailySpend).toLocaleString('en-MY', {minimumFractionDigits:2}) + '/day',
-      {timeout: 10000}).catch(async () => {
-      // Fall back to comparing the raw figure.
-      const text = await page.locator('#stat-safe-daily').textContent();
-      assert.ok(text.includes(safeSpend.dailySpend), 'Headline shows Java dailySpend ' + safeSpend.dailySpend + ': ' + text);
-    });
+      expectedDaily, {timeout:10000});
     // The unpaid total and overdue amount are visible without opening View bills.
     if (Number(safeSpend.unpaidTotal) > 0) {
       await checkText(page,'#safe-bills-sub', 'in unpaid bills');

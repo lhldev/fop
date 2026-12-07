@@ -14,10 +14,12 @@ import my.um.fop.exception.InsufficientBalanceException;
 import my.um.fop.exception.InvalidTransactionAmountException;
 import my.um.fop.model.Account;
 import my.um.fop.model.Budget;
+import my.um.fop.model.Bill;
 import my.um.fop.model.Transaction;
 import my.um.fop.repository.LedgerState;
 import my.um.fop.repository.LedgerStore;
 import my.um.fop.service.AnalyticsService;
+import my.um.fop.service.BillService;
 import my.um.fop.service.LedgerService;
 import my.um.fop.service.StudentFinance;
 import my.um.fop.util.FinanceInput;
@@ -76,9 +78,32 @@ final class FinanceTests {
         checkMonthView();
         checkSameDateEntryOrder();
         checkSafeToSpend();
+        checkBudgetDailyAllowance();
         checkBudgetReview();
         checkReviewedFeedImport();
         checkNeoCampusFeatures();
+    }
+
+    private static void checkBudgetDailyAllowance() {
+        LedgerState state = new LedgerState();
+        state.addBill(Bill.create("rent", "Rent", false, "100", "2026-12-25"));
+        LocalDate today = LocalDate.parse("2026-12-22");
+        BillService bills = new BillService(state, today);
+        java.math.BigDecimal cash = new java.math.BigDecimal("300");
+        state.putBudget(new Budget("old", "Food", "200", "80", "2026-11"), false);
+        assert "20.00".equals(Json.extractString(bills.safeToSpendAfterBillsJson(cash), "plannedDailySpend"));
+        state.putBudget(new Budget("food", "Food", "50", "80", "2026-12"), false);
+        state.putBudget(new Budget("bills", "Bills", "160", "80", "2026-12"), false);
+        Account wallet = Account.create("STUDENT_EWALLET", "wallet", "Demo", "300", "");
+        state.addAccount(wallet);
+        state.addTransaction(Transaction.create("EXPENSE", "lunch", wallet, "Food", "20", "2026-12-15", "", false, ""));
+        String plan = bills.safeToSpendAfterBillsJson(cash);
+        assert "90.00".equals(Json.extractString(plan, "budgetRemaining")) : plan;
+        assert "9.00".equals(Json.extractString(plan, "plannedDailySpend")) : plan;
+        String limited = bills.safeToSpendAfterBillsJson(new java.math.BigDecimal("119.99"));
+        assert "1.99".equals(Json.extractString(limited, "plannedDailySpend")) : limited;
+        String shortfall = bills.safeToSpendAfterBillsJson(new java.math.BigDecimal("80"));
+        assert "0.00".equals(Json.extractString(shortfall, "plannedDailySpend")) : shortfall;
     }
 
     private static void checkNeoCampusFeatures() throws IOException {

@@ -133,6 +133,14 @@ public final class AnalyticsService {
         return index >= 0 && budgetSpend[index].add(next.amount).compareTo(state.budgets.at(index).monthlyLimit) > 0;
     }
 
+    /** Remaining allowance in this category after posted expenses and any reserved bills. */
+    public BigDecimal remainingBudget(int index, BigDecimal unpaidBills) {
+        Budget budget = state.budgets.at(index);
+        BigDecimal remaining = budget.monthlyLimit.subtract(budgetSpend[index]);
+        if (budget.category.equalsIgnoreCase("Bills")) remaining = remaining.subtract(unpaidBills);
+        return remaining.max(ZERO);
+    }
+
     public boolean flagged(Transaction tx) {
         if (!tx.isExpense()) return false;
         if (tx.flagged) return true;

@@ -331,18 +331,23 @@ public final class BillService {
     public String safeToSpendAfterBillsJson(BigDecimal spendableFunds) {
         UnpaidSummary summary = unpaidThroughEndOfMonth();
         BigDecimal net = spendableFunds.subtract(summary.unpaidTotal);
-        BigDecimal daily;
-        if (net.signum() <= 0) {
-            daily = BigDecimal.ZERO.setScale(2);
-        } else {
-            YearMonth month = YearMonth.from(today);
-            int daysRemaining = month.lengthOfMonth() - today.getDayOfMonth() + 1;
-            daily = net.divide(BigDecimal.valueOf(daysRemaining), 2, RoundingMode.FLOOR).setScale(2);
-        }
         BigDecimal shortfall = summary.unpaidTotal.subtract(spendableFunds);
         if (shortfall.signum() < 0) shortfall = BigDecimal.ZERO;
         YearMonth month = YearMonth.from(today);
         int daysRemaining = month.lengthOfMonth() - today.getDayOfMonth() + 1;
+        BigDecimal days = BigDecimal.valueOf(daysRemaining);
+        BigDecimal cashRemaining = net.max(BigDecimal.ZERO);
+        BigDecimal daily = cashRemaining.divide(days, 2, RoundingMode.FLOOR);
+        BigDecimal budgetRemaining = BigDecimal.ZERO.setScale(2);
+        int budgetCount = 0;
+        AnalyticsService analytics = new AnalyticsService(state);
+        for (int i = 0; i < state.budgets.size(); i++) {
+            if (!state.budgets.at(i).month.equals(month)) continue;
+            budgetRemaining = budgetRemaining.add(analytics.remainingBudget(i, summary.unpaidTotal));
+            budgetCount++;
+        }
+        BigDecimal plannedDaily = budgetCount == 0 ? daily
+            : cashRemaining.min(budgetRemaining).divide(days, 2, RoundingMode.FLOOR);
         return "{\"asOf\":" + quote(today.toString())
             + ",\"month\":" + quote(month.toString())
             + ",\"spendableFunds\":" + quote(spendableFunds.setScale(2, RoundingMode.HALF_UP).toPlainString())
@@ -351,6 +356,9 @@ public final class BillService {
             + ",\"unpaidOccurrences\":" + summary.occurrenceCount
             + ",\"daysRemaining\":" + daysRemaining
             + ",\"dailySpend\":" + quote(daily.toPlainString())
+            + ",\"plannedDailySpend\":" + quote(plannedDaily.toPlainString())
+            + ",\"budgetCount\":" + budgetCount
+            + ",\"budgetRemaining\":" + quote(budgetRemaining.toPlainString())
             + ",\"shortfall\":" + quote(shortfall.setScale(2, RoundingMode.HALF_UP).toPlainString()) + "}";
     }
 

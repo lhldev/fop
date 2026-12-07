@@ -26,9 +26,11 @@ final class BillTests {
 
     static void run() throws IOException {
         checkMonthlyClampJanFebMar();
+        checkUncappedRecurrence();
         checkEditScopes();
         checkEditOnwardScope();
         checkEditPreservesPayments();
+        checkOneTimeEditPreservesPayment();
         checkOverdueCarryForward();
         checkLegacyLedgerWithoutBills();
         checkRestartNoDuplicates();
@@ -55,10 +57,13 @@ final class BillTests {
         assert engine.occurrence("rent", YearMonth.of(2026, 12)) == null;
     }
 
-    /**
-     * "This month only" changes one occurrence; "This month onward" changes the series.
-     * A reduction below the amount already paid is rejected with a clear explanation.
-     */
+    /** Recurrence remains available beyond the former silent 36-month cutoff. */
+    private static void checkUncappedRecurrence() {
+        Bill bill = Bill.create("long", "Long series", true, "10.00", "2027-01-31");
+        BillService engine = new BillService(stateOf(bill), LocalDate.parse("2027-01-01"));
+        assert "2030-02-28".equals(engine.occurrence("long", YearMonth.of(2030, 2)).dueDate.toString());
+    }
+
     /** The 31 January 2027 monthly bill series used by the edit-scope regressions. */
     private static LedgerService rentLedger(File dir) throws IOException {
         LedgerService ledger = new LedgerService(dir);
@@ -76,6 +81,8 @@ final class BillTests {
             LedgerService ledger = rentLedger(dir);
             // Pin "today" to March 2027 so January-March occurrences are visible in the bills view.
             ledger.setTodayOverride("2027-03-10");
+            ledger.edit("recordBillPayment", null, new FinanceInput(
+                "{\"accountId\":\"wallet\",\"amount\":\"25.00\",\"billId\":\"rent\",\"billMonth\":\"2027-03\"}"));
             // "This month only": February drops to RM80; March resumes the RM100 schedule.
             ledger.edit("updateBill", "rent", new FinanceInput(
                 "{\"scope\":\"thisMonth\",\"month\":\"2027-02\",\"amount\":\"80.00\"}"));
@@ -83,6 +90,7 @@ final class BillTests {
             assert bills.contains("\"month\":\"2027-01\"") && bills.contains("\"amount\":\"100.00\"") : bills;
             assert bills.contains("\"month\":\"2027-02\"") && bills.contains("\"amount\":\"80.00\"") : bills;
             assert bills.contains("\"month\":\"2027-03\"") && bills.contains("\"amount\":\"100.00\"") : bills;
+            assert bills.contains("\"month\":\"2027-03\"") && bills.contains("\"paid\":\"25.00\"") : bills;
             assert countOccurrences(bills, "2027-02") == 1 : "February must occur exactly once: " + bills;
             assert countOccurrences(bills, "2027-03") == 1 : "March must occur exactly once: " + bills;
             // February 2027 has 28 days: the 31st clamps to the last day.
@@ -100,6 +108,28 @@ final class BillTests {
             String reloadedBills = reloaded.list("bills", "");
             assert countOccurrences(reloadedBills, "2027-02") == 1 : reloadedBills;
             assert countOccurrences(reloadedBills, "2027-03") == 1 : reloadedBills;
+        } finally {
+            FinanceTests.deleteTree(dir);
+        }
+    }
+
+    /** Editing a paid one-time bill keeps its payment attached to the same occurrence. */
+    private static void checkOneTimeEditPreservesPayment() throws IOException {
+        File dir = Files.createTempDirectory("fop-bill-one-time-edit-").toFile();
+        try {
+            LedgerService ledger = new LedgerService(dir);
+            ledger.edit("createAccount", null, new FinanceInput(
+                "{\"id\":\"wallet\",\"type\":\"SAVINGS\",\"name\":\"Savings\",\"balance\":\"5000.00\"}"));
+            ledger.edit("createBill", null, new FinanceInput(
+                "{\"id\":\"fee\",\"name\":\"Course fee\",\"monthly\":false,\"amount\":\"100.00\",\"dueDate\":\"2027-01-31\"}"));
+            ledger.setTodayOverride("2027-01-10");
+            ledger.edit("recordBillPayment", null, new FinanceInput(
+                "{\"accountId\":\"wallet\",\"amount\":\"40.00\",\"billId\":\"fee\",\"billMonth\":\"2027-01\"}"));
+            ledger.edit("updateBill", "fee", new FinanceInput(
+                "{\"scope\":\"thisMonth\",\"month\":\"2027-01\",\"amount\":\"120.00\"}"));
+            String bills = ledger.list("bills", "");
+            assert bills.contains("\"amount\":\"120.00\"") : bills;
+            assert bills.contains("\"paid\":\"40.00\"") : bills;
         } finally {
             FinanceTests.deleteTree(dir);
         }

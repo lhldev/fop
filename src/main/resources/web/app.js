@@ -1415,7 +1415,7 @@ async function refreshAnalytics() {
     renderStudySummary(s.activeStudyLoan);
     if (s.safeToSpend) {
       backendCurrentMonth = s.safeToSpend.month;
-      $("safe-to-spend-label").textContent = "Safe to spend today";
+
     }
     // The daily headline comes from refreshBillsSummary (bill-adjusted, Java-computed);
     // this summary reply never writes it, so ordering can never flash a wrong figure.
@@ -1606,7 +1606,7 @@ function openReceipt(event, advanced = false, type = "EXPENSE") {
   receiptOpener = event.currentTarget;
   // A fresh open always clears any stuck save state and pending confirmation.
   savingExpense = false;
-  billShortfallConfirmed = false;
+  billShortfallConfirmed = null;
   billShortfallSave = null;
   $("bill-shortfall-warning").classList.add("hidden");
   receiptForm.reset();
@@ -1663,24 +1663,30 @@ receiptForm.addEventListener("submit", async event => {
   $("receipt-error").textContent = "";
   receiptForm.querySelectorAll("[aria-invalid]").forEach(n => n.removeAttribute("aria-invalid"));
   const data = Object.fromEntries(new FormData(receiptForm).entries());
-  // Bill-shortfall gate: Java previews the projected shortfall; "Go back" cancels,
-  // "Save anyway" re-submits once with the confirmation remembered for this save.
-  if (!receiptForm.elements.type || receiptForm.elements.type.value === "EXPENSE") {
-    const preview = await previewBillShortfall(data.amount);
-    if (preview && preview.worsens && !billShortfallConfirmed) {
-      savingExpense = false;
-      $("save-expense").disabled = false;
-      $("tx-form-cancel").disabled = false;
-      $("receipt-cancel").disabled = false;
-      receiptForm.removeAttribute("aria-busy");
-      showBillShortfallWarning(preview);
-      billShortfallSave = () => receiptForm.requestSubmit();
-      return;
-    }
-  }
-  billShortfallConfirmed = false;
-  $("bill-shortfall-warning").classList.add("hidden");
   try {
+    if (data.type === "EXPENSE" || !data.type) {
+      const confirmed = billShortfallConfirmed === data.amount;
+      billShortfallConfirmed = null;
+      if (!confirmed) {
+        let preview;
+        try {
+          preview = await api("GET", "/api/transactions/expense-preview?amount=" + encodeURIComponent(data.amount));
+        } catch (error) {
+          $("receipt-error").textContent = "Could not check upcoming bills. Try saving again.";
+          return;
+        }
+        if (preview.worsens) {
+          billShortfallSave = () => {
+            billShortfallConfirmed = data.amount;
+            receiptForm.requestSubmit();
+          };
+          showBillShortfallWarning(preview);
+          return;
+        }
+      }
+    }
+    billShortfallSave = null;
+    $("bill-shortfall-warning").classList.add("hidden");
     const result = await api("POST", "/api/transactions", {
       ...data, targetAccountId: data.secondaryAccountId || null,
       allowOverBudget: !receiptForm.elements.allowOverBudget.disabled && receiptForm.elements.allowOverBudget.checked
@@ -2846,7 +2852,7 @@ let billsSummaryRequest = 0;
 let billsCache = [];
 let billPayTarget = null;
 let billLinkTarget = null;
-let billShortfallConfirmed = false;
+let billShortfallConfirmed = null;
 let billShortfallSave = null;
 
 async function refreshBillsSummary() {
@@ -2867,22 +2873,24 @@ function renderBillsSummary() {
   if (!s) return clearBillsSummary();
   // The headline is Java's bill-adjusted daily amount (bills reserved through month end
   // plus overdue carry-forward), not the pre-bill safeDailySpend from /api/analytics/summary.
-  $("stat-safe-daily").textContent = fmtRM(s.dailySpend) + "/day";
+  const budgeted = s.budgetCount > 0;
+  $("safe-to-spend-label").textContent = budgeted ? "Within your budgets today" : "Available after bills today";
+  $("stat-safe-daily").textContent = fmtRM(s.plannedDailySpend ?? s.dailySpend) + "/day";
   const sub = $("safe-bills-sub");
   if (Number(s.unpaidTotal) > 0) {
     sub.classList.remove("hidden");
-    if (Number(s.shortfall) > 0) {
-      sub.textContent = fmtRM(s.shortfall) + " short of covering your bills";
-    } else {
-      sub.textContent = fmtRM(s.unpaidTotal) + " in unpaid bills"
-        + (Number(s.overdueTotal) > 0 ? " (" + fmtRM(s.overdueTotal) + " overdue)" : "");
-    }
+    const details = [fmtRM(s.unpaidTotal) + " in unpaid bills"];
+    if (Number(s.overdueTotal) > 0) details.push(fmtRM(s.overdueTotal) + " overdue");
+    if (Number(s.shortfall) > 0) details.unshift(fmtRM(s.shortfall) + " short of covering your bills");
+    sub.textContent = details.join(" · ");
   } else {
     sub.classList.add("hidden");
   }
   $("safe-to-spend").title = fmtRM(s.spendableFunds) + " available · " + fmtRM(s.unpaidTotal)
     + " unpaid bills · as of " + s.asOf;
-  $("stat-safe-remaining").textContent = " · " + s.daysRemaining + " days left";
+  $("stat-safe-remaining").textContent = " · " + (budgeted
+    ? fmtRM(s.budgetRemaining) + " left across " + s.budgetCount + (s.budgetCount === 1 ? " category" : " categories")
+    : "No monthly budgets") + " · " + s.daysRemaining + " days left";
 }
 
 function clearBillsSummary() {
@@ -3232,11 +3240,11 @@ $("bill-link-form").addEventListener("submit", async event => {
 
 /* ---------- bill shortfall warning on ordinary expenses ---------- */
 $("bill-shortfall-back").addEventListener("click", () => {
-  billShortfallConfirmed = false;
+  billShortfallConfirmed = null;
   $("bill-shortfall-warning").classList.add("hidden");
 });
 $("bill-shortfall-save").addEventListener("click", () => {
-  billShortfallConfirmed = true;
+
   $("bill-shortfall-warning").classList.add("hidden");
   if (billShortfallSave) {
     const fn = billShortfallSave;
@@ -3244,15 +3252,6 @@ $("bill-shortfall-save").addEventListener("click", () => {
     fn();
   }
 });
-
-async function previewBillShortfall(amount) {
-  if (billShortfallConfirmed) return null;
-  try {
-    return await api("GET", "/api/transactions/expense-preview?amount=" + encodeURIComponent(amount));
-  } catch (e) {
-    return null;
-  }
-}
 
 function showBillShortfallWarning(preview) {
   const box = $("bill-shortfall-warning");

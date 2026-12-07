@@ -80,7 +80,6 @@ public final class Bill implements FinanceRecord {
         if (YearMonth.from(dueDate).isAfter(month)) return null;
         if (!monthly && !YearMonth.from(dueDate).equals(month)) return null;
         if (monthly && lastMonth != null && month.isAfter(lastMonth)) return null;
-        if (monthly && month.isAfter(YearMonth.from(dueDate).plusMonths(36))) return null;
         return month.atDay(clampDay(month, scheduledDay));
     }
 

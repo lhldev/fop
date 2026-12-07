@@ -871,19 +871,19 @@ public final class LedgerService {
                                 + " paid. Reduce the payment links first or choose an amount of at least that value.");
                         }
                         LocalDate date = existing.occurrenceIn(target);
-                        Bill override = new Bill("BILL-" + UUID.randomUUID().toString(), newName, false,
+                        Bill override = new Bill(existing.monthly ? "BILL-" + UUID.randomUUID().toString() : id, newName, false,
                             newAmount.toPlainString(), date.toString(), date.getDayOfMonth(), null);
                         if (existing.monthly && (existing.lastMonth == null || existing.lastMonth.isAfter(target))) {
                             // The series continues after the override month with the original schedule.
                             LocalDate after = existing.occurrenceIn(target.plusMonths(1));
-                            Bill continuation = new Bill("BILL-" + UUID.randomUUID().toString(), newName, true,
+                            Bill continuation = new Bill("BILL-" + UUID.randomUUID().toString(), existing.name, true,
                                 existing.amount.toPlainString(), after.toString(), existing.scheduledDay,
                                 existing.lastMonth == null ? null : existing.lastMonth.toString());
                             splitSeries(draft, existing, target, target, new Bill[]{override, continuation});
                         } else if (existing.monthly) {
                             splitSeries(draft, existing, target, target, new Bill[]{override});
                         } else {
-                            // One-time bill: the single occurrence is simply replaced.
+                            // Preserve the occurrence identity so existing payment links remain attached.
                             draft.bills.replace(draft.bills.indexOf(id), override);
                         }
                         result = "{\"scope\":\"thisMonth\",\"billId\":" + quote(id) + ",\"month\":" + quote(month)
@@ -1160,7 +1160,7 @@ public final class LedgerService {
             windowTarget = "BILL-" + UUID.randomUUID().toString();
             for (int i = 0; i < replacements.length; i++) {
                 Bill replacement = replacements[i];
-                String assignedId = i == 0 ? windowTarget : "BILL-" + UUID.randomUUID().toString();
+                String assignedId = i == 0 ? windowTarget : replacement.id;
                 draft.addBill(new Bill(assignedId, replacement.name, replacement.monthly,
                     replacement.amount.toPlainString(), replacement.dueDate.toString(),
                     replacement.scheduledDay, replacement.lastMonth == null ? null : replacement.lastMonth.toString()));
@@ -1174,8 +1174,13 @@ public final class LedgerService {
                 if (!link.billId.equals(seriesId)) continue;
                 YearMonth linkMonth = YearMonth.parse(link.occurrenceMonth);
                 boolean inWindow = !linkMonth.isBefore(from) && (to == null || !linkMonth.isAfter(to));
-                if (inWindow) {
-                    BillPaymentLink moved = new BillPaymentLink(link.id, windowTarget, link.occurrenceMonth,
+                String destinationId = null;
+                if (inWindow) destinationId = windowTarget;
+                else if (to != null && linkMonth.isAfter(to) && replacements.length > 1) {
+                    destinationId = replacements[1].id;
+                }
+                if (destinationId != null && !destinationId.equals(seriesId)) {
+                    BillPaymentLink moved = new BillPaymentLink(BillService.linkId(link.transactionId, destinationId, link.occurrenceMonth), destinationId, link.occurrenceMonth,
                         link.transactionId, link.amount.toPlainString());
                     draft.billLinks.replace(i, moved);
                 }
