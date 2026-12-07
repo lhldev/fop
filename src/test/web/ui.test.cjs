@@ -136,16 +136,36 @@ async function fillExpense(page, amount, description) {
     // Page-aware suggestions: "View transaction" landed on History, so the History presets show.
     assert.equal((await page.locator('#page-suggest-label').textContent()).includes('History'),true);
     assert.equal(await page.locator('#quick-chips .suggest-tile:visible').count(),3);
+    // No ILMU_API_KEY: the backend fails fast (no offline fallback), so the Chat view shows the setup panel from boot.
+    await checkText(page,'#ai-error-panel','ILMU_API_KEY');
+    await checkText(page,'#ai-mode-badge','API key missing');
     const chatRequest = page.waitForRequest(request => request.url().endsWith('/api/ai/chat/stream') && request.method() === 'POST');
     await page.locator('#ai-chat-input').fill('How does PTPTN repayment work?');
     await page.locator('#ai-chat-send').click();
     await page.locator('.chat-empty').waitFor({state:'hidden'});
     assert.match((await chatRequest).postData(), /How does PTPTN repayment work/);
     assert.doesNotMatch((await chatRequest).postData(), /"page"/);
+    await checkText(page,'#exception-banner','AIServiceException');
+    await checkText(page,'#chat-log .chat-msg.assistant','could not answer');
+    await checkText(page,'#ai-error-panel','.env');
+    await checkText(page,'#ai-error-panel','config.txt');
+    assert.equal(await page.locator('#ai-error-panel').isVisible(),true);
+    await page.screenshot({path:path.join(root,'build/campus-assistant-key-missing.png')});
+    // A live answer needs a real key, so stub one stream: it hides the panel and fills Sources.
+    const sse = (type, data) => 'event: ' + type + '\ndata: ' + JSON.stringify(data) + '\n\n';
+    const stubAnswer = 'PTPTN repayment starts after you graduate [1].';
+    const stubMode = 'Pi Harness + ILMU-GLM-5.3 RAG (Live)';
+    await page.route('**/api/ai/chat/stream', route => route.fulfill({status:200, contentType:'text/event-stream; charset=utf-8',
+      body: sse('mode',{mode:stubMode}) + sse('text_delta',{delta:stubAnswer}) +
+        sse('done',{mode:stubMode, answer:stubAnswer, citations:['epf_kwsp_ptptn_student.md|EPF and PTPTN for students|https://www.ptptn.gov.my'], toolActions:[]})}));
+    await page.locator('#ai-chat-input').fill('How does PTPTN repayment work?');
+    await page.locator('#ai-chat-send').click();
+    await page.locator('#ai-error-panel').waitFor({state:'hidden'});
+    await checkText(page,'#ai-mode-badge','Live');
+    assert.equal((await page.locator('#ai-mode-badge').getAttribute('title')).includes('RAG'),false);
     await page.locator('#atab-sources').click();
     await checkText(page,'#knowledge-citations','PTPTN');
     await page.locator('#atab-chat').click();
-    await checkText(page,'#ai-mode-badge','Offline');
     assert.equal(await page.locator('#btn-new-chat').isVisible(),true);
     for (const width of [1440, 1024, 820, 768, 390, 320]) {
       await page.setViewportSize({width, height:900});
@@ -353,7 +373,7 @@ async function fillExpense(page, amount, description) {
     const summary = await (await fetch(url + '/api/analytics/summary?month=' + month)).json();
     assert.equal(summary.budgetBurnRates[0].spent,'54.50');
     assert.deepEqual(errors,[]);
-    console.log('PASS: desktop/mobile save, budget rejection/override, balance validation, focus, hidden-row recovery, offline citation, tab memory, retry and restart.');
+    console.log('PASS: desktop/mobile save, budget rejection/override, balance validation, focus, hidden-row recovery, AI key-missing panel, tab memory, retry and restart.');
   } finally {
     if (browser) await browser.close();
     await stopServer();

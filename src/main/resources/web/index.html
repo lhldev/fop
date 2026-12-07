@@ -76,6 +76,7 @@
     </nav>
     <div class="assistant-body">
       <div class="apanel" id="apanel-chat" role="tabpanel" aria-labelledby="atab-chat">
+    <div id="ai-error-panel" class="ai-error-panel" role="alert" hidden><p class="ai-error-head"><svg class="i" aria-hidden="true"><use href="icons.svg#i-alert-triangle"/></svg><span>Assistant unavailable</span></p><div id="ai-error-panel-body" class="ai-error-body"></div></div>
         <div id="chat-log" class="chat-log" aria-live="polite">
           <div id="chat-empty" class="chat-empty">
             <h2 class="chat-empty__title">What would you like to know?</h2>
@@ -86,8 +87,7 @@
           </div>
         </div>
         <div class="composer-dock">
-          <p id="ai-offline-note" class="offline-note hidden" role="status">The assistant model is unreachable, so answers come from the offline fallback.</p>
-          <form id="ai-chat-form" class="composer" autocomplete="off">
+                <form id="ai-chat-form" class="composer" autocomplete="off">
             <label class="sr-only" for="ai-chat-input">Your question</label>
             <textarea id="ai-chat-input" rows="1" maxlength="500" placeholder="Ask about your money"></textarea>
             <span id="ai-char-count" class="composer__count num hidden" aria-live="polite"></span>

@@ -192,6 +192,36 @@ public final class Json {
     }
 
     /**
+     * Extracts a top-level JSON string array as decoded strings using a plain String[].
+     */
+    public static String[] extractTopLevelStringArray(String json, String key) {
+        String raw = extractTopLevelRawValue(json, key);
+        if (raw == null || !raw.trim().startsWith("[")) {
+            return new String[0];
+        }
+        String[] elements = splitJsonArray(raw);
+        String[] out = new String[elements.length];
+        int count = 0;
+        for (int i = 0; i < elements.length; i++) {
+            String elem = elements[i];
+            if (elem == null || "null".equals(elem)) {
+                continue;
+            }
+            String decoded = (elem.length() >= 2 && elem.charAt(0) == '"' && elem.charAt(elem.length() - 1) == '"')
+                ? readJsonString(elem, 1)
+                : elem;
+            if (decoded != null && !decoded.trim().isEmpty()) {
+                out[count++] = decoded;
+            }
+        }
+        String[] exact = new String[count];
+        for (int i = 0; i < count; i++) {
+            exact[i] = out[i];
+        }
+        return exact;
+    }
+
+    /**
      * Splits a JSON array string "[item1, item2, ...]" into raw element strings
      * using a plain String[] with manual resizing.
      */
