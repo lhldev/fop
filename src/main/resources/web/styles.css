@@ -813,6 +813,11 @@ body > .exc-banner { padding-inline: var(--page-inline); }
 .assistant-fab__ico svg.i use { pointer-events: none; }
 /* small x icon when open: keep the same 26px box but scale the glyph visually via stroke box */
 .assistant-fab__ico svg.i { overflow: visible; }
+.assistant-fab.is-compact { width: 54px; padding: 0; gap: 0; justify-content: center; }
+.assistant-fab.is-compact .assistant-fab__label {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
 .assistant-launcher .unread-badge {
   position: absolute; top: -7px; right: -7px; background: #B23A28; color: #FFFFFF;
   border: 2px solid var(--ground);

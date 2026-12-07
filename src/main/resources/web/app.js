@@ -1138,6 +1138,7 @@ function syncAssistantLauncher() {
   btn.querySelector(".assistant-fab__ico").innerHTML = '<svg class="i" aria-hidden="true"><use href="icons.svg#i-' + (open ? "x" : "sparkle") + '"/></svg>';
   const badge = $("assistant-unread-badge");
   if (badge) badge.classList.toggle("hidden", open || !badge.textContent || badge.textContent === "0");
+  requestAnimationFrame(() => tuckHint());
 }
 $("btn-assistant").addEventListener("click", () => {
   if (assistantWindowOpen()) closeAssistant(); else openAssistant();
@@ -1167,21 +1168,70 @@ function maybeShowAssistantHint() {
   hint.hidden = off || open;
 }
 maybeShowAssistantHint();
-tuckHint();
 
-/* Tuck the hint aside while it overlaps the persistence bar so it never covers it. */
+/* Keep the launcher off page text: the hint hides and the pill shrinks to its icon
+   while they would cover visible text (or, for the hint, the persistence bar). */
+let fabFullWidth = 0;
+function isLauncherPart(node) {
+  return !!(node.closest && (node.closest(".assistant-launcher") || node.closest("#assistant-window")));
+}
+function pointOnContent(x, y) {
+  const stack = document.elementsFromPoint(x, y);
+  const top = stack.find((n) => !isLauncherPart(n));
+  if (!top || top === document.documentElement || top === document.body) return false;
+  if (top.closest("img, canvas, input, select, textarea, button")) return true;
+  if (top.closest("svg") && top.tagName.toLowerCase() !== "svg") return true;
+  for (const child of top.childNodes) {
+    if (child.nodeType !== 3 || !child.textContent.trim()) continue;
+    const range = document.createRange();
+    range.selectNodeContents(child);
+    for (const r of range.getClientRects()) {
+      if (x >= r.left - 2 && x <= r.right + 2 && y >= r.top - 2 && y <= r.bottom + 2) return true;
+    }
+  }
+  return false;
+}
+function rectOnContent(left, top, right, bottom) {
+  const cols = 5, rows = 3;
+  for (let i = 0; i < cols; i++) {
+    for (let j = 0; j < rows; j++) {
+      const x = left + 4 + (right - left - 8) * (i / (cols - 1));
+      const y = top + 4 + (bottom - top - 8) * (j / (rows - 1));
+      if (x < 0 || y < 0 || x >= window.innerWidth || y >= window.innerHeight) continue;
+      if (pointOnContent(x, y)) return true;
+    }
+  }
+  return false;
+}
 function tuckHint() {
   const hintEl = $("assistant-hint");
   const barEl = $("persistence-bar");
+  const fab = $("btn-assistant");
+  const fr = fab ? fab.getBoundingClientRect() : null;
+  if (fr && fr.width > 0) {
+    if (!fab.classList.contains("is-compact")) fabFullWidth = fr.width;
+    const width = fabFullWidth || fr.width;
+    const compact = rectOnContent(fr.right - width, fr.top, fr.right, fr.bottom);
+    fab.classList.toggle("is-compact", compact);
+    fab.title = compact ? fab.querySelector(".assistant-fab__label").textContent : "";
+  }
   if (!hintEl || !barEl) return;
+  if (hintEl.hidden) { hintEl.classList.remove("is-tucked"); return; }
+  hintEl.classList.remove("is-tucked");
   const a = hintEl.getBoundingClientRect();
   const b = barEl.getBoundingClientRect();
-  const overlaps = a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
-  hintEl.classList.toggle("is-tucked", !hintEl.hidden && overlaps);
+  const overBar = a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+  hintEl.classList.toggle("is-tucked", overBar || rectOnContent(a.left, a.top, a.right, a.bottom));
 }
-window.addEventListener("scroll", tuckHint, { passive: true });
-window.addEventListener("resize", tuckHint, { passive: true });
-if (typeof ResizeObserver === "function") new ResizeObserver(() => tuckHint()).observe(document.body);
+let tuckFrame = 0;
+function scheduleTuck() {
+  if (tuckFrame) return;
+  tuckFrame = requestAnimationFrame(() => { tuckFrame = 0; tuckHint(); });
+}
+window.addEventListener("scroll", scheduleTuck, { passive: true });
+window.addEventListener("resize", scheduleTuck, { passive: true });
+if (typeof ResizeObserver === "function") new ResizeObserver(() => scheduleTuck()).observe(document.body);
+scheduleTuck();
 
 /* ---------- view tabs (Chat / Notices / Sources / Tools) ---------- */
 const VIEW_ORDER = ["chat", "notices", "sources", "tools"];
