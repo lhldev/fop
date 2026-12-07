@@ -137,6 +137,22 @@ public class TestRunner {
         String jsonOut = parsedResult.toJson();
         assert jsonOut.contains("\"toolActions\":[{") : "Expected toolActions array in AiChatResult JSON";
 
+        String ragJsonl =
+            "{\"type\":\"tool_execution_start\",\"toolCallId\":\"c1\",\"toolName\":\"mcp__malaysian-finance-rag__search_knowledge\",\"args\":{\"query\":\"PTPTN\"}}\n"
+            + "{\"type\":\"tool_execution_end\",\"toolCallId\":\"c1\",\"toolName\":\"mcp__malaysian-finance-rag__search_knowledge\",\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"query\\\":\\\"PTPTN\\\",\\\"citations\\\":[\\\"EPF_PTPTN|PTPTN Repayment|https://ptptn.gov.my\\\",\\\"EPF_PTPTN|PTPTN Repayment|https://ptptn.gov.my\\\"]}\"}]},\"isError\":false,\"durationMs\":12}\n"
+            + "{\"type\":\"tool_execution_start\",\"toolCallId\":\"c2\",\"toolName\":\"mcp__malaysian-finance-rag__get_document\",\"args\":{\"filename\":\"lhdn_tax_reliefs.md\"}}\n"
+            + "{\"type\":\"tool_execution_end\",\"toolCallId\":\"c2\",\"toolName\":\"mcp__malaysian-finance-rag__get_document\",\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"filename\\\":\\\"lhdn_tax_reliefs.md\\\",\\\"source\\\":\\\"LHDN\\\",\\\"title\\\":\\\"Lifestyle Tax Reliefs\\\",\\\"url\\\":\\\"https://hasil.gov.my\\\",\\\"found\\\":true}\"}]},\"isError\":false,\"durationMs\":8}\n"
+            + "{\"type\":\"tool_execution_start\",\"toolCallId\":\"c3\",\"toolName\":\"mcp__malaysian-finance-rag__get_document\",\"args\":{\"filename\":\"missing.md\"}}\n"
+            + "{\"type\":\"tool_execution_end\",\"toolCallId\":\"c3\",\"toolName\":\"mcp__malaysian-finance-rag__get_document\",\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"error\\\":\\\"EntityNotFoundException\\\",\\\"found\\\":false}\"}]},\"isError\":true,\"durationMs\":5}\n";
+        PiHarnessService.ParsedJsonStream ragParsed = PiHarnessService.parsePiJsonLines(ragJsonl);
+        String[] extractedCitations = PiHarnessService.extractCitationsFromToolActions(
+            ragParsed.toolActions, ragParsed.toolActionCount);
+        assert extractedCitations.length == 2 : "Expected 2 deduplicated citations, got " + extractedCitations.length;
+        assert "EPF_PTPTN|PTPTN Repayment|https://ptptn.gov.my".equals(extractedCitations[0])
+            : "Expected search_knowledge citation first";
+        assert "LHDN|Lifestyle Tax Reliefs|https://hasil.gov.my".equals(extractedCitations[1])
+            : "Expected get_document citation second";
+
         final StringBuilder streamedEvents = new StringBuilder();
         PiHarnessService.StreamJsonAccumulator streamAcc =
             new PiHarnessService.StreamJsonAccumulator(new PiHarnessService.StreamListener() {

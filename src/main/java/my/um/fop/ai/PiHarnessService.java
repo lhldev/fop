@@ -542,8 +542,8 @@ public class PiHarnessService {
                     + ", agentDir=" + agentDir + ", model=" + model + "): " + reason);
             }
 
-            String[] citations = new String[0];
-            return new AiChatResult(MODE_LIVE, model, agentDir, webAccess, finalAnswer, citations, 0,
+            String[] citations = extractCitationsFromToolActions(parsed.toolActions, parsed.toolActionCount);
+            return new AiChatResult(MODE_LIVE, model, agentDir, webAccess, finalAnswer, citations, citations.length,
                 parsed.toolActions, parsed.toolActionCount);
         } catch (IOException ex) {
             throw new AIServiceException(502, "Pi CLI unavailable on host (agentDir=" + agentDir
@@ -555,6 +555,79 @@ public class PiHarnessService {
             }
             throw new AIServiceException(502, "Pi invocation interrupted.");
         }
+    }
+
+    public static String[] extractCitationsFromToolActions(ToolAction[] actions, int actionCount) {
+        if (actions == null || actionCount <= 0) {
+            return new String[0];
+        }
+        int limit = actionCount < actions.length ? actionCount : actions.length;
+        String[] citations = new String[4];
+        int citationCount = 0;
+        for (int i = 0; i < limit; i++) {
+            ToolAction action = actions[i];
+            if (action == null || action.isError || action.result == null || action.result.trim().isEmpty()) {
+                continue;
+            }
+            String tool = action.tool != null ? action.tool.trim() : "";
+            String body = action.result.trim();
+            if (!body.startsWith("{")) {
+                continue;
+            }
+            if (tool.endsWith("search_knowledge")) {
+                String[] found = Json.extractTopLevelStringArray(body, "citations");
+                for (int j = 0; j < found.length; j++) {
+                    String item = found[j];
+                    if (item != null && !item.trim().isEmpty() && !containsString(citations, citationCount, item)) {
+                        if (citationCount == citations.length) {
+                            citations = growStringArray(citations);
+                        }
+                        citations[citationCount++] = item;
+                    }
+                }
+            } else if (tool.endsWith("get_document")) {
+                String foundFlag = Json.extractTopLevelString(body, "found");
+                if (!"true".equalsIgnoreCase(foundFlag)) {
+                    continue;
+                }
+                String source = Json.extractTopLevelString(body, "source");
+                String title = Json.extractTopLevelString(body, "title");
+                String url = Json.extractTopLevelString(body, "url");
+                if ((source != null && !source.trim().isEmpty()) || (title != null && !title.trim().isEmpty())) {
+                    String formatted = (source != null ? source.trim() : "")
+                        + "|" + (title != null ? title.trim() : "")
+                        + "|" + (url != null ? url.trim() : "");
+                    if (!containsString(citations, citationCount, formatted)) {
+                        if (citationCount == citations.length) {
+                            citations = growStringArray(citations);
+                        }
+                        citations[citationCount++] = formatted;
+                    }
+                }
+            }
+        }
+        String[] exact = new String[citationCount];
+        for (int i = 0; i < citationCount; i++) {
+            exact[i] = citations[i];
+        }
+        return exact;
+    }
+
+    private static boolean containsString(String[] items, int count, String candidate) {
+        for (int i = 0; i < count; i++) {
+            if (candidate.equals(items[i])) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static String[] growStringArray(String[] items) {
+        String[] grown = new String[items.length == 0 ? 4 : items.length * 2];
+        for (int i = 0; i < items.length; i++) {
+            grown[i] = items[i];
+        }
+        return grown;
     }
 
     public static final class ParsedJsonStream {

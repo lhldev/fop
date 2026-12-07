@@ -416,7 +416,18 @@ function renderCitations(citations) {
   citations.forEach((c) => {
     const li = document.createElement("li");
     if (typeof c === "string") {
-      li.textContent = c;
+      if (c.includes("|")) {
+        const parts = c.split("|");
+        const src = parts[0] || "knowledge";
+        const title = parts[1] || "";
+        const url = parts.slice(2).join("|");
+        li.innerHTML =
+          `<span class="cite-src">${esc(src)}</span> — ` +
+          `<span class="cite-title">${esc(title)}</span>` +
+          (url ? ` <a href="${esc(url)}" target="_blank" rel="noopener">↗</a>` : "");
+      } else {
+        li.textContent = c;
+      }
       ul.appendChild(li);
       return;
     }
@@ -496,9 +507,11 @@ function renderToolActions(actions) {
 async function sendChat(prompt) {
   const input = $("ai-chat-input");
   const send = $("ai-chat-send");
+  const newChatBtn = $("btn-new-chat");
   if (send.disabled) return;
   input.value = "";
   send.disabled = true;
+  if (newChatBtn) newChatBtn.disabled = true;
   pushMsg("user", esc(prompt));
   const think = pushMsg("assistant", '<span class="msg-think">Connecting to Pi agent…</span>');
   const msgBody = think.querySelector(".msg-body");
@@ -672,8 +685,34 @@ async function sendChat(prompt) {
     }
   } finally {
     send.disabled = false;
+    if (newChatBtn) newChatBtn.disabled = false;
     input.focus();
   }
+}
+
+function newChat() {
+  if ($("ai-chat-send").disabled) return;
+  const chatLog = $("chat-log");
+  Array.from(chatLog.children).forEach((child) => {
+    if (!child.classList.contains("chat-welcome")) {
+      child.remove();
+    }
+  });
+  chatHistory.length = 0;
+  saveChatHistory();
+  renderCitations([]);
+  const mcpList = $("mcp-activity");
+  mcpList.innerHTML = "";
+  mcpList.appendChild(el("li", { class: "mcp-empty" }, "No tool calls yet."));
+  hideAiErrorPanel();
+  const input = $("ai-chat-input");
+  input.value = "";
+  input.focus();
+}
+
+const btnNewChat = $("btn-new-chat");
+if (btnNewChat) {
+  btnNewChat.addEventListener("click", newChat);
 }
 
 $("ai-chat-form").addEventListener("submit", (ev) => {

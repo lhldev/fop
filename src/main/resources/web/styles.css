@@ -1170,6 +1170,7 @@ body:has(dialog[open]) .banner { z-index:6; }
 .ai-side-col { gap: 14px; }
 .chat-card { animation: workspace-enter 250ms ease-out; }
 .chat-card .card-head { flex-wrap: wrap; }
+.chat-head-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .chat-log { min-height: 230px; overflow-wrap: anywhere; }
 .chat-welcome { display: grid; justify-items: center; gap: 12px; margin: auto; padding: 12px 8px; text-align: center; color: var(--text-dim); }
 .chat-welcome:not(:only-child) { display: none; }
