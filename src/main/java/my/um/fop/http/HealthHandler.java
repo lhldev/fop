@@ -28,7 +28,7 @@ public class HealthHandler implements HttpHandler {
         json.append("\"service\":\"fop-java-pi-backend\",");
         json.append("\"agentDir\":").append(Json.quote(agentDir)).append(",");
         json.append("\"model\":").append(Json.quote(model)).append(",");
-        json.append("\"fallbackPolicy\":\"automatic\",");
+        json.append("\"fallbackPolicy\":\"none-fail-fast\",");
         json.append("\"apiKeyConfigured\":").append(harnessService.isApiKeyConfigured()).append(",");
         json.append("\"webAccessExtension\":").append(webAccess);
         json.append("}");

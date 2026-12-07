@@ -111,12 +111,19 @@ async function fillExpense(page, amount, description) {
     await page.locator('.chat-welcome').waitFor({state:'visible'});
     await page.screenshot({path:path.join(root,'build/campus-assistant-welcome.png')});
     assert.equal(await page.locator('#chat-log .chat-msg.user').count(), 0);
+    // Boot with a missing key already surfaces the setup panel (health reports apiKeyConfigured:false).
+    await checkText(page,'#ai-error-panel','ILMU_API_KEY');
     const chatRequest = page.waitForRequest(request => request.url().endsWith('/api/ai/chat/stream') && request.method() === 'POST');
     await page.locator('#quick-chips').getByRole('button', {name:'How does PTPTN repayment work?'}).click();
     await page.locator('.chat-welcome').waitFor({state:'hidden'});
     assert.match((await chatRequest).postData(), /How does PTPTN repayment work/);
-    await checkText(page,'#chat-log .citation-list','PTPTN');
-    await checkText(page,'#ai-mode-badge','Offline');
+    // Without ILMU_API_KEY the backend fails fast: the AI tab must show a massive error panel.
+    await checkText(page,'#ai-error-panel','ILMU_API_KEY is not configured');
+    await checkText(page,'#ai-error-panel','.env');
+    await checkText(page,'#ai-error-panel','config.txt');
+    await checkText(page,'#exception-banner','AIServiceException');
+    await checkText(page,'#ai-mode-badge','API key missing');
+    assert.equal(await page.locator('#ai-error-panel').isVisible(),true);
     for (const width of [1440, 1024, 820, 768, 390, 320]) {
       await page.setViewportSize({width, height:900});
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true, 'Assistant fits at ' + width);
@@ -127,7 +134,7 @@ async function fillExpense(page, amount, description) {
     await page.reload();
     // The transcript survives a reload (stored in sessionStorage next to the selected tab).
     await checkText(page,'#chat-log .chat-msg.user','How does PTPTN repayment work?');
-    await page.locator('#chat-log .chat-msg.user.restored ~ .chat-msg.assistant.restored').first().waitFor();
+    await page.locator('#chat-log .chat-msg.assistant.restored').first().waitFor();
     assert.equal(await page.locator('.chat-welcome').isVisible(),false);
     assert.equal(await page.locator('#tab-btn-ai').getAttribute('aria-selected'),'true');
     await page.locator('#tab-btn-ai').focus();
@@ -247,7 +254,7 @@ async function fillExpense(page, amount, description) {
     const summary = await (await fetch(url + '/api/analytics/summary?month=' + month)).json();
     assert.equal(summary.budgetBurnRates[0].spent,'54.50');
     assert.deepEqual(errors,[]);
-    console.log('PASS: desktop/mobile save, budget rejection/override, balance validation, focus, hidden-row recovery, offline citation, tab memory, retry and restart.');
+    console.log('PASS: desktop/mobile save, budget rejection/override, balance validation, focus, hidden-row recovery, AI key-missing error panel, tab memory, retry and restart.');
   } finally {
     if (browser) await browser.close();
     await stopServer();

@@ -383,10 +383,27 @@ function restoreChatHistory() {
 
 function setModeBadge(mode, live) {
   const badge = $("ai-mode-badge");
-  const label = mode || "unknown";
+  // The backend's live mode string contains an internal acronym that must never reach the UI.
+  const label = (mode || "unknown").replace(/\bRAG\b/gi, "Knowledge").trim() || "unknown";
   badge.textContent = "● " + label;
   const cls = live === true ? "mode-live" : live === false ? "mode-offline" : "mode-unknown";
   badge.className = "mode-badge " + cls;
+}
+
+const AI_SETUP_HINT = "To fix this, set <code>ILMU_API_KEY</code> to your ilmu.ai key in <code>.env</code> " +
+  "(when running via Docker Compose) or in <code>config.txt</code> (when self-launching Java directly), then restart the server.";
+
+function showAiErrorPanel(errName, message) {
+  const body = $("ai-error-panel-body");
+  const name = errName ? `<code class="ai-error-code">${esc(errName)}</code> ` : "";
+  body.innerHTML =
+    `<p class="ai-error-message">${name}${esc(message || "The AI service could not be reached.")}</p>` +
+    `<p class="ai-error-hint">${AI_SETUP_HINT}</p>`;
+  $("ai-error-panel").classList.remove("hidden");
+}
+
+function hideAiErrorPanel() {
+  $("ai-error-panel").classList.add("hidden");
 }
 
 function renderCitations(citations) {
@@ -490,6 +507,7 @@ async function sendChat(prompt) {
   let liveThinking = "";
   let liveText = "";
   let donePayload = null;
+  let streamAiPanelShown = false;
 
   const upsertTool = (t, status) => {
     const idx = t.toolCallId ? liveTools.findIndex((x) => x.toolCallId === t.toolCallId) : -1;
@@ -542,7 +560,10 @@ async function sendChat(prompt) {
       try { errJson = errText ? JSON.parse(errText) : null; } catch (_) {}
       const err = errJson && errJson.error ? errJson : { error: "HTTP_" + res.status, message: errText || res.statusText };
       showExceptionBanner(err.error, res.status, err.message || "");
-      throw new Error(err.message || err.error);
+      showAiErrorPanel(err.error, err.message || "");
+      const aiErr = new Error(err.message || err.error);
+      aiErr.aiPanelShown = true;
+      throw aiErr;
     }
 
     const reader = res.body.getReader();
@@ -563,6 +584,10 @@ async function sendChat(prompt) {
 
       if (evType === "mode") {
         setModeBadge(payload.mode, /live/i.test(payload.mode || ""));
+      } else if (evType === "error") {
+        showExceptionBanner(payload.error, 503, payload.message || "AI service error.");
+        showAiErrorPanel(payload.error, payload.message || "");
+        streamAiPanelShown = true;
       } else if (evType === "thinking_delta") {
         liveThinking += payload.delta || "";
         renderLive(true);
@@ -599,6 +624,16 @@ async function sendChat(prompt) {
     if (buf.trim()) handleSseBlock(buf);
 
     const r = donePayload || {};
+    if (r.error) {
+      // The backend emits a terminal "error" SSE frame with the full message before this;
+      // only fall back to a generic notice when that frame never arrived.
+      if (!streamAiPanelShown) {
+        showExceptionBanner(r.error, 503, "The AI service returned an error for this request.");
+        showAiErrorPanel(r.error, "The AI service returned an error for this request.");
+      }
+      msgBody.innerHTML = '<span class="msg-think">AI request failed — see the red panel above for setup instructions.</span>';
+      return;
+    }
     const live = /live/i.test(r.mode || "");
     if (r.mode) setModeBadge(r.mode, live);
     const finalTools = (r.toolActions && r.toolActions.length) ? r.toolActions : liveTools;
@@ -621,6 +656,7 @@ async function sendChat(prompt) {
     think.appendChild(sources);
     renderToolActions(finalTools);
     hideExceptionBanner();
+    hideAiErrorPanel();
     chatHistory.push({ role: "user", content: prompt });
     chatHistory.push({ role: "assistant", content: finalAnswer });
     while (chatHistory.length > MAX_CHAT_HISTORY) {
@@ -629,7 +665,11 @@ async function sendChat(prompt) {
     saveChatHistory();
     await refreshAll();
   } catch (e) {
-    msgBody.innerHTML = '<span class="msg-think">Request failed — see the error banner above.</span>';
+    if ((e && e.aiPanelShown) || streamAiPanelShown) {
+      msgBody.innerHTML = '<span class="msg-think">AI request failed — see the red panel above for setup instructions.</span>';
+    } else {
+      msgBody.innerHTML = '<span class="msg-think">Request failed — see the error banner above.</span>';
+    }
   } finally {
     send.disabled = false;
     input.focus();
@@ -1747,7 +1787,13 @@ async function boot() {
   // Read configuration without triggering an AI action.
   try {
     const r = await api("GET", "/api/health");
-    setModeBadge(r.apiKeyConfigured ? "Live configured · ILMU" : "Deterministic RAG Fallback (Offline)", r.apiKeyConfigured ? null : false);
+    if (r.apiKeyConfigured) {
+      setModeBadge("Live configured · ILMU", null);
+      hideAiErrorPanel();
+    } else {
+      setModeBadge("API key missing", false);
+      showAiErrorPanel("AIServiceException", "ILMU_API_KEY is not configured — the AI assistant cannot answer questions.");
+    }
   } catch (e) {
     setModeBadge("backend unreachable", false);
   }

@@ -9,7 +9,7 @@
 | **Backend System of Record** | Pure Java 21 (`com.sun.net.httpserver.HttpServer`, zero external JARs, zero `java.util.*` collections) |
 | **AI & Agent Runtime** | `@earendil-works/pi-coding-agent` (`pi-config/`) + `ilmu/ilmu-glm-5.3` + direct bank, analyzer and RAG MCP tools + `pi-web-access` |
 | **Sovereign LLM** | **ILMU-GLM-5.3**, built by YTL AI Labs in partnership with Z.ai on sovereign Malaysian infrastructure and adopted first at Universiti Malaya via the ILMUcode program |
-| **Offline Resilience** | Automatic fallback via `KnowledgeRagService` (pure-Java keyword RAG over `knowledge/*.md`; `mcp/rag-server.js` is a thin HTTP bridge) |
+| **Configuration** | `.env` (Docker Compose) or `config.txt` (bare-JDK/lecturer, loaded directly by Java); environment variables take precedence |
 
 ---
 
@@ -19,7 +19,7 @@
 
 - **Pure Java 21 Backend (`src/main/java/my/um/fop/`):** Multi-threaded `com.sun.net.httpserver.HttpServer` with zero external JAR dependencies and zero Java Collections Framework classes. JSON serialization (`my.um.fop.util.Json`) uses plain arrays (`T[]` + `int count`) and manual string builders.
   - `my.um.fop.Main`: Starts the HTTP server with a shared financial ledger, knowledge retrieval, Pi chat, and health handlers.
-  - `my.um.fop.service.KnowledgeRagService`: Java keyword-overlap RAG over `knowledge/*.md` (`searchKnowledge`, `getDocument`, `getFallbackAnswer`, `getFallbackCitations`). `mcp/rag-server.js` is only a thin HTTP bridge to this service.
+  - `my.um.fop.service.KnowledgeRagService`: Java keyword-overlap RAG over `knowledge/*.md` (`searchKnowledge`, `getDocument`), served to the LLM as the `search_knowledge` and `get_document` MCP tools. `mcp/rag-server.js` is only a thin HTTP bridge to this service.
   - `my.um.fop.http.AiChatHandler`: Serves `POST/GET /api/ai/chat`.
   - `my.um.fop.http.KnowledgeHandler`: Serves `GET /api/knowledge/search` and `GET /api/knowledge/document` (JSON results/citations, or `404`/`400` on a missing document or empty query).
   - `my.um.fop.http.HealthHandler`: Serves `GET /api/health`. `StaticWebHandler` serves the two-tab GUI at `/` and its CSS/JavaScript assets.
@@ -28,16 +28,16 @@
   - `pi-config/models.json`: Routes `ilmu/ilmu-glm-5.3` and `ilmu/ilmu-glm-5.3-flash` through `https://api.ilmu.ai/v1`.
   - `pi-config/mcp.json`: Registers the bank, financial analyzer, and RAG stdio servers with `"exposure": "direct"`.
   - `pi-config/settings.json` & `pi-config/web-search.json`: Configures `npm:pi-web-access@0.48.0` in retrieval-only mode (`PI_WEB_ACCESS_RETRIEVAL_ONLY=1`).
-- **Automatic Java Fallback (`KnowledgeRagService`):** Whenever `ILMU_API_KEY` is unset, `pi` is absent on a bare-JDK host, or the live API encounters quota/rate-limit/timeout errors, `PiHarnessService` automatically delegates to `KnowledgeRagService`, which searches `knowledge/*.md` in pure Java (tokenized integer keyword overlap) and returns a cited answer plus `SOURCE|TITLE|URL` citations. Live and offline mode rank identically.
+- **Fail-Fast AI (No Fallback):** There is **no** AI fallback. A missing/blank `ILMU_API_KEY` or any Pi failure raises `AIServiceException`, and the GUI shows a prominent error panel. The knowledge base (`knowledge/*.md`) is only ever served to the LLM as the `search_knowledge` and `get_document` MCP tools.
 
 ---
 
 ## 2. Quick Start — Option A (Docker Compose — Full Live AI + MCP Stack)
 
-`Dockerfile` and `docker-compose.yml` bundle JDK 21, Node 22, and `@earendil-works/pi-coding-agent`, compile `src/main/java`, and start the backend. Leaving `ILMU_API_KEY` blank in `.env` works out of the box via automatic deterministic fallback.
+`Dockerfile` and `docker-compose.yml` bundle JDK 21, Node 22, and `@earendil-works/pi-coding-agent`, compile `src/main/java`, and start the backend. Configure `ILMU_API_KEY` via `.env` (Docker Compose) or `config.txt` (bare-JDK/lecturer — loaded directly by Java; environment variables take precedence). A blank/missing key fails fast with `AIServiceException`; there is no AI fallback.
 
 ```bash
-cp -n .env.example .env              # Optional: set ILMU_API_KEY=sk-... in .env for live ILMU-GLM-5.3
+cp -n .env.example .env              # Set ILMU_API_KEY=sk-... in .env for live ILMU-GLM-5.3 (required — no fallback)
 docker compose up --build -d         # Build and start the unified stack
 ```
 
@@ -45,7 +45,7 @@ docker compose up --build -d         # Build and start the unified stack
 
 ## 3. Quick Start — Option B (Bare JDK 21 — Zero-Docker)
 
-For markers or developers running the extracted archive directly on a host with JDK 21 installed (automatically uses deterministic RAG fallback if `pi` or `ILMU_API_KEY` is not present):
+For markers or developers running the extracted archive directly on a host with JDK 21 installed. Java loads `config.txt` from the working directory directly (see `config.txt.example`); set `ILMU_API_KEY` there for live AI — without it, AI chat fails fast with `AIServiceException`:
 
 ```bash
 mkdir -p out out-test && javac -encoding UTF-8 -Xlint:all -d out $(find src/main/java -name "*.java")
@@ -67,16 +67,11 @@ java -Dfile.encoding=UTF-8 -cp out:src/main/resources my.um.fop.Main --bank-menu
 
 ---
 
-## 4. Automatic Deterministic Fallback (No Explicit Mode Flag)
+## 4. AI Failure Behavior (Fail-Fast — No Fallback)
 
-Callers never need to pass a `mode` parameter. `PiHarnessService` attempts live execution (`"Pi Harness + ILMU-GLM-5.3 RAG (Live)"`) when `ILMU_API_KEY` is configured and automatically switches to `"Deterministic RAG Fallback (Offline)"` with a diagnostic `fallbackReason` on any of the following runtime triggers:
+`PiHarnessService` always attempts live execution via `pi` + `ilmu-glm-5.3`. There is **no** deterministic AI fallback: if `ILMU_API_KEY` is unset/blank, the `pi` CLI is unavailable, the API returns an auth/quota/billing error (e.g. `HTTP 429` `billing.token_quota_exhausted`, `HTTP 402`), or the subprocess times out / exits non-zero, the backend raises `AIServiceException` and the HTTP API returns a structured error. The GUI renders this as a prominent error panel instead of an answer.
 
-| Runtime Condition | Resulting `mode` | Populated `fallbackReason` |
-|---|---|---|
-| `ILMU_API_KEY` is unset or blank in environment / `.env` | `"Deterministic RAG Fallback (Offline)"` | `"ILMU_API_KEY is not set"` |
-| `pi` CLI binary is not installed on bare-JDK host (`IOException`) | `"Deterministic RAG Fallback (Offline)"` | `"Pi CLI unavailable on host: ..."` |
-| Live API quota, billing, auth, or rate-limit error (`HTTP 429` `billing.token_quota_exhausted`, `HTTP 402`, `authentication_error`, `incorrect api key`) | `"Deterministic RAG Fallback (Offline)"` | `"Live API error or quota exhausted (...)"` |
-| Subprocess exceeds timeout (`>90s` default), exits non-zero, or returns empty stdout | `"Deterministic RAG Fallback (Offline)"` | `"Pi process timed out after 90s"` / `"Pi exited with code N"` / `"Pi returned empty output"` |
+The Malaysian finance knowledge base (`knowledge/*.md`) is **not** an offline answer engine — it is served to the LLM as the `search_knowledge` and `get_document` MCP tools (see §5.2).
 
 ---
 
@@ -86,7 +81,7 @@ Callers never need to pass a `mode` parameter. `PiHarnessService` attempts live 
 
 | Method & Path | Description |
 |---|---|
-| `POST /api/ai/chat` | Handled by `AiChatHandler`. Accepts `{"prompt":"..."}` (or `{"query":"..."}`) and returns the AI chat response, mode badge, `SOURCE\|TITLE\|URL` citations (when offline), and `fallbackReason`. |
+| `POST /api/ai/chat` | Handled by `AiChatHandler`. Accepts `{"prompt":"..."}` (or `{"query":"..."}`). Returns the AI chat response (with `SOURCE\|TITLE\|URL` citations produced by the LLM's MCP knowledge searches), or an `AIServiceException` error body on any AI failure. |
 | `GET /api/ai/chat?prompt=...` | Query-string variant of `/api/ai/chat` for browser or `curl` inspection. |
 | `GET /api/knowledge/search?query=...&limit=...&sourceFilter=...` | Handled by `KnowledgeHandler` $\rightarrow$ `KnowledgeRagService.searchKnowledge(...)`. Keyword-overlap search over `knowledge/*.md` returning `results` (filename, source, title, url, section, score, snippet) and `SOURCE\|TITLE\|URL` citations. |
 | `GET /api/knowledge/document?filename=...&section=...` | Handled by `KnowledgeHandler` $\rightarrow$ `KnowledgeRagService.getDocument(...)`. Returns the document metadata + `sections` list, or one full section body when `section` matches; `404` for an unknown document/section. |
@@ -101,27 +96,23 @@ Callers never need to pass a `mode` parameter. `PiHarnessService` attempts live 
   "service": "fop-java-pi-backend",
   "agentDir": "pi-config",
   "model": "ilmu/ilmu-glm-5.3",
-  "fallbackPolicy": "automatic",
+  "fallbackPolicy": "none-fail-fast",
   "apiKeyConfigured": false,
   "webAccessExtension": true
 }
 ```
 
-**Example `POST /api/ai/chat` Response (Offline Fallback):**
+**Example `POST /api/ai/chat` Error Response (Missing API Key — Fail-Fast):**
 
 ```json
 {
-  "mode": "Deterministic RAG Fallback (Offline)",
-  "model": "ilmu/ilmu-glm-5.3",
-  "agentDir": "pi-config",
-  "webAccessEnabled": true,
-  "answer": "Here is what the local knowledge base says:\n\n[PIDM-ASNB] PIDM RM 250,000 Deposit Insurance & ASNB Guide — Section: 1. PIDM Deposit Insurance System (DIS)\n...\n(Deterministic offline answer — keyword retrieval over knowledge/*.md)",
-  "citations": [
-    "PIDM-ASNB|PIDM RM 250,000 Deposit Insurance & ASNB Guide|https://www.pidm.gov.my/general/how-we-protect-you/dis"
-  ],
-  "fallbackReason": "ILMU_API_KEY is not set"
+  "error": "AIServiceException",
+  "message": "ILMU_API_KEY is not set; AI chat is unavailable (no fallback mode).",
+  "timestamp": "2026-01-01T00:00:00Z"
 }
 ```
+
+The GUI renders this error in a prominent AI error panel.
 
 ### 5.2 Direct MCP Tools (`mcp/rag-server.js` — Thin HTTP Bridge)
 
@@ -185,7 +176,7 @@ Resolved from OS environment variables, JVM system properties (`-DKEY=VALUE`), o
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `ILMU_API_KEY` | `""` *(blank)* | API key for `https://api.ilmu.ai/v1`. When blank or unset, `PiHarnessService` automatically uses the deterministic Java RAG fallback. |
+| `ILMU_API_KEY` | `""` *(blank)* | API key for `https://api.ilmu.ai/v1`. When blank or unset, `/api/ai/chat` fails fast with `AIServiceException` (no AI fallback). Read from environment / `.env` (Docker Compose) or `config.txt` (bare-JDK); environment variables take precedence. |
 | `ILMU_MODEL` | `ilmu/ilmu-glm-5.3` | Model identifier passed to `pi --model`. |
 | `PI_CODING_AGENT_DIR` | `pi-config` | Agent configuration directory passed to `pi --agent-dir` (`models.json`, `mcp.json`, `settings.json`, `web-search.json`). |
 | `FOP_KNOWLEDGE_DIR` | `knowledge` | Relative directory containing the pipe-header Malaysian finance `.md` corpus. |

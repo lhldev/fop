@@ -12,7 +12,9 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.TimeUnit;
 import my.um.fop.ai.PiHarnessService;
+import my.um.fop.exception.AIServiceException;
 import my.um.fop.service.KnowledgeRagService;
+import my.um.fop.util.ConfigService;
 import my.um.fop.util.Json;
 
 /**
@@ -28,9 +30,12 @@ public class TestRunner {
         DemoTests.run();
         System.out.println("Assistant acceptance tests OK");
         testKnowledgeRagService();
-        testPiHarnessConfigurationAndFallback();
+        ConfigTests.run();
+        System.out.println("ConfigService (config.txt + env precedence) tests OK");
+        testPiHarnessFailsFastWithoutApiKey();
         testHttpEndpoints();
         System.out.println("ALL FOP TESTS PASSED");
+        System.exit(0);
     }
 
     private static void testJsonUtilities() {
@@ -105,38 +110,13 @@ public class TestRunner {
             : "Expected found=false for traversal path: "
             + traversalJson;
 
-        String answer = ragService.getFallbackAnswer("How does PTPTN repayment work?");
-        assert answer != null && answer.length() > 0 : "Expected non-empty fallback answer";
-        assert answer.contains("knowledge")
-            : "Expected fallback answer to cite the knowledge base: "
-            + answer;
-        assert answer.equals(ragService.getFallbackAnswer("How does PTPTN repayment work?"))
-            : "Expected deterministic fallback answer";
-
-        String[] citations = ragService.getFallbackCitations("How does PTPTN repayment work?");
-        assert citations.length >= 1 : "Expected at least one fallback citation";
-        for (int i = 0; i < citations.length; i++) {
-            assert citations[i].contains("|") : "Expected SOURCE|TITLE|URL citation: " + citations[i];
-        }
-    }
-
-    private static void testPiHarnessConfigurationAndFallback() {
-        PiHarnessService service = new PiHarnessService(15L, "");
-        assert PiHarnessService.isWebAccessConfigured("pi-config")
-            : "Expected pi-config/settings.json to configure pi-web-access";
-        assert !service.isApiKeyConfigured() : "Expected apiKeyConfigured=false when override is empty";
-
-        PiHarnessService.AiChatResult result =
-            service.chat("What is the PIDM protection limit and how does PTPTN repayment work?");
-        assert PiHarnessService.MODE_OFFLINE.equals(result.getMode()) : "Expected automatic offline fallback mode";
-        assert "ILMU_API_KEY is not set".equals(result.getFallbackReason())
-            : "Expected automatic fallback reason ILMU_API_KEY is not set, got: "
-            + result.getFallbackReason();
-        assert result.isWebAccessEnabled() : "Expected webAccessEnabled=true";
-        assert result.getCitationCount() >= 1
-            : "Expected offline RAG citations, got "
-              + result.getCitationCount();
-        assert result.getAnswer() != null && result.getAnswer().length() > 0 : "Expected non-empty offline answer, got: " + result.getAnswer();
+        // The RAG engine stays as a knowledge-search service; the AI chat no longer
+        // consumes it as a deterministic fallback, so assert the keyword pipeline only.
+        String searchRepeat = ragService.searchKnowledge("PTPTN repayment schedule", 5, null);
+        assert searchRepeat != null && !searchRepeat.contains("\"results\":[]")
+            : "Expected non-empty results for PTPTN query: " + searchRepeat;
+        assert searchRepeat.equals(ragService.searchKnowledge("PTPTN repayment schedule", 5, null))
+            : "Expected deterministic search results";
 
         String sampleJsonl =
             "{\"type\":\"session\",\"version\":3,\"id\":\"s1\"}\n"
@@ -145,7 +125,7 @@ public class TestRunner {
             + "{\"type\":\"message_end\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"You have RM 500.00 in A001.\"}],\"stopReason\":\"stop\"}}\n";
         PiHarnessService.AiChatResult parsedResult = new PiHarnessService.AiChatResult(
             PiHarnessService.MODE_LIVE, "ilmu/ilmu-glm-5.3", "pi-config", true,
-            "", new String[0], 0, null,
+            "", new String[0], 0,
             PiHarnessService.parsePiJsonLines(sampleJsonl).toolActions,
             PiHarnessService.parsePiJsonLines(sampleJsonl).toolActionCount);
         assert parsedResult.getToolActionCount() == 1 : "Expected 1 parsed tool action";
@@ -184,6 +164,56 @@ public class TestRunner {
             : "Expected current user message in contextual prompt: " + contextual;
     }
 
+    /** Missing/blank ILMU_API_KEY must throw AIServiceException — no deterministic fallback. */
+    private static void testPiHarnessFailsFastWithoutApiKey() {
+        assert PiHarnessService.isWebAccessConfigured("pi-config")
+            : "Expected pi-config/settings.json to configure pi-web-access";
+
+        // Blank override forces the resolver chain to a guaranteed-empty key.
+        PiHarnessService service = new PiHarnessService(15L, "");
+        assert !service.isApiKeyConfigured() : "Expected apiKeyConfigured=false when override is empty";
+        boolean threw = false;
+        try {
+            service.chat("What is the PIDM protection limit?");
+        } catch (AIServiceException ex) {
+            threw = true;
+            assert ex.status == 503 : "Expected HTTP 503 status for missing API key, got " + ex.status;
+            assert ex.getMessage() != null && ex.getMessage().contains("ILMU_API_KEY")
+                : "Expected ILMU_API_KEY in the error message: " + ex.getMessage();
+        }
+        assert threw : "Expected AIServiceException when ILMU_API_KEY is missing/blank (no fallback)";
+
+        // A null override defers to the resolution chain (env / .env / config.txt). When
+        // no key is configured anywhere the same deterministic 503 contract applies.
+        PiHarnessService nullOverrideService = new PiHarnessService(15L, null);
+        if (!nullOverrideService.isApiKeyConfigured()) {
+            boolean nullOverrideThrew = false;
+            try {
+                nullOverrideService.chat("PTPTN repayment");
+            } catch (AIServiceException ex) {
+                nullOverrideThrew = true;
+                assert ex.status == 503 : "Expected HTTP 503 status, got " + ex.status;
+            }
+            assert nullOverrideThrew
+                : "Expected AIServiceException when the chain has no key configured";
+        }
+
+        // A non-blank override key forces the live path: the Pi CLI fails fast against a
+        // missing agent dir (non-zero exit) and must NOT fall back — AIServiceException only.
+        PiHarnessService brokenCliService = new PiHarnessService(20L, "sk-definitely-broken-test-key");
+        assert brokenCliService.isApiKeyConfigured() : "Expected apiKeyConfigured=true with non-blank override";
+        boolean brokenThrew = false;
+        try {
+            brokenCliService.chat("hello");
+        } catch (AIServiceException ex) {
+            brokenThrew = true;
+            assert ex.status == 502 : "Expected HTTP 502 status for broken Pi CLI, got " + ex.status;
+            assert ex.getMessage() != null && !ex.getMessage().trim().isEmpty()
+                : "Expected a detailed AIServiceException message";
+        }
+        assert brokenThrew : "Expected AIServiceException for a broken Pi CLI invocation (no fallback)";
+    }
+
     private static boolean isServerAlreadyRunning() {
         try {
             URI healthUri = URI.create("http://127.0.0.1:8080/api/health");
@@ -219,22 +249,16 @@ public class TestRunner {
                 }
 
                 int status = conn.getResponseCode();
-                assert status == 200 : "Expected HTTP 200, got " + status;
+                assert status == 503 : "Expected HTTP 503 AIServiceException for missing ILMU_API_KEY, got " + status;
 
-                String body = readBody(conn);
-                assert PiHarnessService.MODE_OFFLINE.equals(Json.extractString(body, "mode"))
-                    : "Unexpected mode in HTTP response: "
-                    + body;
-                assert "ILMU_API_KEY is not set".equals(Json.extractString(body, "fallbackReason"))
-                    : "Unexpected fallbackReason in HTTP response: "
-                    + body;
-                String answer = Json.extractString(body, "answer");
-                assert service.chat("Explain DuitNow QR and PIDM protection").getAnswer().equals(answer)
-                    : "HTTP chat must use the submitted prompt: " + body;
-                assert !body.contains("\"citations\":[]")
-                    : "Expected populated citations in HTTP response: "
-                    + body;
-                assert body.contains("\"webAccessEnabled\":true") : "Expected webAccessEnabled:true in HTTP response";
+                String body = readErrorBody(conn);
+                assert "AIServiceException".equals(Json.extractString(body, "error"))
+                    : "Expected AIServiceException error name in HTTP response: " + body;
+                assert Json.extractString(body, "message").contains("ILMU_API_KEY")
+                    : "Expected ILMU_API_KEY detail in HTTP error message: " + body;
+                assert Json.extractString(body, "timestamp") != null
+                    : "Expected timestamp in HTTP error response: " + body;
+                assert !body.contains("Deterministic") : "No fallback response may be returned: " + body;
 
                 HttpURLConnection msgConn = (HttpURLConnection) uri.toURL().openConnection();
                 msgConn.setRequestMethod("POST");
@@ -244,9 +268,10 @@ public class TestRunner {
                 try (OutputStream os = msgConn.getOutputStream()) {
                     os.write(msgBytes);
                 }
-                assert msgConn.getResponseCode() == 200 : "Expected HTTP 200 for message payload";
-                String msgBody = readBody(msgConn);
-                assert msgBody.contains("PTPTN") : "Expected PTPTN in answer when sending {\"message\":...}: " + msgBody;
+                assert msgConn.getResponseCode() == 503 : "Expected HTTP 503 for message payload without API key";
+                String msgBody = readErrorBody(msgConn);
+                assert "AIServiceException".equals(Json.extractString(msgBody, "error"))
+                    : "Expected AIServiceException for message payload: " + msgBody;
 
                 URI streamUri = URI.create("http://127.0.0.1:8080/api/ai/chat/stream");
                 HttpURLConnection streamConn = (HttpURLConnection) streamUri.toURL().openConnection();
@@ -260,10 +285,13 @@ public class TestRunner {
                          + "{\"role\":\"assistant\",\"content\":\"Hello!\"}]}")
                             .getBytes(StandardCharsets.UTF_8));
                 }
-                assert streamConn.getResponseCode() == 200 : "Expected HTTP 200 from /api/ai/chat/stream";
+                // SSE headers are already sent (HTTP 200), but the stream must carry an
+                // error frame instead of a fabricated done payload.
+                assert streamConn.getResponseCode() == 200 : "Expected HTTP 200 SSE header from /api/ai/chat/stream";
                 String sseBody = readBody(streamConn);
-                assert sseBody.contains("event: done") && sseBody.contains("PIDM")
-                    : "Expected SSE done event with PIDM from /api/ai/chat/stream: " + sseBody;
+                assert sseBody.contains("event: error") && sseBody.contains("AIServiceException")
+                    : "Expected SSE error frame with AIServiceException from /api/ai/chat/stream: " + sseBody;
+                assert !sseBody.contains("Deterministic") : "No fallback answer may stream: " + sseBody;
             }
 
             URI searchUri =
@@ -349,8 +377,8 @@ public class TestRunner {
             healthConn.setRequestMethod("GET");
             assert healthConn.getResponseCode() == 200 : "Expected HTTP 200 from /api/health";
             String healthBody = readBody(healthConn);
-            assert "automatic".equals(Json.extractString(healthBody, "fallbackPolicy"))
-                : "Expected fallbackPolicy=automatic in /api/health: "
+            assert "none-fail-fast".equals(Json.extractString(healthBody, "fallbackPolicy"))
+                : "Expected fallbackPolicy=none-fail-fast in /api/health: "
                 + healthBody;
             if (server != null) {
                 assert healthBody.contains("\"apiKeyConfigured\":false")

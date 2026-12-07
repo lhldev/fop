@@ -27,6 +27,7 @@ replay_pid*
 .env
 .env.*
 !.env.example
+config.txt
 
 # Build outputs & IDE metadata
 out/
