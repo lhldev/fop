@@ -56,11 +56,9 @@ variables take precedence when both are set).
 ```bash
 cp -n config.txt.example config.txt   # then set ILMU_API_KEY=... in config.txt
 
-# 1. Compile and run the unit/integration tests (TestRunner)
-mkdir -p out out-test
+# 1. Compile
+mkdir -p out
 javac -encoding UTF-8 -Xlint:all -d out $(find src/main/java -name "*.java")
-javac -encoding UTF-8 -cp out -d out-test $(find src/test/java -name "*.java")
-java -Dfile.encoding=UTF-8 -ea -cp out:out-test:src/main/resources my.um.fop.TestRunner
 
 # 2. Launch the Web GUI (default) at http://127.0.0.1:8080
 java -Dfile.encoding=UTF-8 -cp out:src/main/resources my.um.fop.Main
