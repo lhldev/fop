@@ -17,6 +17,7 @@ import my.um.fop.service.LedgerService;
 import my.um.fop.http.KnowledgeHandler;
 import my.um.fop.http.StaticWebHandler;
 import my.um.fop.service.KnowledgeRagService;
+import my.um.fop.util.ConfigService;
 
 /**
  * Entry point for the FOP Malaysian Fintech & Personal Finance Harness backend.
@@ -61,6 +62,9 @@ public class Main {
         System.out.println("  /api/payments, /api/payees, /api/loans       -> bills, DuitNow payees, loan apply/approve/pay");
         System.out.println("  POST /api/interest          -> monthly savings interest (officer token)");
         System.out.println("  GET  /api/analytics/summary  -> AnalyticsService aggregation for the visualizer");
+        System.out.println("  Config file: " + ConfigService.getConfigFilePath()
+            + " (override with FOP_CONFIG_FILE; env vars take precedence)"
+            + (ConfigService.getFileLoadError() != null ? " [load error: " + ConfigService.getFileLoadError() + "]" : ""));
         if (bankMenu) {
             try {
                 new BankMenu(new Scanner(System.in), menuLedger, officerToken).run();

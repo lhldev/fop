@@ -276,9 +276,13 @@ async function refreshPersistence() {
   const t = $("persistence-status-text");
   try {
     const s = await api("GET", "/api/system/persistence-status");
-    const status = s.lastSaveError || s.lastLoadError || "Synced";
-    t.textContent = `${s.accounts} accounts · ${s.transactions} transactions · ${s.budgets} budgets · ${status}`;
-    t.title = `Saved ${fmtTime(s.lastSaveTime || s.lastSave)} · Loaded ${fmtTime(s.lastLoad)}`;
+    const parts = Object.values(s.files || s).map((f) => {
+      if (f && f.path) return `${f.path.split(/[\\/]/).pop()}: ${f.count} rec`;
+      return "";
+    }).filter(Boolean).join(" · ");
+    t.textContent = `Files: ${parts || `${s.accounts} accounts · ${s.transactions} transactions · ${s.budgets} budgets`} · Saved ${fmtTime(s.lastSaveTime || s.lastSave)} · Loaded ${fmtTime(s.lastLoad)}`
+      + (s.lastSaveError ? ` · lastSaveError: ${s.lastSaveError}` : "");
+    t.title = t.textContent;
     bar.classList.toggle("err", !!s.lastSaveError);
     bar.classList.toggle("ok", !s.lastSaveError);
   } catch (e) {
@@ -392,10 +396,27 @@ function restoreChatHistory() {
 
 function setModeBadge(mode, live) {
   const badge = $("ai-mode-badge");
-  const label = mode || "unknown";
+  // The backend's live mode string contains an internal acronym that must never reach the UI.
+  const label = (mode || "unknown").replace(/\bRAG\b/gi, "Knowledge").trim() || "unknown";
   badge.textContent = "● " + label;
   const cls = live === true ? "mode-live" : live === false ? "mode-offline" : "mode-unknown";
   badge.className = "mode-badge " + cls;
+}
+
+const AI_SETUP_HINT = "To fix this, set <code>ILMU_API_KEY</code> to your ilmu.ai key in <code>.env</code> " +
+  "(when running via Docker Compose) or in <code>config.txt</code> (when self-launching Java directly), then restart the server.";
+
+function showAiErrorPanel(errName, message) {
+  const body = $("ai-error-panel-body");
+  const name = errName ? `<code class="ai-error-code">${esc(errName)}</code> ` : "";
+  body.innerHTML =
+    `<p class="ai-error-message">${name}${esc(message || "The AI service could not be reached.")}</p>` +
+    `<p class="ai-error-hint">${AI_SETUP_HINT}</p>`;
+  $("ai-error-panel").classList.remove("hidden");
+}
+
+function hideAiErrorPanel() {
+  $("ai-error-panel").classList.add("hidden");
 }
 
 function renderCitations(citations) {
@@ -407,10 +428,25 @@ function renderCitations(citations) {
   }
   citations.forEach((c) => {
     const li = document.createElement("li");
-    const [source, title, url] = typeof c === "string"
-      ? c.split("|", 3) : [c.source || c.file, c.title || c.passage, c.url];
+    if (typeof c === "string") {
+      if (c.includes("|")) {
+        const parts = c.split("|");
+        const src = parts[0] || "knowledge";
+        const title = parts.slice(1, -1).join("|") || parts[1] || "";
+        const url = parts[parts.length - 1] || "";
+        li.innerHTML =
+          `<span class="cite-src">${esc(src)}</span> — ` +
+          `<span class="cite-title">${esc(title)}</span>` +
+          (/^https?:\/\//i.test(url) ? ` <a href="${esc(url)}" target="_blank" rel="noopener">↗</a>` : "");
+      } else {
+        li.textContent = c;
+      }
+      ul.appendChild(li);
+      return;
+    }
+    const [source, title, url] = [c.source || c.file, c.title || c.passage, c.url];
     if (title) {
-      li.append(el("span", { class: "cite-src" }, source || "Knowledge"), " · ");
+      li.append(el("span", { class: "cite-src" }, source || "Knowledge"), " — ");
       li.append(/^https?:\/\//i.test(url || "")
         ? el("a", { href: url, target: "_blank", rel: "noopener noreferrer" }, title)
         : el("span", { class: "cite-title" }, title));
@@ -507,9 +543,11 @@ async function sendChat(prompt, budgetContext) {
   const turnBudgetContext = selectedBudgetContext ? { ...selectedBudgetContext } : null;
   const input = $("ai-chat-input");
   const send = $("ai-chat-send");
+  const newChatBtn = $("btn-new-chat");
   if (send.disabled) return;
   input.value = "";
   send.disabled = true;
+  if (newChatBtn) newChatBtn.disabled = true;
   pushMsg("user", esc(prompt));
   const think = pushMsg("assistant", '<span class="msg-think">Connecting to Pi agent…</span>');
   const msgBody = think.querySelector(".msg-body");
@@ -518,6 +556,7 @@ async function sendChat(prompt, budgetContext) {
   let liveThinking = "";
   let liveText = "";
   let donePayload = null;
+  let streamAiPanelShown = false;
 
   const upsertTool = (t, status) => {
     const idx = t.toolCallId ? liveTools.findIndex((x) => x.toolCallId === t.toolCallId) : -1;
@@ -570,7 +609,10 @@ async function sendChat(prompt, budgetContext) {
       try { errJson = errText ? JSON.parse(errText) : null; } catch (_) {}
       const err = errJson && errJson.error ? errJson : { error: "HTTP_" + res.status, message: errText || res.statusText };
       showExceptionBanner(err.error, res.status, err.message || "");
-      throw new Error(err.message || err.error);
+      showAiErrorPanel(err.error, err.message || "");
+      const aiErr = new Error(err.message || err.error);
+      aiErr.aiPanelShown = true;
+      throw aiErr;
     }
 
     const reader = res.body.getReader();
@@ -591,6 +633,10 @@ async function sendChat(prompt, budgetContext) {
 
       if (evType === "mode") {
         setModeBadge(payload.mode, /live/i.test(payload.mode || ""));
+      } else if (evType === "error") {
+        showExceptionBanner(payload.error, 503, payload.message || "AI service error.");
+        showAiErrorPanel(payload.error, payload.message || "");
+        streamAiPanelShown = true;
       } else if (evType === "thinking_delta") {
         liveThinking += payload.delta || "";
         renderLive();
@@ -627,13 +673,24 @@ async function sendChat(prompt, budgetContext) {
     if (buf.trim()) handleSseBlock(buf);
 
     const r = donePayload || {};
+    if (r.error) {
+      // The backend emits a terminal "error" SSE frame with the full message before this;
+      // only fall back to a generic notice when that frame never arrived.
+      if (!streamAiPanelShown) {
+        showExceptionBanner(r.error, 503, "The AI service returned an error for this request.");
+        showAiErrorPanel(r.error, "The AI service returned an error for this request.");
+      }
+      msgBody.innerHTML = '<span class="msg-think">AI request failed — see the red panel above for setup instructions.</span>';
+      return;
+    }
     const live = /live/i.test(r.mode || "");
     if (r.mode && r.mode !== "Ledger budget preview") setModeBadge(r.mode, live);
     const finalTools = (r.toolActions && r.toolActions.length) ? r.toolActions : liveTools;
     const finalAnswer = (r.answer && (!liveText || !live)) ? r.answer : (liveText || r.answer || "(empty answer)");
     msgBody.innerHTML = renderMarkdown(finalAnswer) +
       (r.savingsTips && r.savingsTips.length
-        ? renderMarkdown(icon("bulb") + " **Savings tips**\n" + r.savingsTips.map((t) => "- " + t).join("\n"))
+        ? '<p class="tips-head">' + icon("bulb") + ' <strong>Savings tips</strong></p>' +
+          renderMarkdown(r.savingsTips.map((t) => "- " + t).join("\n"))
         : "") + renderChatActivity(finalTools, liveThinking);
     if (r.meta) msgBody.appendChild(el("p", null, r.meta));
     if (r.proposal) think.appendChild(proposalButton(r.proposal));
@@ -652,6 +709,7 @@ async function sendChat(prompt, budgetContext) {
       think.appendChild(reviewButton);
     }
     hideExceptionBanner();
+    hideAiErrorPanel();
     chatHistory.push({ role: "user", content: prompt });
     chatHistory.push({ role: "assistant", content: finalAnswer });
     while (chatHistory.length > MAX_CHAT_HISTORY) {
@@ -660,11 +718,41 @@ async function sendChat(prompt, budgetContext) {
     saveChatHistory();
     await refreshAll();
   } catch (e) {
-    msgBody.textContent = e.message || "Request failed. See the error banner above.";
+    if ((e && e.aiPanelShown) || streamAiPanelShown) {
+      msgBody.innerHTML = '<span class="msg-think">AI request failed — see the red panel above for setup instructions.</span>';
+    } else {
+      msgBody.innerHTML = '<span class="msg-think">Request failed — see the error banner above.</span>';
+    }
   } finally {
     send.disabled = false;
+    if (newChatBtn) newChatBtn.disabled = false;
     input.focus();
   }
+}
+
+function newChat() {
+  if ($("ai-chat-send").disabled) return;
+  const chatLog = $("chat-log");
+  Array.from(chatLog.children).forEach((child) => {
+    if (!child.classList.contains("chat-welcome")) {
+      child.remove();
+    }
+  });
+  chatHistory.length = 0;
+  saveChatHistory();
+  renderCitations([]);
+  const mcpList = $("mcp-activity");
+  mcpList.innerHTML = "";
+  mcpList.appendChild(el("li", { class: "mcp-empty" }, "No tool calls yet."));
+  hideAiErrorPanel();
+  const input = $("ai-chat-input");
+  input.value = "";
+  input.focus();
+}
+
+const btnNewChat = $("btn-new-chat");
+if (btnNewChat) {
+  btnNewChat.addEventListener("click", newChat);
 }
 
 $("ai-chat-form").addEventListener("submit", (ev) => {
@@ -1128,7 +1216,14 @@ function svgNode(tag, attrs) {
   Object.entries(attrs).forEach(([k, v]) => n.setAttribute(k, v));
   return n;
 }
-const PALETTE = ["#2563EB", "#EC4899", "#10B981", "#6366F1", "#F59E0B", "#0891B2", "#BE185D", "#7C3AED"];
+const cssVar = (name, fallback) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
+const PALETTE = ["#2e8b57", "#4a9dbf", "#d9a441", "#c26a5e", "#738dbd", "#5fae8f", "#d08a55", "#7ba05b"];
+const INK = () => cssVar("--text", "#20251f");
+const INK_DIM = () => cssVar("--text-dim", "#62685e");
+const RULE = () => cssVar("--border", "#d7d4c8");
+const CARD = () => cssVar("--bg-card", "#fffdf8");
+const POS_INK = () => cssVar("--pos", "#2e8b57");
+const NEG_INK = () => cssVar("--neg", "#a23228");
 
 function clearSvg(svg) { while (svg.firstChild) svg.removeChild(svg.firstChild); }
 
@@ -2262,7 +2357,13 @@ async function boot() {
   // Read configuration without triggering an AI action.
   try {
     const r = await api("GET", "/api/health");
-    setModeBadge(r.apiKeyConfigured ? "Live configured · ILMU" : "Deterministic RAG Fallback (Offline)", r.apiKeyConfigured ? null : false);
+    if (r.apiKeyConfigured) {
+      setModeBadge("Live configured · ILMU", null);
+      hideAiErrorPanel();
+    } else {
+      setModeBadge("API key missing", false);
+      showAiErrorPanel("AIServiceException", "ILMU_API_KEY is not configured — the AI assistant cannot answer questions.");
+    }
   } catch (e) {
     setModeBadge("backend unreachable", false);
   }
@@ -2304,6 +2405,10 @@ let directorPlaying = false;
 async function refreshPersonas() {
   try {
     const data = await api("GET", "/api/system/personas");
+    if (personaActive !== data.active) {
+      lastSeenDirectorTxId = null;
+      lastDirectorTriggersKey = null;
+    }
     personaActive = data.active;
     renderPersonaChip(data);
     renderPersonaCards(data);
@@ -2321,7 +2426,9 @@ function renderPersonaChip(data) {
   if (!active) return;
   const persona = (data.personas || []).find(p => p.id === active);
   const label = persona ? persona.name : active;
-  $("persona-chip-text").textContent = `Demo: ${label} — your data is safe`;
+  const chipText = `Demo: ${label} — your data is safe`;
+  $("persona-chip-text").textContent = chipText;
+  $("persona-chip-text").title = chipText;
   $("persona-active-text").textContent = `Demo persona active: ${label}. Your own ledger is untouched and can be restored any time.`;
 }
 
@@ -2399,25 +2506,25 @@ $("btn-persona-reset-active").addEventListener("click", () => {
 
 /* ---------- director mode: trigger console + event log + approval gate ---------- */
 
-const DIRECTOR_EVENTS = [
-  {id: "shopee_payment", label: "🟢 New Shopee payment"},
-  {id: "customer_refund", label: "🔴 Customer refund"},
-  {id: "unusual_transfer", label: "⚠️ Unusual transfer"},
-  {id: "pay_supplier", label: "📦 Pay supplier"},
-  {id: "ads_spend", label: "📢 Ads spend"}
-];
+let lastDirectorTriggersKey = null;
 
-function renderDirectorTriggers() {
+function renderDirectorTriggers(events) {
+  if (!Array.isArray(events) || !events.length) return; // old server or no data yet: render nothing
+  const key = events.map((e) => e.id).join(",");
+  if (key === lastDirectorTriggersKey) return; // avoid button flicker on the 5 s poll
   const wrap = $("director-triggers");
   wrap.textContent = "";
-  for (const ev of DIRECTOR_EVENTS) {
+  for (const ev of events) {
+    const marker = ev.needsApproval ? "⚠️ " : (ev.budgetBuster ? "🚫 " : "");
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "btn btn-ghost director-trigger";
-    btn.textContent = ev.label;
+    btn.textContent = marker + (ev.label || ev.id);
+    btn.title = ev.label || ev.id;
     btn.addEventListener("click", () => directorAction({action: "trigger", event: ev.id}));
     wrap.append(btn);
   }
+  lastDirectorTriggersKey = key;
 }
 
 async function refreshDirector() {
@@ -2430,16 +2537,29 @@ async function refreshDirector() {
     $("chk-director-random").checked = !!s.randomize;
     renderDirectorLog(s.log || []);
     renderDirectorPending(s.pending);
+    // Refresh the Ledger/visualizer tab while autoplay records new transactions.
+    const entries = s.log || [];
+    let newestTxId = null;
+    for (let i = entries.length - 1; i >= 0; i--) {
+      if (entries[i] && entries[i].txId) { newestTxId = entries[i].txId; break; }
+    }
+    if (newestTxId !== null) {
+      if (lastSeenDirectorTxId !== null && newestTxId !== lastSeenDirectorTxId) {
+        refreshAll().catch(() => {});
+      }
+      lastSeenDirectorTxId = newestTxId;
+    }
     if (s.nextEvent) {
       $("btn-director-next").textContent = `Next event: ${s.nextEvent.label} ${s.nextEvent.about}`;
     } else {
       $("btn-director-next").textContent = "Next event";
     }
+    renderDirectorTriggers(s.events);
     // Rebuild the chip text from scratch each poll so the playing indicator never stacks.
     const chipLabel = $("persona-chip-text").textContent.split(" · Director:")[0];
-    $("persona-chip-text").textContent = directorPlaying
-      ? chipLabel + " · Director: playing"
-      : chipLabel;
+    const fullChip = directorPlaying ? chipLabel + " · Director: playing" : chipLabel;
+    $("persona-chip-text").textContent = fullChip;
+    $("persona-chip-text").title = fullChip;
   } catch (e) { /* banner already shown by api() */ }
 }
 
@@ -2454,6 +2574,7 @@ const DIRECTOR_KIND_BADGES = {
 
 let lastLogLength = 0;
 let freshTxId = null;
+let lastSeenDirectorTxId = null;
 
 function renderDirectorLog(entries) {
   const log = $("director-log");
@@ -2464,6 +2585,7 @@ function renderDirectorLog(entries) {
     hint.textContent = "No events yet. Trigger an event or enable autoplay to start the simulation.";
     log.append(hint);
     lastLogLength = 0;
+    lastSeenDirectorTxId = null;
     return;
   }
   for (const entry of entries) {
@@ -2492,7 +2614,7 @@ function renderDirectorLog(entries) {
       p.classList.add("director-log-clickable");
       p.title = "View this transaction in the Ledger tab";
       p.tabIndex = 0;
-      const jump = () => jumpToTransaction(entry.txId);
+      const jump = () => jumpToTransaction(entry.txId).catch(() => {});
       p.addEventListener("click", jump);
       p.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); jump(); } });
     }
@@ -2508,9 +2630,9 @@ async function jumpToTransaction(txId) {
   if (typeof revealTransaction !== "function") { selectTab("viz"); return; }
   try {
     await api("GET", "/api/transactions/" + encodeURIComponent(txId));
-    await revealTransaction(txId);
   } catch (e) {
-    // The transaction lives in a different demo persona's directory; show a friendly note instead of the error banner.
+    if (e.status !== 404) throw e; // real failure: let the normal error banner speak
+    // A 404 means the transaction lives in a different demo persona's directory.
     hideExceptionBanner();
     const log = $("director-log");
     const note = document.createElement("p");
@@ -2518,7 +2640,9 @@ async function jumpToTransaction(txId) {
     note.textContent = "That transaction belongs to another persona's demo. Switch back to that persona to view it.";
     log.prepend(note);
     setTimeout(() => note.remove(), 6000);
+    return;
   }
+  await revealTransaction(txId);
 }
 
 function renderDirectorPending(pending) {
@@ -2561,7 +2685,6 @@ $("btn-director-reject").addEventListener("click", async () => {
   } catch (e) { /* banner already shown by api() */ }
 });
 
-renderDirectorTriggers();
 setInterval(() => { if (personaActive) refreshDirector(); }, 5000);
 refreshPersonas();
 

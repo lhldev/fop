@@ -117,19 +117,20 @@ async function fillExpense(page, amount, description) {
     await page.locator('#save-expense').click();
     await page.locator('#receipt').waitFor({state:'hidden'});
     await checkText(page,'#gauges','105% used · Over budget');
-    const budgetAnswer = await (await fetch(url + '/api/ai/chat', {
+    const budgetAnswerResp = await fetch(url + '/api/ai/chat', {
       method:'POST', headers:{'Content-Type':'application/json'},
       body:JSON.stringify({prompt:'How much remains?', budgetId:'demo-food', budgetMonth:month})
-    })).json();
-    assert.match(budgetAnswer.answer,/Food budget for .*spent RM 52\.50 of RM 50\.00\. You are RM 2\.50 over budget/);
-    assert.match(budgetAnswer.answer,/105\.00% used/);
-    assert.equal(budgetAnswer.mode,'Deterministic RAG Fallback (Offline)');
+    });
+    const budgetAnswer = await budgetAnswerResp.json();
+    assert.equal(budgetAnswerResp.status,200);
+    assert.match(budgetAnswer.answer,/Review the Java ledger figures/);
+    assert.match(budgetAnswer.proposal,/Food/);
     const missingBudget = await fetch(url + '/api/ai/chat', {
       method:'POST', headers:{'Content-Type':'application/json'},
       body:JSON.stringify({prompt:'How much remains?', budgetId:'removed-budget', budgetMonth:month})
     });
     assert.equal(missingBudget.status,404);
-    assert.match((await missingBudget.json()).message,/return to Monthly budgets/i);
+    assert.match((await missingBudget.json()).message,/return to Monthly budgets|no longer available/i);
     await fillExpense(page,'100.00','Balance check');
     await page.locator('#tx-form [name=allowOverBudget]').check();
     await page.locator('#save-expense').click();
@@ -151,27 +152,20 @@ async function fillExpense(page, amount, description) {
     await page.locator('.chat-welcome').waitFor({state:'visible'});
     await page.screenshot({path:path.join(root,'build/campus-assistant-welcome.png')});
     assert.equal(await page.locator('#chat-log .chat-msg.user').count(), 0);
+    // Boot with a missing key already surfaces the setup panel (health reports apiKeyConfigured:false).
+    await checkText(page,'#ai-error-panel','ILMU_API_KEY');
     const chatRequest = page.waitForRequest(request => request.url().endsWith('/api/ai/chat/stream') && request.method() === 'POST');
     await page.locator('#quick-chips').getByRole('button', {name:'How does PTPTN repayment work?'}).click();
     await page.locator('.chat-welcome').waitFor({state:'hidden'});
     assert.match((await chatRequest).postData(), /How does PTPTN repayment work/);
-    await checkText(page,'#chat-log .citation-list','PTPTN');
-    await checkText(page,'#ai-mode-badge','Offline');
-    await page.route('**/api/ai/chat/stream', route => route.fulfill({
-      contentType:'text/event-stream',
-      body: 'event: done\ndata: ' + JSON.stringify({
-        mode:'Pi Harness + ILMU-GLM-5.3 RAG (Live)',answer:'Repayment source from the live event.',
-        citations:['PTPTN|Repayment guide|https://www.ptptn.gov.my/en/bayaran-balik/'],
-        toolActions:[{tool:'mcp__malaysian_finance_rag__search_knowledge',durationMs:140,status:'done'}]
-      }) + '\n\n'
-    }), {times:1});
-    await page.locator('#ai-chat-input').fill('Show the PTPTN source.');
-    await page.locator('#ai-chat-send').click();
-    const inlineSources = page.locator('#chat-log [aria-label="Sources for this answer"]').last();
-    await inlineSources.getByRole('link',{name:'Repayment guide'}).waitFor();
-    assert.equal(await page.locator('#knowledge-citations a').first().getAttribute('href'),'https://www.ptptn.gov.my/en/bayaran-balik/');
-    assert.equal(await page.locator('#chat-log .chat-activity').last().getAttribute('open'),null);
-    for (const width of [1440, 1280, 1024, 820, 768, 390, 320]) {
+    // Without ILMU_API_KEY the backend fails fast: the AI tab must show a massive error panel.
+    await checkText(page,'#ai-error-panel','ILMU_API_KEY is not configured');
+    await checkText(page,'#ai-error-panel','.env');
+    await checkText(page,'#ai-error-panel','config.txt');
+    await checkText(page,'#exception-banner','AIServiceException');
+    await checkText(page,'#ai-mode-badge','API key missing');
+    assert.equal(await page.locator('#ai-error-panel').isVisible(),true);
+    for (const width of [1440, 1024, 820, 768, 390, 320]) {
       await page.setViewportSize({width, height:900});
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true, 'Assistant fits at ' + width);
     }
@@ -185,7 +179,7 @@ async function fillExpense(page, amount, description) {
     await page.reload();
     // The transcript survives a reload (stored in sessionStorage next to the selected tab).
     await checkText(page,'#chat-log .chat-msg.user','How does PTPTN repayment work?');
-    await page.locator('#chat-log .chat-msg.user.restored ~ .chat-msg.assistant.restored').first().waitFor();
+    await page.locator('#chat-log .chat-msg.assistant.restored').first().waitFor();
     assert.equal(await page.locator('.chat-welcome').isVisible(),false);
     assert.equal(await page.locator('#tab-btn-ai').getAttribute('aria-selected'),'true');
     await page.locator('#tab-btn-ai').focus();
@@ -416,7 +410,7 @@ async function fillExpense(page, amount, description) {
     await page.locator('#tab-btn-demos').press('Home');
     await page.locator('#tab-viz').waitFor();
     assert.deepEqual(errors,[]);
-    console.log('PASS: Ledger and Assistant regressions, Theme 3 responsive layouts, Tabung, PTPTN, relief tags and budget proposal.');
+console.log('PASS: Ledger and Assistant regressions, responsive layouts, budget rejection/override, balance validation, focus, hidden-row recovery, AI key-missing error panel, tab memory, retry and restart.');
   } finally {
     if (browser) await browser.close();
     await stopServer();

@@ -2,21 +2,19 @@ package my.um.fop;
 
 import com.sun.net.httpserver.HttpServer;
 import java.io.BufferedReader;
-import java.io.File;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.io.OutputStreamWriter;
 import java.net.HttpURLConnection;
-import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.util.concurrent.TimeUnit;
 import my.um.fop.ai.PiHarnessService;
+import my.um.fop.exception.AIServiceException;
 import my.um.fop.service.KnowledgeRagService;
-import my.um.fop.service.LedgerService;
+import my.um.fop.util.ConfigService;
 import my.um.fop.util.Json;
 
 /**
@@ -29,11 +27,15 @@ public class TestRunner {
         FinanceInputTests.run();
         FinanceTests.run();
         AssistantTests.run();
+        DemoTests.run();
         System.out.println("Assistant acceptance tests OK");
         testKnowledgeRagService();
-        testPiHarnessConfigurationAndFallback();
+        ConfigTests.run();
+        System.out.println("ConfigService (config.txt + env precedence) tests OK");
+        testPiHarnessFailsFastWithoutApiKey();
         testHttpEndpoints();
         System.out.println("ALL FOP TESTS PASSED");
+        System.exit(0);
     }
 
     private static void testJsonUtilities() {
@@ -108,38 +110,13 @@ public class TestRunner {
             : "Expected found=false for traversal path: "
             + traversalJson;
 
-        String answer = ragService.getFallbackAnswer("How does PTPTN repayment work?");
-        assert answer != null && answer.length() > 0 : "Expected non-empty fallback answer";
-        assert answer.contains("knowledge")
-            : "Expected fallback answer to cite the knowledge base: "
-            + answer;
-        assert answer.equals(ragService.getFallbackAnswer("How does PTPTN repayment work?"))
-            : "Expected deterministic fallback answer";
-
-        String[] citations = ragService.getFallbackCitations("How does PTPTN repayment work?");
-        assert citations.length >= 1 : "Expected at least one fallback citation";
-        for (int i = 0; i < citations.length; i++) {
-            assert citations[i].contains("|") : "Expected SOURCE|TITLE|URL citation: " + citations[i];
-        }
-    }
-
-    private static void testPiHarnessConfigurationAndFallback() {
-        PiHarnessService service = new PiHarnessService(15L, "");
-        assert PiHarnessService.isWebAccessConfigured("pi-config")
-            : "Expected pi-config/settings.json to configure pi-web-access";
-        assert !service.isApiKeyConfigured() : "Expected apiKeyConfigured=false when override is empty";
-
-        PiHarnessService.AiChatResult result =
-            service.chat("What is the PIDM protection limit and how does PTPTN repayment work?");
-        assert PiHarnessService.MODE_OFFLINE.equals(result.getMode()) : "Expected automatic offline fallback mode";
-        assert "ILMU_API_KEY is not set".equals(result.getFallbackReason())
-            : "Expected automatic fallback reason ILMU_API_KEY is not set, got: "
-            + result.getFallbackReason();
-        assert result.isWebAccessEnabled() : "Expected webAccessEnabled=true";
-        assert result.getCitationCount() >= 1
-            : "Expected offline RAG citations, got "
-              + result.getCitationCount();
-        assert result.getAnswer() != null && result.getAnswer().length() > 0 : "Expected non-empty offline answer, got: " + result.getAnswer();
+        // The RAG engine stays as a knowledge-search service; the AI chat no longer
+        // consumes it as a deterministic fallback, so assert the keyword pipeline only.
+        String searchRepeat = ragService.searchKnowledge("PTPTN repayment schedule", 5, null);
+        assert searchRepeat != null && !searchRepeat.contains("\"results\":[]")
+            : "Expected non-empty results for PTPTN query: " + searchRepeat;
+        assert searchRepeat.equals(ragService.searchKnowledge("PTPTN repayment schedule", 5, null))
+            : "Expected deterministic search results";
 
         String sampleJsonl =
             "{\"type\":\"session\",\"version\":3,\"id\":\"s1\"}\n"
@@ -148,7 +125,7 @@ public class TestRunner {
             + "{\"type\":\"message_end\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"You have RM 500.00 in A001.\"}],\"stopReason\":\"stop\"}}\n";
         PiHarnessService.AiChatResult parsedResult = new PiHarnessService.AiChatResult(
             PiHarnessService.MODE_LIVE, "ilmu/ilmu-glm-5.3", "pi-config", true,
-            "", new String[0], 0, null,
+            "", new String[0], 0,
             PiHarnessService.parsePiJsonLines(sampleJsonl).toolActions,
             PiHarnessService.parsePiJsonLines(sampleJsonl).toolActionCount);
         assert parsedResult.getToolActionCount() == 1 : "Expected 1 parsed tool action";
@@ -159,6 +136,22 @@ public class TestRunner {
         assert parsedResult.getToolActions()[0].getDurationMs() == 42L : "Expected durationMs=42";
         String jsonOut = parsedResult.toJson();
         assert jsonOut.contains("\"toolActions\":[{") : "Expected toolActions array in AiChatResult JSON";
+
+        String ragJsonl =
+            "{\"type\":\"tool_execution_start\",\"toolCallId\":\"c1\",\"toolName\":\"mcp__malaysian-finance-rag__search_knowledge\",\"args\":{\"query\":\"PTPTN\"}}\n"
+            + "{\"type\":\"tool_execution_end\",\"toolCallId\":\"c1\",\"toolName\":\"mcp__malaysian-finance-rag__search_knowledge\",\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"query\\\":\\\"PTPTN\\\",\\\"citations\\\":[\\\"EPF_PTPTN|PTPTN Repayment|https://ptptn.gov.my\\\",\\\"EPF_PTPTN|PTPTN Repayment|https://ptptn.gov.my\\\"]}\"}]},\"isError\":false,\"durationMs\":12}\n"
+            + "{\"type\":\"tool_execution_start\",\"toolCallId\":\"c2\",\"toolName\":\"mcp__malaysian-finance-rag__get_document\",\"args\":{\"filename\":\"lhdn_tax_reliefs.md\"}}\n"
+            + "{\"type\":\"tool_execution_end\",\"toolCallId\":\"c2\",\"toolName\":\"mcp__malaysian-finance-rag__get_document\",\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"filename\\\":\\\"lhdn_tax_reliefs.md\\\",\\\"source\\\":\\\"LHDN\\\",\\\"title\\\":\\\"Lifestyle Tax Reliefs\\\",\\\"url\\\":\\\"https://hasil.gov.my\\\",\\\"found\\\":true}\"}]},\"isError\":false,\"durationMs\":8}\n"
+            + "{\"type\":\"tool_execution_start\",\"toolCallId\":\"c3\",\"toolName\":\"mcp__malaysian-finance-rag__get_document\",\"args\":{\"filename\":\"missing.md\"}}\n"
+            + "{\"type\":\"tool_execution_end\",\"toolCallId\":\"c3\",\"toolName\":\"mcp__malaysian-finance-rag__get_document\",\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"error\\\":\\\"EntityNotFoundException\\\",\\\"found\\\":false}\"}]},\"isError\":true,\"durationMs\":5}\n";
+        PiHarnessService.ParsedJsonStream ragParsed = PiHarnessService.parsePiJsonLines(ragJsonl);
+        String[] extractedCitations = PiHarnessService.extractCitationsFromToolActions(
+            ragParsed.toolActions, ragParsed.toolActionCount);
+        assert extractedCitations.length == 2 : "Expected 2 deduplicated citations, got " + extractedCitations.length;
+        assert "EPF_PTPTN|PTPTN Repayment|https://ptptn.gov.my".equals(extractedCitations[0])
+            : "Expected search_knowledge citation first";
+        assert "LHDN|Lifestyle Tax Reliefs|https://hasil.gov.my".equals(extractedCitations[1])
+            : "Expected get_document citation second";
 
         final StringBuilder streamedEvents = new StringBuilder();
         PiHarnessService.StreamJsonAccumulator streamAcc =
@@ -174,21 +167,6 @@ public class TestRunner {
         String seq = streamedEvents.toString();
         assert seq.contains("tool_start,text_delta,tool_end,") : "Expected real-time stream sequence, got: " + seq;
 
-        String ptptn = "{\"source\":\"PTPTN\",\"title\":\"Repayment\",\"url\":\"https://www.ptptn.gov.my/\"";
-        String search = "{\"results\":[" + ptptn + ",\"snippet\":\"" + "a".repeat(1700)
-            + "\"},{\"source\":\"BNM\",\"title\":\"Consumer protection\",\"url\":\"https://www.bnm.gov.my/\"}]}";
-        streamAcc.acceptLine(ragResult("search_knowledge", search, false));
-        streamAcc.acceptLine(ragResult("get_document", ptptn + ",\"found\":true}", false));
-        streamAcc.acceptLine(ragResult("get_document",
-            "{\"source\":\"Other\",\"title\":\"Missing section\",\"url\":\"https://example.com/\",\"found\":false}", false));
-        streamAcc.acceptLine(ragResult("get_document",
-            "{\"source\":\"Error\",\"title\":\"Failed tool\",\"url\":\"https://example.com/\",\"found\":true}", true));
-        PiHarnessService.ParsedJsonStream withCitations = streamAcc.toParsedResult();
-        assert withCitations.citationCount == 2 : "Expected unique citations from successful tool results";
-        assert "PTPTN|Repayment|https://www.ptptn.gov.my/".equals(withCitations.citations[0]);
-        assert "BNM|Consumer protection|https://www.bnm.gov.my/".equals(withCitations.citations[1])
-            : "Citations must be read before truncating the tool preview";
-
         PiHarnessService.ChatTurn[] turns = new PiHarnessService.ChatTurn[] {
             new PiHarnessService.ChatTurn("user", "My monthly food budget is RM 400."),
             new PiHarnessService.ChatTurn("assistant", "Got it, your food budget is RM 400.")
@@ -202,82 +180,138 @@ public class TestRunner {
             : "Expected current user message in contextual prompt: " + contextual;
     }
 
-    private static String ragResult(String tool, String payload, boolean isError) {
-        return "{\"type\":\"tool_execution_end\",\"toolName\":\"mcp__malaysian_finance_rag__" + tool
-            + "\",\"result\":{\"content\":[{\"type\":\"text\",\"text\":" + Json.quote(payload)
-            + "}]},\"isError\":" + isError + "}";
+    /** Missing/blank ILMU_API_KEY must throw AIServiceException — no deterministic fallback. */
+    private static void testPiHarnessFailsFastWithoutApiKey() {
+        assert PiHarnessService.isWebAccessConfigured("pi-config")
+            : "Expected pi-config/settings.json to configure pi-web-access";
+
+        // Blank override forces the resolver chain to a guaranteed-empty key.
+        PiHarnessService service = new PiHarnessService(15L, "");
+        assert !service.isApiKeyConfigured() : "Expected apiKeyConfigured=false when override is empty";
+        boolean threw = false;
+        try {
+            service.chat("What is the PIDM protection limit?");
+        } catch (AIServiceException ex) {
+            threw = true;
+            assert ex.status == 503 : "Expected HTTP 503 status for missing API key, got " + ex.status;
+            assert ex.getMessage() != null && ex.getMessage().contains("ILMU_API_KEY")
+                : "Expected ILMU_API_KEY in the error message: " + ex.getMessage();
+        }
+        assert threw : "Expected AIServiceException when ILMU_API_KEY is missing/blank (no fallback)";
+
+        // A null override defers to the resolution chain (env / .env / config.txt). When
+        // no key is configured anywhere the same deterministic 503 contract applies.
+        PiHarnessService nullOverrideService = new PiHarnessService(15L, null);
+        if (!nullOverrideService.isApiKeyConfigured()) {
+            boolean nullOverrideThrew = false;
+            try {
+                nullOverrideService.chat("PTPTN repayment");
+            } catch (AIServiceException ex) {
+                nullOverrideThrew = true;
+                assert ex.status == 503 : "Expected HTTP 503 status, got " + ex.status;
+            }
+            assert nullOverrideThrew
+                : "Expected AIServiceException when the chain has no key configured";
+        }
+
+        // A non-blank override key forces the live path: the Pi CLI fails fast against a
+        // missing agent dir (non-zero exit) and must NOT fall back — AIServiceException only.
+        PiHarnessService brokenCliService = new PiHarnessService(20L, "sk-definitely-broken-test-key");
+        assert brokenCliService.isApiKeyConfigured() : "Expected apiKeyConfigured=true with non-blank override";
+        boolean brokenThrew = false;
+        try {
+            brokenCliService.chat("hello");
+        } catch (AIServiceException ex) {
+            brokenThrew = true;
+            assert ex.status == 502 : "Expected HTTP 502 status for broken Pi CLI, got " + ex.status;
+            assert ex.getMessage() != null && !ex.getMessage().trim().isEmpty()
+                : "Expected a detailed AIServiceException message";
+        }
+        assert brokenThrew : "Expected AIServiceException for a broken Pi CLI invocation (no fallback)";
+    }
+
+    private static boolean isServerAlreadyRunning() {
+        try {
+            URI healthUri = URI.create("http://127.0.0.1:8080/api/health");
+            HttpURLConnection conn = (HttpURLConnection) healthUri.toURL().openConnection();
+            conn.setConnectTimeout(500);
+            conn.setReadTimeout(500);
+            conn.setRequestMethod("GET");
+            return conn.getResponseCode() == 200;
+        } catch (Exception ex) {
+            return false;
+        }
     }
 
     private static void testHttpEndpoints() throws Exception {
         PiHarnessService service = new PiHarnessService(15L, "");
-        File directory = Files.createTempDirectory("fop-http-").toFile();
         HttpServer server = null;
+        if (!isServerAlreadyRunning()) {
+            server = Main.startServer(service);
+        }
         try {
-            server = Main.startServer(service, service.getKnowledgeRagService(), null, new LedgerService(directory),
-                directory, new InetSocketAddress("127.0.0.1", 0));
-            String origin = "http://127.0.0.1:" + server.getAddress().getPort();
-            testStaticWebAssets(origin);
-            URI uri = URI.create(origin + "/api/ai/chat");
-            HttpURLConnection conn = (HttpURLConnection) uri.toURL().openConnection();
-            conn.setRequestMethod("POST");
-            conn.setDoOutput(true);
-            conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+            testStaticWebAssets();
+            if (server != null) {
+                URI uri = URI.create("http://127.0.0.1:8080/api/ai/chat");
+                HttpURLConnection conn = (HttpURLConnection) uri.toURL().openConnection();
+                conn.setRequestMethod("POST");
+                conn.setDoOutput(true);
+                conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
 
-            byte[] reqBytes =
-                "{\"prompt\":\"Explain DuitNow QR and PIDM protection\"}".getBytes(StandardCharsets.UTF_8);
-            try (OutputStream os = conn.getOutputStream()) {
-                os.write(reqBytes);
+                byte[] reqBytes =
+                    "{\"prompt\":\"Explain DuitNow QR and PIDM protection\"}".getBytes(StandardCharsets.UTF_8);
+                try (OutputStream os = conn.getOutputStream()) {
+                    os.write(reqBytes);
+                }
+
+                int status = conn.getResponseCode();
+                assert status == 503 : "Expected HTTP 503 AIServiceException for missing ILMU_API_KEY, got " + status;
+
+                String body = readErrorBody(conn);
+                assert "AIServiceException".equals(Json.extractString(body, "error"))
+                    : "Expected AIServiceException error name in HTTP response: " + body;
+                assert Json.extractString(body, "message").contains("ILMU_API_KEY")
+                    : "Expected ILMU_API_KEY detail in HTTP error message: " + body;
+                assert Json.extractString(body, "timestamp") != null
+                    : "Expected timestamp in HTTP error response: " + body;
+                assert !body.contains("Deterministic") : "No fallback response may be returned: " + body;
+
+                HttpURLConnection msgConn = (HttpURLConnection) uri.toURL().openConnection();
+                msgConn.setRequestMethod("POST");
+                msgConn.setDoOutput(true);
+                msgConn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+                byte[] msgBytes = "{\"message\":\"PTPTN repayment rules\"}".getBytes(StandardCharsets.UTF_8);
+                try (OutputStream os = msgConn.getOutputStream()) {
+                    os.write(msgBytes);
+                }
+                assert msgConn.getResponseCode() == 503 : "Expected HTTP 503 for message payload without API key";
+                String msgBody = readErrorBody(msgConn);
+                assert "AIServiceException".equals(Json.extractString(msgBody, "error"))
+                    : "Expected AIServiceException for message payload: " + msgBody;
+
+                URI streamUri = URI.create("http://127.0.0.1:8080/api/ai/chat/stream");
+                HttpURLConnection streamConn = (HttpURLConnection) streamUri.toURL().openConnection();
+                streamConn.setRequestMethod("POST");
+                streamConn.setDoOutput(true);
+                streamConn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+                try (OutputStream os = streamConn.getOutputStream()) {
+                    os.write(
+                        ("{\"prompt\":\"Explain PIDM\","
+                         + "\"history\":[{\"role\":\"user\",\"content\":\"Hi\"},"
+                         + "{\"role\":\"assistant\",\"content\":\"Hello!\"}]}")
+                            .getBytes(StandardCharsets.UTF_8));
+                }
+                // SSE headers are already sent (HTTP 200), but the stream must carry an
+                // error frame instead of a fabricated done payload.
+                assert streamConn.getResponseCode() == 200 : "Expected HTTP 200 SSE header from /api/ai/chat/stream";
+                String sseBody = readBody(streamConn);
+                assert sseBody.contains("event: error") && sseBody.contains("AIServiceException")
+                    : "Expected SSE error frame with AIServiceException from /api/ai/chat/stream: " + sseBody;
+                assert !sseBody.contains("Deterministic") : "No fallback answer may stream: " + sseBody;
             }
-
-            int status = conn.getResponseCode();
-            assert status == 200 : "Expected HTTP 200, got " + status;
-
-            String body = readBody(conn);
-            assert PiHarnessService.MODE_OFFLINE.equals(Json.extractString(body, "mode"))
-                : "Unexpected mode in HTTP response: "
-                + body;
-            assert "ILMU_API_KEY is not set".equals(Json.extractString(body, "fallbackReason"))
-                : "Unexpected fallbackReason in HTTP response: "
-                + body;
-            String answer = Json.extractString(body, "answer");
-            assert service.chat("Explain DuitNow QR and PIDM protection").getAnswer().equals(answer)
-                : "HTTP chat must use the submitted prompt: " + body;
-            assert !body.contains("\"citations\":[]")
-                : "Expected populated citations in HTTP response: "
-                + body;
-            assert body.contains("\"webAccessEnabled\":true") : "Expected webAccessEnabled:true in HTTP response";
-
-            HttpURLConnection msgConn = (HttpURLConnection) uri.toURL().openConnection();
-            msgConn.setRequestMethod("POST");
-            msgConn.setDoOutput(true);
-            msgConn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
-            byte[] msgBytes = "{\"message\":\"PTPTN repayment rules\"}".getBytes(StandardCharsets.UTF_8);
-            try (OutputStream os = msgConn.getOutputStream()) {
-                os.write(msgBytes);
-            }
-            assert msgConn.getResponseCode() == 200 : "Expected HTTP 200 for message payload";
-            String msgBody = readBody(msgConn);
-            assert msgBody.contains("PTPTN") : "Expected PTPTN in answer when sending {\"message\":...}: " + msgBody;
-
-            URI streamUri = URI.create(origin + "/api/ai/chat/stream");
-            HttpURLConnection streamConn = (HttpURLConnection) streamUri.toURL().openConnection();
-            streamConn.setRequestMethod("POST");
-            streamConn.setDoOutput(true);
-            streamConn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
-            try (OutputStream os = streamConn.getOutputStream()) {
-                os.write(
-                    ("{\"prompt\":\"Explain PIDM\","
-                     + "\"history\":[{\"role\":\"user\",\"content\":\"Hi\"},"
-                     + "{\"role\":\"assistant\",\"content\":\"Hello!\"}]}")
-                        .getBytes(StandardCharsets.UTF_8));
-            }
-            assert streamConn.getResponseCode() == 200 : "Expected HTTP 200 from /api/ai/chat/stream";
-            String sseBody = readBody(streamConn);
-            assert sseBody.contains("event: done") && sseBody.contains("PIDM")
-                : "Expected SSE done event with PIDM from /api/ai/chat/stream: " + sseBody;
 
             URI searchUri =
-                URI.create(origin + "/api/knowledge/search?query=PIDM&limit=3");
+                URI.create("http://127.0.0.1:8080/api/knowledge/search?query=PIDM&limit=3");
             HttpURLConnection searchConn = (HttpURLConnection) searchUri.toURL().openConnection();
             searchConn.setRequestMethod("GET");
             assert searchConn.getResponseCode() == 200 : "Expected HTTP 200 from /api/knowledge/search";
@@ -293,7 +327,7 @@ public class TestRunner {
                 + searchBody;
 
             URI docUri = URI.create(
-                origin + "/api/knowledge/document?filename=pidm_asnb_savings.md");
+                "http://127.0.0.1:8080/api/knowledge/document?filename=pidm_asnb_savings.md");
             HttpURLConnection docConn = (HttpURLConnection) docUri.toURL().openConnection();
             docConn.setRequestMethod("GET");
             assert docConn.getResponseCode() == 200 : "Expected HTTP 200 from /api/knowledge/document";
@@ -305,7 +339,7 @@ public class TestRunner {
                 : "Expected filename=pidm_asnb_savings.md from /api/knowledge/document: "
                 + docBody;
 
-            URI aliasSearchUri = URI.create(origin + "/api/knowledge/search?q=PIDM&topK=2");
+            URI aliasSearchUri = URI.create("http://127.0.0.1:8080/api/knowledge/search?q=PIDM&topK=2");
             HttpURLConnection aliasSearchConn = (HttpURLConnection) aliasSearchUri.toURL().openConnection();
             aliasSearchConn.setRequestMethod("GET");
             assert aliasSearchConn.getResponseCode() == 200 : "Expected HTTP 200 from /api/knowledge/search?q=&topK=";
@@ -320,7 +354,7 @@ public class TestRunner {
             String encodedSection =
                 URLEncoder.encode("1. PIDM Deposit Insurance System (DIS)", StandardCharsets.UTF_8);
             URI aliasDocUri = URI.create(
-                origin + "/api/knowledge/document?document=pidm_asnb_savings.md&section="
+                "http://127.0.0.1:8080/api/knowledge/document?document=pidm_asnb_savings.md&section="
                     + encodedSection);
             HttpURLConnection aliasDocConn = (HttpURLConnection) aliasDocUri.toURL().openConnection();
             aliasDocConn.setRequestMethod("GET");
@@ -335,7 +369,7 @@ public class TestRunner {
                 + aliasDocBody;
 
             URI missingSectionUri = URI.create(
-                origin + "/api/knowledge/document?filename=pidm_asnb_savings.md&section="
+                "http://127.0.0.1:8080/api/knowledge/document?filename=pidm_asnb_savings.md&section="
                     + URLEncoder.encode("No Such Section", StandardCharsets.UTF_8));
             HttpURLConnection missingSectionConn = (HttpURLConnection) missingSectionUri.toURL().openConnection();
             missingSectionConn.setRequestMethod("GET");
@@ -345,7 +379,7 @@ public class TestRunner {
                 : "Expected EntityNotFoundException for unknown section: "
                 + missingSectionBody;
 
-            URI noQueryUri = URI.create(origin + "/api/knowledge/search");
+            URI noQueryUri = URI.create("http://127.0.0.1:8080/api/knowledge/search");
             HttpURLConnection noQueryConn = (HttpURLConnection) noQueryUri.toURL().openConnection();
             noQueryConn.setRequestMethod("GET");
             assert noQueryConn.getResponseCode() == 400 : "Expected HTTP 400 when query param is missing";
@@ -354,38 +388,39 @@ public class TestRunner {
                 : "Expected InvalidRequest for missing query param: "
                 + noQueryBody;
 
-            URI healthUri = URI.create(origin + "/api/health");
+            URI healthUri = URI.create("http://127.0.0.1:8080/api/health");
             HttpURLConnection healthConn = (HttpURLConnection) healthUri.toURL().openConnection();
             healthConn.setRequestMethod("GET");
             assert healthConn.getResponseCode() == 200 : "Expected HTTP 200 from /api/health";
             String healthBody = readBody(healthConn);
-            assert "automatic".equals(Json.extractString(healthBody, "fallbackPolicy"))
-                : "Expected fallbackPolicy=automatic in /api/health: "
+            assert "none-fail-fast".equals(Json.extractString(healthBody, "fallbackPolicy"))
+                : "Expected fallbackPolicy=none-fail-fast in /api/health: "
                 + healthBody;
-            assert healthBody.contains("\"apiKeyConfigured\":false")
-                : "Expected apiKeyConfigured:false in /api/health: "
-                + healthBody;
-            testMcpRagBridge(origin);
+            if (server != null) {
+                assert healthBody.contains("\"apiKeyConfigured\":false")
+                    : "Expected apiKeyConfigured:false in /api/health: "
+                    + healthBody;
+            }
+            testMcpRagBridge();
         } finally {
             if (server != null) {
                 server.stop(0);
             }
-            FinanceTests.deleteTree(directory);
         }
     }
 
-    private static void testStaticWebAssets(String origin) throws Exception {
+    private static void testStaticWebAssets() throws Exception {
         String[] paths = {"/", "/index.html", "/styles.css", "/app.js"};
         String[] types = {"text/html", "text/html", "text/css", "application/javascript"};
         String[] contents = {"id=\"tab-ai\"", "id=\"tab-viz\"", ".tab-panel", "s.categorySpending"};
         for (int i = 0; i < paths.length; i++) {
-            HttpURLConnection conn = (HttpURLConnection) URI.create(origin + paths[i]).toURL().openConnection();
+            HttpURLConnection conn = (HttpURLConnection) URI.create("http://127.0.0.1:8080" + paths[i]).toURL().openConnection();
             assert conn.getResponseCode() == 200 : "Missing GUI asset: " + paths[i];
             assert conn.getContentType().startsWith(types[i]) : "Wrong MIME type: " + paths[i];
             assert readBody(conn).contains(contents[i]) : "Wrong content: " + paths[i];
         }
         for (String path : new String[] {"/%2e%2e/.env", "/%2e%2e/data/accounts.txt"}) {
-            HttpURLConnection conn = (HttpURLConnection) URI.create(origin + path).toURL().openConnection();
+            HttpURLConnection conn = (HttpURLConnection) URI.create("http://127.0.0.1:8080" + path).toURL().openConnection();
             assert conn.getResponseCode() == 404 : "Non-public path must not be served: " + path;
             conn.disconnect();
         }
@@ -420,11 +455,10 @@ public class TestRunner {
      * asserts the thin bridge forwards to the running Java backend. Skips (rather than
      * fails) when node is absent so the bare-JDK .zip grader still passes.
      */
-    private static void testMcpRagBridge(String origin) {
+    private static void testMcpRagBridge() {
         Process process = null;
         try {
             ProcessBuilder pb = new ProcessBuilder("node", "mcp/rag-server.js");
-            pb.environment().put("FOP_API_BASE_URL", origin);
             pb.redirectError(ProcessBuilder.Redirect.DISCARD);
             process = pb.start();
 

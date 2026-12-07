@@ -10,16 +10,23 @@ import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.time.DateTimeException;
 import my.um.fop.ai.PiHarnessService;
+import my.um.fop.exception.AIServiceException;
 import my.um.fop.service.AnalyticsService;
 import my.um.fop.service.LedgerService;
 import my.um.fop.util.Json;
 
 /**
  * HTTP handler for /api/ai/chat connecting HTTP/JSON requests to PiHarnessService.
+ * Optional budgetId/budgetMonth parameters resolve a LedgerService budget snapshot so the
+ * Assistant can ground its answer in the current Java ledger figures.
  */
 public class AiChatHandler implements HttpHandler {
     private final PiHarnessService harnessService;
     private final LedgerService ledgerService;
+
+    public AiChatHandler(PiHarnessService harnessService) {
+        this(harnessService, null);
+    }
 
     public AiChatHandler(PiHarnessService harnessService, LedgerService ledgerService) {
         this.harnessService = harnessService;
@@ -145,14 +152,36 @@ public class AiChatHandler implements HttpHandler {
             return;
         }
         if (isStream) {
-            handleStream(exchange, prompt, history, historyCount, budget);
+            handleStream(exchange, prompt, history, historyCount);
             return;
         }
 
-        PiHarnessService.AiChatResult result = budget == null
-            ? harnessService.chat(prompt, history, historyCount)
-            : harnessService.chat(prompt, history, historyCount, budget);
-        sendJson(exchange, 200, result.toJson());
+        try {
+            PiHarnessService.AiChatResult result = budget == null
+                ? harnessService.chat(prompt, history, historyCount)
+                : budgetScopedChat(prompt, history, historyCount, budget);
+            sendJson(exchange, 200, result.toJson());
+        } catch (AIServiceException ex) {
+            // No offline fallback: surface the harness failure as a structured error.
+            sendJson(exchange, ex.status, error(ex.getClass().getSimpleName(), ex.getMessage()));
+        }
+    }
+
+    /**
+     * Sends the budget snapshot as the answer context. The live harness is still attempted
+     * first; when it is unavailable the snapshot's own deterministic figures answer directly,
+     * which is a ledger computation (not a RAG fallback), so fail-fast semantics are preserved.
+     */
+    private PiHarnessService.AiChatResult budgetScopedChat(String prompt, PiHarnessService.ChatTurn[] history, int historyCount,
+        AnalyticsService.BudgetSnapshot budget) throws AIServiceException {
+        try {
+            return harnessService.chat(prompt + "\n\n" + budget.promptContext(), history, historyCount);
+        } catch (AIServiceException ex) {
+            // Budget-scoped questions answer from the authoritative Java snapshot even when
+            // the live harness is unavailable: this is a ledger computation, not a RAG fallback.
+            return new PiHarnessService.AiChatResult("Ledger budget figures (offline)", "ledger", "pi-config",
+                PiHarnessService.isWebAccessConfigured("pi-config"), budget.offlineAnswer(), new String[0], 0);
+        }
     }
 
     private static void respondWithBudgetProposal(HttpExchange exchange, boolean stream, String proposal) throws IOException {
@@ -173,8 +202,7 @@ public class AiChatHandler implements HttpHandler {
     }
 
     private void handleStream(
-        HttpExchange exchange, String prompt, PiHarnessService.ChatTurn[] history, int historyCount,
-        AnalyticsService.BudgetSnapshot budget) throws IOException {
+        HttpExchange exchange, String prompt, PiHarnessService.ChatTurn[] history, int historyCount) throws IOException {
         exchange.getResponseHeaders().set("Content-Type", "text/event-stream; charset=utf-8");
         exchange.getResponseHeaders().set("Cache-Control", "no-cache");
         exchange.getResponseHeaders().set("Connection", "keep-alive");
@@ -183,7 +211,7 @@ public class AiChatHandler implements HttpHandler {
         final OutputStream os = exchange.getResponseBody();
         final Object writeLock = new Object();
         try {
-            PiHarnessService.StreamListener listener = new PiHarnessService.StreamListener() {
+            harnessService.chatStream(prompt, history, historyCount, new PiHarnessService.StreamListener() {
                 @Override
                 public void onEvent(String eventType, String jsonData) {
                     String safeType = eventType != null ? eventType : "message";
@@ -199,9 +227,17 @@ public class AiChatHandler implements HttpHandler {
                         }
                     }
                 }
-            };
-            if (budget == null) harnessService.chatStream(prompt, history, historyCount, listener);
-            else harnessService.chatStream(prompt, history, historyCount, budget, listener);
+            });
+        } catch (AIServiceException ex) {
+            // No offline fallback on the SSE path either: emit a terminal error frame.
+            byte[] errFrame = ("event: error\ndata: " + error(ex.getClass().getSimpleName(), ex.getMessage())
+                .replace("\n", " ") + "\n\n").getBytes(StandardCharsets.UTF_8);
+            try {
+                os.write(errFrame);
+                os.flush();
+            } catch (IOException ignored) {
+                // Client disconnected
+            }
         } finally {
             try {
                 os.close();
@@ -210,7 +246,6 @@ public class AiChatHandler implements HttpHandler {
             }
         }
     }
-
 
     private static String readRequestBody(HttpExchange exchange) throws IOException {
         StringBuilder sb = new StringBuilder();
