@@ -748,7 +748,15 @@ body > .exc-banner { padding-inline: var(--page-inline); }
 
 /* composer pinned to the window bottom */
 .composer-dock { flex-shrink: 0; background: var(--ground); padding: 10px 14px 12px; border-top: .5px solid var(--hairline); }
-.offline-note { margin: 0 0 8px; font-size: 13px; line-height: 1.4; color: var(--muted); text-align: center; }
+.ai-error-panel { margin: 12px 16px 0; padding: 14px 16px; background: var(--danger-bg); border: 1px solid #E3B8B0; border-left: 4px solid var(--danger); border-radius: 10px; color: var(--ink); }
+.ai-error-panel[hidden] { display: none; }
+.ai-error-head { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; font-size: 15px; font-weight: 600; color: var(--danger); }
+.ai-error-head .i { width: 18px; height: 18px; flex: none; }
+.ai-error-body { font-size: 14px; line-height: 1.5; }
+.ai-error-body p { margin: 0 0 6px; overflow-wrap: anywhere; }
+.ai-error-body p:last-child { margin-bottom: 0; }
+.ai-error-body code { font-family: var(--mono, ui-monospace, Consolas, monospace); font-size: 13px; background: rgba(178, 58, 40, 0.08); padding: 1px 6px; border-radius: 4px; overflow-wrap: anywhere; }
+.ai-error-code { font-weight: 600; }
 .composer-foot { margin: 8px 0 0; }
 
 /* past-chats menu */
@@ -817,6 +825,7 @@ body > .exc-banner { padding-inline: var(--page-inline); }
 
 /* mode badge: coloured dot + label */
 .mode-badge { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; line-height: 1.3; color: var(--muted); white-space: nowrap; max-width: 100%; vertical-align: baseline; }
+.mode-badge .mode-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .mode-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex-shrink: 0; }
 .mode-live .mode-dot { background: var(--income); }
 .mode-offline .mode-dot { background: var(--danger); }

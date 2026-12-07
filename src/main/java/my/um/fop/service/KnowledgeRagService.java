@@ -26,7 +26,6 @@ public class KnowledgeRagService {
     private static final int BONUS_PHRASE = 5; // the whole query phrase appears verbatim in a body
     private static final int DEFAULT_LIMIT = 5;
     private static final int MAX_LIMIT = 20;
-    private static final int FALLBACK_LIMIT = 3;
 
     // Small bilingual EN/BM function-word list dropped before scoring.
     private static final String[] STOP_WORDS = {
@@ -352,35 +351,6 @@ public class KnowledgeRagService {
         return match != null
             ? documentJson(name, fileChunks, fileChunkCount, match, requested)
             : sectionNotFound(name, fileChunks, fileChunkCount, requested);
-    }
-
-    public String getFallbackAnswer(String prompt) {
-        RankedHit[] hits = rank(prompt, FALLBACK_LIMIT, null);
-        if (hits.length == 0) {
-            return "No matching documents were found in knowledge/*.md for your question. "
-                + "The offline knowledge base covers BNM scam response (NSRC 997), DuitNow/FPX/e-wallets, "
-                + "EPF/KWSP i-Saraan and PTPTN repayment, LHDN tax reliefs, PIDM RM 250,000 deposit insurance "
-                + "and ASNB, and Malaysian student budgeting (50/30/20).";
-        }
-        StringBuilder sb = new StringBuilder(512);
-        sb.append("Here is what the local knowledge base says:\n");
-        for (int i = 0; i < hits.length; i++) {
-            KnowledgeChunk c = hits[i].chunk;
-            sb.append("\n[").append(c.source).append("] ").append(c.title).append(" — Section: ").append(c.section).append('\n');
-            sb.append(snippet(c.body, 300)).append('\n').append("Source: ").append(c.url);
-            if (!c.updatedDate.isEmpty())
-                sb.append(" (updated ").append(c.updatedDate).append(')');
-            sb.append('\n');
-        }
-        sb.append("\n(Deterministic offline answer — keyword retrieval over knowledge/*.md)");
-        return sb.toString();
-    }
-
-    public String[] getFallbackCitations(String prompt) {
-        RankedHit[] hits = rank(prompt, FALLBACK_LIMIT, null);
-        String[] citations = new String[hits.length];
-        for (int i = 0; i < hits.length; i++) citations[i] = citation(hits[i].chunk);
-        return citations;
     }
 
     // ------------------------------------------------------- JSON assembly
