@@ -148,40 +148,52 @@ public final class BillService {
     // ---------- validation ----------
 
     /**
-     * Validates a whole split before anything is written: every allocation must be positive,
-     * reference an existing expense and a payable occurrence, fit within the expense's
-     * unallocated amount and within the occurrence's unpaid balance. Rejecting one part
-     * rejects the whole request, so partial writes are impossible.
+     * Validates a whole split before anything is written: the total allocated to each bill
+     * occurrence must fit that occurrence's remaining unpaid balance, and the total allocated
+     * from each expense must fit that expense's unallocated amount. Every link must reference
+     * an existing expense and a payable occurrence. One invalid part rejects the entire
+     * request, so no partial writes ever reach the ledger.
      */
     public void validateSplit(BillPaymentLink[] links, int count) {
         if (links == null || count <= 0) throw new FinanceException(422, "An allocation split is required.");
-        BigDecimal expenseTotal = BigDecimal.ZERO;
         for (int i = 0; i < count; i++) {
             BillPaymentLink link = links[i];
-            expenseTotal = expenseTotal.add(link.amount);
             Transaction tx = state.transactions.require(link.transactionId);
             if (!tx.isExpense()) {
                 throw new FinanceException(422, "Only expenses can pay bills: " + tx.id);
             }
-            BigDecimal alreadyAllocated = allocatedOf(tx.id, links, count, link);
-            BigDecimal spendable = tx.amount.subtract(allocatedOfCommitted(tx.id)).subtract(alreadyAllocated);
-            if (spendable.compareTo(link.amount) < 0) {
-                throw new FinanceException(422, "Allocation exceeds the unallocated amount of expense " + tx.id + ".");
+        }
+        // Per-expense cap: committed allocations plus this batch cannot exceed the expense amount.
+        for (int i = 0; i < count; i++) {
+            BillPaymentLink link = links[i];
+            BigDecimal batchFromExpense = allocatedToExpenseInBatch(links, count, link.transactionId);
+            BigDecimal committed = allocatedOfCommitted(link.transactionId);
+            BigDecimal unallocated = state.transactions.require(link.transactionId).amount
+                .subtract(committed).subtract(batchFromExpense);
+            if (unallocated.signum() < 0) {
+                throw new FinanceException(422, "The split allocates " + (committed.add(batchFromExpense))
+                    .setScale(2, java.math.RoundingMode.HALF_UP).toPlainString() + " from expense " + link.transactionId
+                    + ", which only has RM " + state.transactions.require(link.transactionId).amount.toPlainString()
+                    + " uncommitted.");
             }
+        }
+        // Per-occurrence cap: committed allocations plus this batch cannot exceed the occurrence amount.
+        for (int i = 0; i < count; i++) {
+            BillPaymentLink link = links[i];
             Bill occurrence = occurrence(link.billId, YearMonth.parse(link.occurrenceMonth));
             if (occurrence == null) {
                 throw new FinanceException(404, "Bill " + link.billId + " has no occurrence in " + link.occurrenceMonth + ".");
             }
-            BigDecimal otherAllocations = BigDecimal.ZERO;
-            for (int j = 0; j < count; j++) {
-                if (j != i) otherAllocations = otherAllocations.subtract(BigDecimal.ZERO);
-            }
-            BigDecimal unpaid = occurrence.amount
-                .subtract(paidFor(link.billId, YearMonth.parse(link.occurrenceMonth)))
-                .add(allocatedToOccurrenceInBatch(links, count, link.billId, link.occurrenceMonth));
-            if (link.amount.compareTo(unpaid) > 0) {
-                throw new FinanceException(422, "Allocation exceeds the unpaid balance of bill " + link.billId
-                    + " for " + link.occurrenceMonth + ".");
+            BigDecimal batchToOccurrence = allocatedToOccurrenceInBatch(links, count, link.billId, link.occurrenceMonth);
+            BigDecimal committed = paidFor(link.billId, YearMonth.parse(link.occurrenceMonth));
+            BigDecimal available = occurrence.amount.subtract(committed).subtract(batchToOccurrence);
+            if (available.signum() < 0) {
+                throw new FinanceException(422, "The split allocates " + (committed.add(batchToOccurrence))
+                    .setScale(2, java.math.RoundingMode.HALF_UP).toPlainString() + " toward " + occurrence.name + " ("
+                    + link.occurrenceMonth + "), which only has RM "
+                    + occurrence.amount.subtract(committed).max(java.math.BigDecimal.ZERO)
+                        .setScale(2, java.math.RoundingMode.HALF_UP).toPlainString()
+                    + " unpaid.");
             }
         }
     }
@@ -196,12 +208,12 @@ public final class BillService {
         return total;
     }
 
-    /** This same expense's allocations inside the incoming batch, minus the current link. */
-    private static BigDecimal allocatedOf(String transactionId, BillPaymentLink[] batch, int count, BillPaymentLink except) {
+    /** The whole incoming batch's allocations charged against one expense. */
+    private static BigDecimal allocatedToExpenseInBatch(BillPaymentLink[] batch, int count, String transactionId) {
         BigDecimal total = BigDecimal.ZERO;
         for (int i = 0; i < count; i++) {
             BillPaymentLink link = batch[i];
-            if (link != except && link.transactionId.equals(transactionId)) total = total.add(link.amount);
+            if (link.transactionId.equals(transactionId)) total = total.add(link.amount);
         }
         return total;
     }
@@ -380,9 +392,17 @@ public final class BillService {
             + ",\"currentShortfall\":" + quote(currentShortfall.setScale(2, RoundingMode.HALF_UP).toPlainString()) + "}";
     }
 
-    /** Stable id for one (expense, bill, month) allocation; retries reuse it safely. */
+    /**
+     * Stable id for one (expense, bill, month, sequence) allocation. The sequence
+     * distinguishes multiple instalments of one expense toward the same occurrence,
+     * while retries of the same request reproduce the same ids, keeping them idempotent.
+     */
     public static String linkId(String transactionId, String billId, String month) {
-        return "LNK-" + UUID.nameUUIDFromBytes(("billpay-v1|" + transactionId + "|" + billId + "|" + month)
-            .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        return linkId(transactionId, billId, month, 0);
+    }
+
+    public static String linkId(String transactionId, String billId, String month, int sequence) {
+        return "LNK-" + UUID.nameUUIDFromBytes(("billpay-v1|" + transactionId + "|" + billId + "|" + month
+            + "|" + sequence).getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
 }

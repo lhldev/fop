@@ -344,7 +344,9 @@ async function fillExpense(page, amount, description) {
     await page.locator('#budget-form [name=month]').fill(month);
     await page.locator('#budget-form button[type=submit]').click();
     await checkText(page,'#budgets-tbody','Transport');
-    page.on('dialog', dialog => dialog.accept());
+    const autoAcceptDialogs = async dialog => { await dialog.accept().catch(() => {}); };
+    page.on('dialog', autoAcceptDialogs);
+    // Remembered so the delete-cancel test can detach it (a global accept would break cancelling).
     await page.locator('#budgets-tbody tr').filter({hasText:'Transport'}).getByRole('button',{name:'Delete',exact:true}).click();
     await page.locator('#budgets-tbody tr').filter({hasText:'Transport'}).waitFor({state:'hidden'});
     await page.locator('#accounts-tbody tr').filter({hasText:'Second wallet'}).getByRole('button',{name:'Delete',exact:true}).click();
@@ -472,7 +474,180 @@ async function fillExpense(page, amount, description) {
     }).waitFor({timeout: 10000}).catch(() => {});
     const txAfterSave = await (await fetch(url + '/api/transactions?type=EXPENSE&q=Bill+warning+check')).json();
     assert.ok(txAfterSave.length <= 1, 'Expense saved at most once: ' + txAfterSave.length);
-    await page.keyboard.press('Escape');
+        await page.keyboard.press('Escape');
+
+    // ---- Bill edit scopes through the browser (Codex review issue 2) ----
+    // The Unifi RM100 monthly bill exists from the earlier scenario. First exercise
+    // "This month onward": the selected and following months change to RM160.
+    await page.reload();
+    await page.locator('#btn-view-bills').click();
+    await page.locator('#bills-tbody button', {hasText:'Edit'}).first().click();
+    await checkText(page,'#bill-edit-dialog','monthly');
+    await page.locator('#bill-edit-amount').fill('160.00');
+    await page.locator('#bill-edit-onward').check();
+    await page.locator('#bill-edit-submit').click();
+    await page.locator('#bill-edit-dialog').waitFor({state:'hidden'});
+    // The table shows the remaining column: 160 amount minus 30 already paid = RM 130.
+    await checkText(page,'#bills-tbody','RM 130.00');
+    const afterOnward = await (await fetch(url + '/api/bills?month=' + month)).json();
+    const thisMonthAfter = afterOnward.filter(b => b.name === 'Unifi');
+    assert.equal(thisMonthAfter.length, 1, 'Exactly one occurrence after onward edit');
+    assert.equal(thisMonthAfter[0].amount, '160.00');
+    // The onward series persists with the new amount for the following months.
+    const onwardFile = fs.readFileSync(path.join(temporary,'bills.txt'),'utf8');
+    assert.ok(onwardFile.split(String.fromCharCode(13, 10)).some(line => line.includes('Unifi') && line.split('|')[4] === '160.00' && line.split('|')[3] === 'true'),
+      'Onward series on disk: ' + onwardFile);
+    // The headline refreshes after the edit.
+    await checkText(page,'#safe-bills-sub','in unpaid bills');
+
+    // Then exercise "This month only": this month drops to RM80, next month resumes RM160.
+    await page.locator('#bills-tbody button', {hasText:'Edit'}).first().click();
+    await page.locator('#bill-edit-amount').fill('80.00');
+    await page.locator('#bill-edit-this-month').check();
+    await page.locator('#bill-edit-submit').click();
+    await page.locator('#bill-edit-dialog').waitFor({state:'hidden'});
+    // 80 amount minus 30 already paid = RM 50 remaining.
+    await checkText(page,'#bills-tbody','RM 50.00');
+    const scopedBills = await (await fetch(url + '/api/bills?month=' + month)).json();
+    assert.equal(scopedBills.filter(b => b.name === 'Unifi').length, 1, 'One occurrence this month');
+    assert.equal(scopedBills.filter(b => b.name === 'Unifi')[0].amount, '80.00');
+    // The override is one-time on disk; the RM160 onward series continues after it.
+    const scopedFile = fs.readFileSync(path.join(temporary,'bills.txt'),'utf8');
+    const series = scopedFile.split(String.fromCharCode(13, 10)).filter(line => line.includes('Unifi'));
+    assert.ok(series.some(line => line.split('|')[3] === 'false' && line.split('|')[4] === '80.00'),
+      'One-time override series: ' + scopedFile);
+    assert.ok(series.some(line => line.split('|')[3] === 'true' && line.split('|')[4] === '160.00'),
+      'Continuation series resumes after the override month: ' + scopedFile);
+
+    // ---- Split-payment linking through the browser (Codex review issue 3) ----
+    // Add an internet bill, create one RM100 expense, and link it as RM60 rent + RM40 internet.
+    await page.locator('#btn-add-bill').click();
+    await page.locator('#bill-form [name=name]').fill('Internet');
+    await page.locator('#bill-form [name=amount]').fill('40.00');
+    await page.locator('#bill-form [name=dueDate]').fill(month + '-20');
+    await page.locator('#bill-form [name=monthly]').check();
+    await page.locator('#bill-form button[type=submit]').click();
+    await checkText(page,'#bills-tbody','Internet (monthly)');
+    // Create a fresh RM100 expense to link.
+    await page.locator('#btn-add-expense').click();
+    await page.locator('#receipt-amount').fill('100.00');
+    await page.locator('#tx-form [name=description]').fill('Split link source');
+    await page.locator('#tx-form [name=category]').fill('Bills');
+    await page.locator('#tx-form [name=allowOverBudget]').check();
+    await page.locator('#save-expense').click();
+    // Dismiss any shortfall warning (funds may be ample) and wait for the save.
+    await page.locator('#bill-shortfall-warning').waitFor({state:'visible', timeout:3000}).catch(() => {});
+    if (await page.locator('#bill-shortfall-warning').isVisible().catch(() => false)) {
+      await page.locator('#bill-shortfall-save').click();
+    }
+    await page.locator('#receipt').waitFor({state:'hidden', timeout:5000}).catch(() => {});
+    if (await page.evaluate(() => document.getElementById('receipt').open)) {
+      // The wallet cannot cover RM100: close the dialog and create the expense via the API
+      // from the funded savings account so the split-link scenario still runs.
+      await page.keyboard.press('Escape');
+      const today = new Date().toLocaleDateString('sv-SE');
+      await fetch(url + '/api/transactions', {method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({accountId:'demo-savings', type:'EXPENSE', amount:'100.00', category:'Bills',
+          description:'Split link source', date: today, allowOverBudget:true})});
+      await page.reload();
+      await page.locator('#btn-view-bills').click();
+    }
+    const balanceBeforeLink = (await (await fetch(url + '/api/accounts')).json()).map(a => a.balance).join(',');
+    // Open the link dialog from the rent bill row.
+    const rentRow = page.locator('#bills-tbody tr').filter({hasText:'Unifi'}).first();
+    await rentRow.getByRole('button', {name:'Link existing expense'}).click();
+    await page.locator('#bill-link-dialog').waitFor({state:'visible'});
+    // Select the RM100 expense.
+    const expenseOption = await page.locator('#bill-link-expense option', {hasText:'100.00'}).first().getAttribute('value');
+    await page.locator('#bill-link-expense').selectOption(expenseOption);
+    // First allocation row (rent) defaults to the target bill. Unifi has RM50 unpaid
+    // (RM80 amount minus RM30 already paid), so allocate RM50 toward it.
+    await page.locator('#bill-link-allocations input[type=number]').first().fill('50.00');
+    // Add a second row for the internet bill.
+    await page.locator('#bill-link-add').click();
+    const secondSelect = page.locator('.bill-link-alloc-row select').nth(1);
+    const internetOption = await secondSelect.locator('option', {hasText:'Internet'}).first().getAttribute('value');
+    await secondSelect.selectOption(internetOption);
+    await page.locator('.bill-link-alloc-row input[type=number]').nth(1).fill('40.00');
+    // The review line shows the whole split before confirming.
+    await checkText(page,'#bill-link-review','50.00 toward Unifi');
+    await checkText(page,'#bill-link-review','40.00 toward Internet');
+    await page.locator('#bill-link-submit').click();
+    await page.locator('#bill-link-dialog').waitFor({state:'hidden'});
+    // Both unpaid balances dropped; the account balance is unchanged (no new debit).
+    const afterLink = await (await fetch(url + '/api/bills')).json();
+    const rentAfter = afterLink.filter(b => b.name === 'Unifi' && b.month === month)[0];
+    const netAfter = afterLink.filter(b => b.name === 'Internet' && b.month === month)[0];
+    assert.equal(rentAfter.paid, '80.00', 'Unifi paid RM30+RM50=RM80: ' + JSON.stringify(rentAfter));
+    assert.equal(netAfter.paid, '40.00', 'Internet paid RM40: ' + JSON.stringify(netAfter));
+    const balanceAfterLink = (await (await fetch(url + '/api/accounts')).json()).map(a => a.balance).join(',');
+    assert.equal(balanceAfterLink, balanceBeforeLink, 'Linking must not debit the account again');
+
+    // ---- Deletion: cancel leaves everything unchanged; confirm reopens both bills atomically ----
+    // Detach the global auto-accept so only the explicit handlers below answer.
+    page.removeListener('dialog', autoAcceptDialogs);
+    const delDialog = [];
+    page.once('dialog', async dialog => {
+      delDialog.push(dialog.message());
+      await dialog.dismiss().catch(() => {}); // Cancel first.
+    });
+    const txRow = page.locator('#transactions-tbody tr').filter({hasText:'Split link source'}).first();
+    await txRow.locator('summary').click(); // Expand the details to reach the Delete button.
+    await txRow.getByRole('button', {name:/Delete/}).click();
+    await new Promise(r => setTimeout(r, 500));
+    assert.ok(delDialog.length === 1 && /Reopens/.test(delDialog[0]),
+      'The delete confirm lists reopened bills: ' + JSON.stringify(delDialog));
+    // Nothing changed after cancelling.
+    const afterCancel = await (await fetch(url + '/api/bills')).json();
+    assert.equal(afterCancel.filter(b => b.name === 'Unifi' && b.month === month)[0].paid, '80.00');
+    assert.equal(afterCancel.filter(b => b.name === 'Internet' && b.month === month)[0].paid, '40.00');
+    const txAfterCancel = await (await fetch(url + '/api/transactions?q=Split+link+source')).json();
+    assert.equal(txAfterCancel.length, 1, 'Cancelled deletion removed nothing');
+    // Now confirm the deletion.
+    page.once('dialog', async dialog => {
+      delDialog.push(dialog.message());
+      await dialog.accept().catch(() => {});
+    });
+    await txRow.getByRole('button', {name:/Delete/}).click();
+    await new Promise(r => setTimeout(r, 1000));
+    const afterDelete = await (await fetch(url + '/api/bills')).json();
+    // Deleting the linked expense reopens ONLY its own allocations: the RM50 link toward
+    // Unifi and the RM40 link toward Internet. Unifi's earlier RM30 payment transaction
+    // is a separate record and correctly survives.
+    assert.equal(afterDelete.filter(b => b.name === 'Unifi' && b.month === month)[0].paid, '30.00',
+      'Unifi keeps only its own RM30 payment: ' + JSON.stringify(afterDelete.filter(b => b.name === 'Unifi')));
+    assert.equal(afterDelete.filter(b => b.name === 'Internet' && b.month === month)[0].paid, '0.00',
+      'Internet fully reopens after the linked expense is deleted');
+    const txAfterDelete = await (await fetch(url + '/api/transactions?q=Split+link+source')).json();
+    assert.equal(txAfterDelete.length, 0, 'The expense is reversed exactly once');
+
+    page.on('dialog', autoAcceptDialogs);
+
+    // ---- Headline uses Java's bill-adjusted daily amount (Codex review issue 4) ----
+    // With the ledger's spendable funds and unpaid bills (Unifi RM160 + Internet RM40),
+    // the headline must equal dailySpend from /api/analytics/safe-to-spend-bills.
+    await page.reload();
+    await page.locator('#tab-btn-viz').waitFor();
+    const safeSpend = await (await fetch(url + '/api/analytics/safe-to-spend-bills')).json();
+    await page.waitForFunction(expected => document.getElementById('stat-safe-daily').textContent === expected,
+      safeSpend.dailySpend + '/day' === '0.00/day' ? 'RM 0.00/day' : 'RM ' + Number(safeSpend.dailySpend).toLocaleString('en-MY', {minimumFractionDigits:2}) + '/day',
+      {timeout: 10000}).catch(async () => {
+      // Fall back to comparing the raw figure.
+      const text = await page.locator('#stat-safe-daily').textContent();
+      assert.ok(text.includes(safeSpend.dailySpend), 'Headline shows Java dailySpend ' + safeSpend.dailySpend + ': ' + text);
+    });
+    // The unpaid total and overdue amount are visible without opening View bills.
+    if (Number(safeSpend.unpaidTotal) > 0) {
+      await checkText(page,'#safe-bills-sub', 'in unpaid bills');
+    }
+    // After the reload the bills panel is collapsed, yet the headline and unpaid summary
+    // remain visible without opening it (they live beside Safe to spend today).
+    assert.equal(await page.locator('#stat-safe-daily').isVisible(), true, 'The daily headline is always visible');
+    const safeSpend2 = await (await fetch(url + '/api/analytics/safe-to-spend-bills')).json();
+    if (Number(safeSpend2.unpaidTotal) > 0) {
+      assert.equal(await page.locator('#safe-bills-sub').isVisible(), true,
+        'The unpaid total shows without opening View bills');
+    }
 
     assert.deepEqual(errors,[]);
 console.log('PASS: Ledger and Assistant regressions, responsive layouts, budget rejection/override, balance validation, focus, hidden-row recovery, AI key-missing error panel, tab memory, retry and restart.');

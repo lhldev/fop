@@ -853,65 +853,68 @@ public final class LedgerService {
                 String month = FinanceFields.required(fields.get("month"), "month");
                 YearMonth target = YearMonth.parse(month);
                 BillService service = new BillService(draft, today());
-                Bill replacement;
+                if (service.occurrence(id, target) == null) {
+                    throw new FinanceException(404, "Bill " + id + " has no occurrence in " + target + ".");
+                }
+                BigDecimal newAmount = FinanceFields.money(FinanceFields.required(fields.get("amount"), "amount"));
+                String newName = fields.get("name") == null || fields.get("name").trim().isEmpty()
+                    ? existing.name : fields.get("name").trim();
                 switch (scope) {
                     case "thisMonth" -> {
-                        // Only this occurrence changes; earlier months keep the original series.
-                        BigDecimal paid = service.paidFor(existing.id, target);
-                        BigDecimal newAmount = FinanceFields.money(FinanceFields.required(fields.get("amount"), "amount"));
+                        // Only the selected occurrence changes; the previous schedule resumes
+                        // next month. The series is split into before / override / after
+                        // pieces, each with its own id, so every month still has exactly
+                        // one occurrence and payment links keep their original months.
+                        BigDecimal paid = service.paidFor(id, target);
                         if (newAmount.compareTo(paid) < 0) {
                             throw new FinanceException(422, "This occurrence already has RM " + paid.toPlainString()
                                 + " paid. Reduce the payment links first or choose an amount of at least that value.");
                         }
-                        replacement = existing.forMonthOverride(target, newAmount.toPlainString(), null);
-                        // Scope the series out of this month and keep both pieces.
-                        Bill before = existing;
-                        if (target.isAfter(YearMonth.from(existing.dueDate)) && existing.monthly) {
-                            // Series continues after the override month untouched.
-                            draft.bills.replace(draft.bills.indexOf(id), existing);
-                            String overrideId = idOrNew(fields.get("overrideId"));
-                            replacement = new Bill(overrideId, existing.name, false,
-                                newAmount.toPlainString(), replacement.dueDate.toString(), replacement.scheduledDay);
-                            draft.addBill(replacement);
+                        LocalDate date = existing.occurrenceIn(target);
+                        Bill override = new Bill("BILL-" + UUID.randomUUID().toString(), newName, false,
+                            newAmount.toPlainString(), date.toString(), date.getDayOfMonth(), null);
+                        if (existing.monthly && (existing.lastMonth == null || existing.lastMonth.isAfter(target))) {
+                            // The series continues after the override month with the original schedule.
+                            LocalDate after = existing.occurrenceIn(target.plusMonths(1));
+                            Bill continuation = new Bill("BILL-" + UUID.randomUUID().toString(), newName, true,
+                                existing.amount.toPlainString(), after.toString(), existing.scheduledDay,
+                                existing.lastMonth == null ? null : existing.lastMonth.toString());
+                            splitSeries(draft, existing, target, target, new Bill[]{override, continuation});
+                        } else if (existing.monthly) {
+                            splitSeries(draft, existing, target, target, new Bill[]{override});
                         } else {
-                            draft.bills.replace(draft.bills.indexOf(id), replacement);
+                            // One-time bill: the single occurrence is simply replaced.
+                            draft.bills.replace(draft.bills.indexOf(id), override);
                         }
-                        result = replacement.toJson();
+                        result = "{\"scope\":\"thisMonth\",\"billId\":" + quote(id) + ",\"month\":" + quote(month)
+                            + ",\"amount\":" + quote(newAmount.toPlainString()) + "}";
                     }
                     case "thisMonthOnward" -> {
-                        BigDecimal paidThrough = BigDecimal.ZERO;
-                        for (YearMonth m = YearMonth.from(existing.dueDate); !m.isAfter(target); m = m.plusMonths(1)) {
-                            paidThrough = paidThrough.max(service.paidFor(existing.id, m));
+                        // Earlier months keep their original amounts and payment links; the
+                        // selected month and every following month change to the new amount.
+                        BigDecimal paidFromTarget = BigDecimal.ZERO;
+                        for (YearMonth m = target; ; m = m.plusMonths(1)) {
+                            BigDecimal paid = service.paidFor(id, m);
+                            if (paid.signum() > 0) paidFromTarget = paidFromTarget.max(paid);
+                            if (existing.lastMonth != null && !m.isBefore(existing.lastMonth)) break;
+                            if (m.isAfter(YearMonth.from(today()).plusMonths(1))) break;
                         }
-                        BigDecimal newAmount = FinanceFields.money(FinanceFields.required(fields.get("amount"), "amount"));
-                        if (newAmount.compareTo(paidThrough) < 0) {
-                            throw new FinanceException(422, "Occurrences through " + target + " already have up to RM "
-                                + paidThrough.toPlainString() + " paid. Choose an amount of at least that value.");
+                        if (newAmount.compareTo(paidFromTarget) < 0) {
+                            throw new FinanceException(422, "Occurrences from " + target + " already have up to RM "
+                                + paidFromTarget.toPlainString() + " paid. Choose an amount of at least that value.");
                         }
-                        // Split the series: months before the edit keep the original bill
-                        // (payments and amounts preserved); the new amount starts this month.
-                        YearMonth firstMonth = YearMonth.from(existing.dueDate);
-                        if (target.isAfter(firstMonth) && existing.monthly) {
-                            // Cap the original series at the month before the edit.
-                            Bill capped = Bill.create(existing.id, existing.name, false,
-                                existing.amount.toPlainString(), existing.dueDate.toString());
-                            // For monthly bills, earlier months still recur: keep the series as
-                            // one record whose amount applies through the last month before the
-                            // edit by leaving the original untouched, and start a new series now.
-                            draft.bills.replace(draft.bills.indexOf(id), existing);
-                            String onwardId = idOrNew(fields.get("onwardId"));
-                            replacement = new Bill(onwardId,
-                                fields.get("name") == null ? existing.name : fields.get("name"),
-                                existing.monthly, newAmount.toPlainString(),
-                                existing.occurrenceIn(target).toString(), existing.scheduledDay);
-                            draft.addBill(replacement);
+                        LocalDate date = existing.occurrenceIn(target);
+                        Bill onwardSeries = new Bill(id, newName, true, newAmount.toPlainString(), date.toString(),
+                            existing.scheduledDay, existing.lastMonth == null ? null : existing.lastMonth.toString());
+                        if (target.equals(YearMonth.from(existing.dueDate))) {
+                            // Editing from the first month: one series, replaced in place.
+                            draft.bills.replace(draft.bills.indexOf(id), onwardSeries);
                         } else {
-                            replacement = existing.onward(target,
-                                fields.get("name") == null ? existing.name : fields.get("name"),
-                                newAmount.toPlainString());
-                            draft.bills.replace(draft.bills.indexOf(id), replacement);
+                            // Cap the original at the month before, then start the new series.
+                            splitSeries(draft, existing, target, null, new Bill[]{onwardSeries});
                         }
-                        result = replacement.toJson();
+                        result = "{\"scope\":\"thisMonthOnward\",\"billId\":" + quote(id) + ",\"month\":" + quote(month)
+                            + ",\"amount\":" + quote(newAmount.toPlainString()) + "}";
                     }
                     default -> throw new IllegalArgumentException("Edit scope must be thisMonth or thisMonthOnward.");
                 }
@@ -953,21 +956,44 @@ public final class LedgerService {
                 // Links an existing expense to bill occurrences without any additional debit.
                 String transactionId = FinanceFields.required(fields.get("transactionId"), "transactionId");
                 String[] pairs = allocationPairs(fields);
-                BillPaymentLink[] links = new BillPaymentLink[pairs.length / 3];
-                int linkCount = 0;
+                // Rows addressing the same occurrence merge into one allocation with the summed
+                // amount, so a split is always one row per (bill, month) and retries stay
+                // idempotent on stable ids.
+                BillPaymentLink[] merged = new BillPaymentLink[pairs.length / 3];
+                int mergedCount = 0;
                 for (int i = 0; i + 2 < pairs.length; i += 3) {
-                    links[linkCount++] = new BillPaymentLink(
-                        BillService.linkId(transactionId, pairs[i], pairs[i + 1]), pairs[i], pairs[i + 1],
-                        transactionId, pairs[i + 2]);
+                    String billId = pairs[i];
+                    String month = pairs[i + 1];
+                    BigDecimal rowAmount = FinanceFields.money(pairs[i + 2]);
+                    int existingIndex = -1;
+                    for (int j = 0; j < mergedCount; j++) {
+                        if (merged[j].billId.equals(billId) && merged[j].occurrenceMonth.equals(month)) {
+                            existingIndex = j;
+                            break;
+                        }
+                    }
+                    if (existingIndex >= 0) {
+                        merged[existingIndex] = new BillPaymentLink(merged[existingIndex].id, billId, month,
+                            transactionId, merged[existingIndex].amount.add(rowAmount).toPlainString());
+                    } else {
+                        merged[mergedCount++] = new BillPaymentLink(
+                            BillService.linkId(transactionId, billId, month), billId, month,
+                            transactionId, rowAmount.toPlainString());
+                    }
                 }
+                BillPaymentLink[] links = new BillPaymentLink[mergedCount];
+                for (int i = 0; i < mergedCount; i++) links[i] = merged[i];
+                int linkCount = mergedCount;
                 // Idempotent retry: a fully matching existing batch is acknowledged, not duplicated.
                 int alreadyLinked = 0;
                 for (int i = 0; i < linkCount; i++) {
                     int index = state.billLinks.indexOf(links[i].id);
                     if (index < 0) continue;
                     BillPaymentLink existing = state.billLinks.at(index);
-                    if (existing.amount.compareTo(links[i].amount) == 0) alreadyLinked++;
-                    else throw new FinanceException(409, "Allocation id already exists with a different amount.");
+                    if (existing.amount.compareTo(links[i].amount) == 0
+                            && existing.billId.equals(links[i].billId)
+                            && existing.occurrenceMonth.equals(links[i].occurrenceMonth)) alreadyLinked++;
+                    else throw new FinanceException(409, "Allocation id already exists with different details.");
                 }
                 if (alreadyLinked == linkCount) {
                     result = "{\"linked\":" + alreadyLinked + ",\"alreadyLinked\":true}";
@@ -1098,6 +1124,64 @@ public final class LedgerService {
     }
 
     private static String dateOrToday(String date) { return date == null ? LocalDate.now().toString() : date; }
+
+    /**
+     * Splits one bill series around a window of months ({@code from} inclusive, {@code to}
+     * inclusive or null for "through the series end"). The original series is capped just
+     * before {@code from} (or removed entirely when the window starts at its first month);
+     * months inside the window are covered by the replacement series; months after the
+     * window keep the original schedule when the series continues there. Payment links for
+     * months that stay on the original series keep their bill id; links are keyed by
+     * (bill id, month), so months moving to a new series keep their links because the
+     * replacement reuses the original id when it is the only continuing series.
+     *
+     * <p>When the window leaves months after it on the original schedule, the original id
+     * stays with the pre-window months, and the replacement receives a fresh id. Payment
+     * links attached to months inside the window are re-pointed to the replacement id so
+     * each occurrence is still counted once.</p>
+     */
+    private static void splitSeries(LedgerState draft, Bill existing, YearMonth from, YearMonth to, Bill[] replacements) {
+        YearMonth first = YearMonth.from(existing.dueDate);
+        String seriesId = existing.id;
+        String windowTarget;
+        if (from.equals(first)) {
+            // The window starts at the series' first month: the original has no pre-window
+            // months, so it is removed and the first replacement carries the identity.
+            draft.bills.remove(seriesId);
+            for (int i = 0; i < replacements.length; i++) {
+                draft.addBill(replacements[i]);
+            }
+            windowTarget = replacements[0].id;
+        } else {
+            // The capped original keeps the series id and covers the months before the window.
+            // Every replacement (override and/or onward series) receives a fresh id.
+            Bill capped = existing.cappedAt(from.minusMonths(1));
+            draft.bills.replace(draft.bills.indexOf(seriesId), capped);
+            windowTarget = "BILL-" + UUID.randomUUID().toString();
+            for (int i = 0; i < replacements.length; i++) {
+                Bill replacement = replacements[i];
+                String assignedId = i == 0 ? windowTarget : "BILL-" + UUID.randomUUID().toString();
+                draft.addBill(new Bill(assignedId, replacement.name, replacement.monthly,
+                    replacement.amount.toPlainString(), replacement.dueDate.toString(),
+                    replacement.scheduledDay, replacement.lastMonth == null ? null : replacement.lastMonth.toString()));
+            }
+        }
+        // Payment links whose months fall inside the window move to the replacement that
+        // now owns those months, so each (bill, month) occurrence is still counted once.
+        if (!windowTarget.equals(seriesId)) {
+            for (int i = 0; i < draft.billLinks.size(); i++) {
+                BillPaymentLink link = draft.billLinks.at(i);
+                if (!link.billId.equals(seriesId)) continue;
+                YearMonth linkMonth = YearMonth.parse(link.occurrenceMonth);
+                boolean inWindow = !linkMonth.isBefore(from) && (to == null || !linkMonth.isAfter(to));
+                if (inWindow) {
+                    BillPaymentLink moved = new BillPaymentLink(link.id, windowTarget, link.occurrenceMonth,
+                        link.transactionId, link.amount.toPlainString());
+                    draft.billLinks.replace(i, moved);
+                }
+            }
+        }
+    }
 
     /**
      * Allocation triples from a link request: billId0, billMonth0, amount0, billId1, ...

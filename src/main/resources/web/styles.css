@@ -1928,3 +1928,15 @@ body:has(dialog[open]) .banner { z-index:6; }
   .bills-panel { padding: 10px 12px; }
   #btn-view-bills { margin-top: 6px; }
 }
+
+/* ---------------- Bill edit scopes ---------------- */
+.bill-edit-choices { display: flex; gap: 12px; flex-wrap: wrap; margin: 6px 0; }
+.bill-edit-choices .checkbox-row { display: inline-flex; align-items: center; gap: 6px; }
+
+.bill-link-alloc-row { display: grid; grid-template-columns: 1fr auto auto; gap: 6px; align-items: center; }
+.bill-link-alloc-row select { min-width: 0; }
+.bill-link-alloc-row input { max-width: 110px; }
+@media (max-width: 480px) {
+  .bill-link-alloc-row { grid-template-columns: 1fr; }
+  .bill-link-alloc-row input { max-width: none; }
+}

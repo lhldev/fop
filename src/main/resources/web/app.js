@@ -1416,10 +1416,9 @@ async function refreshAnalytics() {
     if (s.safeToSpend) {
       backendCurrentMonth = s.safeToSpend.month;
       $("safe-to-spend-label").textContent = "Safe to spend today";
-      $("stat-safe-daily").textContent = fmtRM(s.safeToSpend.safeDailySpend ?? s.safeToSpend.dailyLimit) + "/day";
-      $("stat-safe-remaining").textContent = " · " + s.safeToSpend.daysRemaining + " days left";
-      $("safe-to-spend").title = fmtRM(s.safeToSpend.liquidSpendable) + " available as of " + s.safeToSpend.asOf;
     }
+    // The daily headline comes from refreshBillsSummary (bill-adjusted, Java-computed);
+    // this summary reply never writes it, so ordering can never flash a wrong figure.
     refreshBillsSummary();
     const anoms = s.anomalies || s.flaggedAnomalies || [];
     $("stat-anomalies").textContent = anoms.length;
@@ -1443,7 +1442,6 @@ async function refreshAnalytics() {
     $("stat-income").textContent = "Unavailable";
     $("stat-expense").textContent = "Unavailable";
     $("safe-to-spend-label").textContent = "Safe to spend today";
-    $("stat-safe-daily").textContent = "Unavailable";
     clearBillsSummary();
     $("stat-safe-remaining").textContent = "Analytics unavailable";
     $("safe-to-spend").removeAttribute("title");
@@ -2842,6 +2840,9 @@ function syncTabungAccounts() {
 
 /* ---------------- Safe to spend after bills ---------------- */
 let billsSummaryCache = null;
+// Monotonic token: only the newest safe-to-spend-bills response may paint the headline,
+// so a slower /api/analytics/summary reply can never overwrite the correct figure.
+let billsSummaryRequest = 0;
 let billsCache = [];
 let billPayTarget = null;
 let billLinkTarget = null;
@@ -2849,10 +2850,14 @@ let billShortfallConfirmed = false;
 let billShortfallSave = null;
 
 async function refreshBillsSummary() {
+  const request = ++billsSummaryRequest;
   try {
-    billsSummaryCache = await api("GET", "/api/analytics/safe-to-spend-bills");
+    const summary = await api("GET", "/api/analytics/safe-to-spend-bills");
+    if (request !== billsSummaryRequest) return; // a newer request superseded this response
+    billsSummaryCache = summary;
     renderBillsSummary();
   } catch (e) {
+    if (request !== billsSummaryRequest) return;
     clearBillsSummary();
   }
 }
@@ -2860,6 +2865,9 @@ async function refreshBillsSummary() {
 function renderBillsSummary() {
   const s = billsSummaryCache;
   if (!s) return clearBillsSummary();
+  // The headline is Java's bill-adjusted daily amount (bills reserved through month end
+  // plus overdue carry-forward), not the pre-bill safeDailySpend from /api/analytics/summary.
+  $("stat-safe-daily").textContent = fmtRM(s.dailySpend) + "/day";
   const sub = $("safe-bills-sub");
   if (Number(s.unpaidTotal) > 0) {
     sub.classList.remove("hidden");
@@ -2872,6 +2880,8 @@ function renderBillsSummary() {
   } else {
     sub.classList.add("hidden");
   }
+  $("safe-to-spend").title = fmtRM(s.spendableFunds) + " available · " + fmtRM(s.unpaidTotal)
+    + " unpaid bills · as of " + s.asOf;
   $("stat-safe-remaining").textContent = " · " + s.daysRemaining + " days left";
 }
 
@@ -2879,6 +2889,7 @@ function clearBillsSummary() {
   billsSummaryCache = null;
   $("safe-bills-sub").classList.add("hidden");
   $("stat-safe-daily").textContent = "—";
+  $("stat-safe-remaining").textContent = "";
 }
 
 $("btn-view-bills").addEventListener("click", async () => {
@@ -2929,6 +2940,9 @@ function renderBillsTable() {
     }
     const actions = document.createElement("td");
     actions.className = "bills-actions";
+    const editBtn = el("button", {type:"button", class:"btn btn-ghost btn-small"}, "Edit");
+    editBtn.addEventListener("click", () => openBillEdit(b));
+    actions.append(editBtn, " ");
     if (Number(b.unpaid) > 0) {
       const payBtn = el("button", {type:"button", class:"btn btn-primary btn-small"}, "Record payment");
       payBtn.addEventListener("click", () => openBillPay(b));
@@ -2973,6 +2987,50 @@ $("bill-form").addEventListener("submit", async event => {
     await refreshAnalytics();
   } catch (e) {
     showExceptionBanner(e.payload ? e.payload.error : "BillError", e.status || 0, e.message);
+  }
+});
+
+/* ---------- bill edit: this month only / this month onward ---------- */
+let billEditTarget = null;
+function openBillEdit(bill) {
+  billEditTarget = bill;
+  const form = $("bill-edit-form");
+  form.reset();
+  form.elements.name.value = bill.name;
+  form.elements.amount.value = Number(bill.amount).toFixed(2);
+  $("bill-edit-context").textContent = bill.name + " · " + bill.month
+    + " · currently " + fmtRM(bill.amount) + (bill.monthly ? " monthly" : " one-time")
+    + (Number(bill.paid) > 0 ? " · " + fmtRM(bill.paid) + " already paid this month" : "");
+  $("bill-edit-error").textContent = "";
+  $("bill-edit-onward").disabled = !bill.monthly;
+  if (!bill.monthly) $("bill-edit-this-month").checked = true;
+  $("bill-edit-dialog").showModal();
+  form.elements.name.focus();
+}
+$("bill-edit-close").addEventListener("click", () => $("bill-edit-dialog").close());
+$("bill-edit-cancel").addEventListener("click", () => $("bill-edit-dialog").close());
+$("bill-edit-form").addEventListener("submit", async event => {
+  event.preventDefault();
+  if (!billEditTarget) return;
+  const data = Object.fromEntries(new FormData($("bill-edit-form")).entries());
+  const submit = $("bill-edit-submit");
+  submit.disabled = true;
+  try {
+    await api("PUT", "/api/bills/" + encodeURIComponent(billEditTarget.billId), {
+      scope: data.scope,
+      month: billEditTarget.month,
+      amount: data.amount,
+      name: data.name
+    });
+    $("bill-edit-dialog").close();
+    hideExceptionBanner();
+    await refreshBillsList();
+    await refreshBillsSummary();
+    await refreshAnalytics();
+  } catch (e) {
+    $("bill-edit-error").textContent = (e.payload ? e.payload.error + " · HTTP " + e.status + ": " : "") + e.message;
+  } finally {
+    submit.disabled = false;
   }
 });
 
@@ -3026,12 +3084,23 @@ $("bill-pay-form").addEventListener("submit", async event => {
 });
 
 /* ---------- link existing expense (no additional debit) ---------- */
+let billLinkCandidates = [];
+let billLinkAllocations = [];
 async function openBillLink(bill) {
   billLinkTarget = bill;
   const form = $("bill-link-form");
   form.reset();
-  $("bill-link-context").textContent = bill.name + " · " + bill.month + " · remaining " + fmtRM(bill.unpaid);
+  $("bill-link-context").textContent = "Allocate an existing expense toward unpaid bills. "
+    + "Linking never debits the account again.";
   $("bill-link-error").textContent = "";
+  $("bill-link-review").textContent = "";
+  // Candidate occurrences: every unpaid bill due through this month or overdue.
+  let occurrences = [];
+  try {
+    occurrences = await api("GET", "/api/bills");
+  } catch (e) {}
+  billLinkCandidates = occurrences.filter(o => Number(o.unpaid) > 0);
+  // Candidate expenses: this month's expenses (any category except bank operations).
   const month = $("ledger-month").value || localToday().slice(0,7);
   let expenses = [];
   try {
@@ -3041,28 +3110,88 @@ async function openBillLink(bill) {
   select.innerHTML = "";
   let count = 0;
   for (const tx of expenses) {
-    if (tx.category === "Loan Repayment") continue;
+    if (tx.category === "Loan Repayment" || tx.category === "Loan Disbursement"
+        || tx.category === "Savings Interest") continue;
     select.append(el("option", {value: tx.id}, fmtRM(tx.amount) + " · " + (tx.description || tx.category) + " · " + tx.date));
     count++;
   }
   if (!count) select.innerHTML = '<option value="">(no expenses this month)</option>';
-  select.onchange = () => renderBillLinkAllocations(bill);
-  renderBillLinkAllocations(bill);
+  select.onchange = () => {
+    // Keep the pre-selected target allocation when the student changes the expense.
+    if (!billLinkAllocations.length && billLinkCandidates.length) {
+      billLinkAllocations = [{ bill: billLinkCandidates[0], amount: "" }];
+    }
+    renderBillLinkAllocations();
+  };
+  // Pre-select the target occurrence.
+  const target = billLinkCandidates.find(o => o.billId === bill.billId && o.month === bill.month);
+  if (target) {
+    billLinkAllocations = [{ bill: target, amount: "" }];
+  } else {
+    billLinkAllocations = [];
+  }
+  renderBillLinkAllocations();
   $("bill-link-dialog").showModal();
   select.focus();
 }
-function renderBillLinkAllocations(bill) {
+function renderBillLinkAllocations() {
   const container = $("bill-link-allocations");
   container.innerHTML = "";
   const txId = $("bill-link-expense").value;
-  if (!txId) return;
-  const row = document.createElement("label");
-  const billLabel = el("span", {class:"alloc-bill"}, bill.name + " · " + bill.month + " · unpaid " + fmtRM(bill.unpaid));
-  const input = el("input", {type:"number", step:"0.01", min:"0.01", required: true});
-  input.name = "allocationAmount0";
-  input.value = Number(bill.unpaid).toFixed(2);
-  row.append(billLabel, input);
-  container.append(row);
+  if (!txId || !billLinkCandidates.length) return;
+  for (let i = 0; i < billLinkAllocations.length; i++) {
+    const alloc = billLinkAllocations[i];
+    const row = document.createElement("div");
+    row.className = "bill-link-alloc-row";
+    const billSelect = el("select", {class:"alloc-bill-select", "aria-label": "Bill occurrence " + (i + 1)});
+    for (const o of billLinkCandidates) {
+      const option = el("option", {value: o.billId + "|" + o.month},
+        o.name + " · " + o.month + " · unpaid " + fmtRM(o.unpaid));
+      if (alloc.bill && o.billId === alloc.bill.billId && o.month === alloc.bill.month) option.selected = true;
+      billSelect.append(option);
+    }
+    billSelect.addEventListener("change", () => {
+      const key = billSelect.value.split("|");
+      alloc.bill = billLinkCandidates.find(o => o.billId === key[0] && o.month === key[1]);
+      updateBillLinkReview();
+    });
+    const amountInput = el("input", {type:"number", step:"0.01", min:"0.01", required: true,
+      "aria-label": "Amount toward occurrence " + (i + 1), placeholder: fmtRM(alloc.bill ? alloc.bill.unpaid : "0.00")});
+    amountInput.value = alloc.amount;
+    amountInput.addEventListener("input", () => {
+      alloc.amount = amountInput.value;
+      updateBillLinkReview();
+    });
+    const removeBtn = el("button", {type:"button", class:"btn btn-ghost btn-small", "aria-label": "Remove allocation " + (i + 1)}, "Remove");
+    removeBtn.addEventListener("click", () => {
+      billLinkAllocations.splice(i, 1);
+      renderBillLinkAllocations();
+    });
+    row.append(billSelect, amountInput, removeBtn);
+    container.append(row);
+  }
+  const addBtn = el("button", {type:"button", class:"btn btn-ghost btn-small", id:"bill-link-add"}, "+ Another bill");
+  addBtn.addEventListener("click", () => {
+    const unused = billLinkCandidates.find(o =>
+      !billLinkAllocations.some(a => a.bill && a.bill.billId === o.billId && a.bill.month === o.month));
+    billLinkAllocations.push({ bill: unused || null, amount: "" });
+    renderBillLinkAllocations();
+  });
+  container.append(addBtn);
+  updateBillLinkReview();
+}
+function updateBillLinkReview() {
+  const review = $("bill-link-review");
+  let total = 0;
+  const parts = [];
+  for (const alloc of billLinkAllocations) {
+    const value = Number(alloc.amount || 0);
+    total += value;
+    if (alloc.bill) parts.push(fmtRM(value || 0) + " toward " + alloc.bill.name + " " + alloc.bill.month);
+  }
+  review.textContent = parts.length
+    ? "Split review: " + parts.join(" · ") + " — total " + fmtRM(total)
+    : "";
 }
 $("bill-link-close").addEventListener("click", () => $("bill-link-dialog").close());
 $("bill-link-cancel").addEventListener("click", () => $("bill-link-dialog").close());
@@ -3071,16 +3200,24 @@ $("bill-link-form").addEventListener("submit", async event => {
   if (!billLinkTarget) return;
   const txId = $("bill-link-expense").value;
   if (!txId) { $("bill-link-error").textContent = "Choose an expense first."; return; }
-  const amountInput = $("bill-link-allocations").querySelector("input[name=allocationAmount0]");
+  const rows = $("bill-link-allocations").querySelectorAll(".bill-link-alloc-row");
+  if (!rows.length) { $("bill-link-error").textContent = "Add at least one allocation."; return; }
+  const body = { transactionId: txId };
+  let index = 0;
+  for (const alloc of billLinkAllocations) {
+    if (!alloc.bill || !alloc.amount || Number(alloc.amount) <= 0) {
+      $("bill-link-error").textContent = "Every allocation needs a bill and a positive amount.";
+      return;
+    }
+    body["allocationBill" + index] = alloc.bill.billId;
+    body["allocationMonth" + index] = alloc.bill.month;
+    body["allocationAmount" + index] = Number(alloc.amount).toFixed(2);
+    index++;
+  }
   const submit = $("bill-link-submit");
   submit.disabled = true;
   try {
-    await api("POST", "/api/bills/" + encodeURIComponent(billLinkTarget.billId) + "/link-expense", {
-      transactionId: txId,
-      allocationBill0: billLinkTarget.billId,
-      allocationMonth0: billLinkTarget.month,
-      allocationAmount0: amountInput ? amountInput.value : "0"
-    });
+    await api("POST", "/api/bills/" + encodeURIComponent(billLinkAllocations[0].bill.billId) + "/link-expense", body);
     $("bill-link-dialog").close();
     hideExceptionBanner();
     await refreshBillsList();

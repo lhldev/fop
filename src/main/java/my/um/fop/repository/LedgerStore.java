@@ -94,9 +94,20 @@ public final class LedgerStore {
         return loaded;
     }
 
+    /** Pads a short legacy row with empty trailing columns. */
+    private static String[] growRow(String[] fields, int target) {
+        String[] grown = new String[target];
+        for (int i = 0; i < fields.length; i++) grown[i] = fields[i];
+        for (int i = fields.length; i < target; i++) grown[i] = "";
+        return grown;
+    }
+
     private static void parse(LedgerState state, int table, String[] fields) {
-        int expected = switch (table) { case 0 -> 5; case 1 -> 9; case 3 -> 10; case 5 -> 7; case 6 -> 7; case 7 -> 6; default -> 6; };
-        if (fields.length != expected) throw new IllegalArgumentException("Expected " + expected + " columns.");
+        int expected = switch (table) { case 0 -> 5; case 1 -> 9; case 3 -> 10; case 5 -> 7; case 6 -> 8; case 7 -> 6; default -> 6; };
+        if (fields.length != expected) {
+            // Legacy 7-column bill lines (no LAST_MONTH) still load as open-ended series.
+            if (!(table == 6 && fields.length == 7)) throw new IllegalArgumentException("Expected " + expected + " columns.");
+        }
         switch (table) {
             case 0 -> state.addAccount(Account.restore(fields[0], fields[1], fields[2], fields[3], fields[4]));
             case 1 -> {
@@ -124,8 +135,9 @@ public final class LedgerStore {
             case 6 -> {
                 if (!"BILL".equals(fields[0])) throw new IllegalArgumentException("Expected BILL.");
                 if (!"true".equals(fields[3]) && !"false".equals(fields[3])) throw new IllegalArgumentException("Invalid monthly value.");
+                if (fields.length < 8) fields = growRow(fields, 8);
                 state.addBill(new Bill(fields[1], fields[2], Boolean.parseBoolean(fields[3]), fields[4], fields[5],
-                    Integer.parseInt(fields[6])));
+                    Integer.parseInt(fields[6]), fields[7]));
             }
             case 7 -> {
                 if (!"PAYMENT".equals(fields[0])) throw new IllegalArgumentException("Expected PAYMENT.");

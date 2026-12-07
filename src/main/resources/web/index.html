@@ -194,11 +194,38 @@
       <label class="checkbox-row bill-monthly"><input type="checkbox" name="monthly"> Repeats monthly</label>
       <input name="id" type="hidden">
     </div>
+    <label id="bill-edit-scope" class="form-hint" hidden>
+      Editing <strong id="bill-edit-month-label"></strong>. This change applies to:
+    </label>
+    <div id="bill-edit-choices" class="bill-edit-choices" role="radiogroup" aria-labelledby="bill-edit-scope" hidden>
+      <label class="checkbox-row"><input type="radio" name="editScope" value="thisMonth"> This month only</label>
+      <label class="checkbox-row"><input type="radio" name="editScope" value="thisMonthOnward" checked> This month onward</label>
+    </div>
     <div class="form-actions">
       <button type="submit" class="btn btn-primary btn-small">Save bill</button>
       <button type="button" class="btn btn-ghost btn-small" id="bill-form-cancel">Cancel</button>
     </div>
   </form>
+  <dialog id="bill-edit-dialog" aria-labelledby="bill-edit-title">
+    <form id="bill-edit-form" novalidate>
+      <div class="receipt-header"><h2 id="bill-edit-title">Edit bill</h2><button type="button" class="receipt-close" id="bill-edit-close" aria-label="Close bill edit">&times;</button></div>
+      <p id="bill-edit-context" class="form-hint"></p>
+      <div class="form-grid">
+        <label>Name <input id="bill-edit-name" name="name" required maxlength="60"></label>
+        <label>Amount (RM) <input id="bill-edit-amount" name="amount" type="number" step="0.01" min="0.01" required></label>
+      </div>
+      <p id="bill-edit-scope-label" class="form-hint">This change applies to:</p>
+      <div class="bill-edit-choices" role="radiogroup" aria-labelledby="bill-edit-scope-label">
+        <label class="checkbox-row"><input type="radio" name="scope" value="thisMonth" id="bill-edit-this-month"> This month only</label>
+        <label class="checkbox-row"><input type="radio" name="scope" value="thisMonthOnward" checked id="bill-edit-onward"> This month onward</label>
+      </div>
+      <p id="bill-edit-error" class="receipt-error" role="alert"></p>
+      <div class="form-actions">
+        <button type="button" class="btn btn-ghost" id="bill-edit-cancel">Cancel</button>
+        <button type="submit" class="btn btn-primary" id="bill-edit-submit">Save changes</button>
+      </div>
+    </form>
+  </dialog>
   <dialog id="bill-pay-dialog" aria-labelledby="bill-pay-title">
     <form id="bill-pay-form" novalidate>
       <div class="receipt-header"><h2 id="bill-pay-title">Pay a bill</h2><button type="button" class="receipt-close" id="bill-pay-close" aria-label="Close bill payment">&times;</button></div>
@@ -220,6 +247,7 @@
       <p id="bill-link-context" class="form-hint"></p>
       <label class="receipt-wide">Expense<select name="transactionId" id="bill-link-expense" required></select></label>
       <div id="bill-link-allocations" class="bill-link-allocations" role="group" aria-label="Allocation split"></div>
+      <p id="bill-link-review" class="form-hint" role="status" aria-live="polite"></p>
       <p id="bill-link-error" class="receipt-error" role="alert"></p>
       <div class="form-actions">
         <button type="button" class="btn btn-ghost" id="bill-link-cancel">Cancel</button>

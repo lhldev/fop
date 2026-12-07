@@ -14,6 +14,11 @@ import static my.um.fop.util.Json.quote;
  * (bill id, YYYY-MM) pair is stable across reloads, JVM restarts and month re-opens. The
  * day-of-month used for a short month is derived, never persisted, so 31 January 2027
  * recurs on 28 February 2027 and again on 31 March 2027 without any stored duplicates.</p>
+ *
+ * <p>Series end: a monthly bill may carry a {@code lastMonth} bound (inclusive) so an edit
+ * can cap one series and start another, keeping exactly one occurrence per month. A null
+ * {@code lastMonth} means the series is open-ended. Splitting a series re-keys its payment
+ * links to the new series id so every (bill, month) occurrence stays paid exactly once.</p>
  */
 public final class Bill implements FinanceRecord {
     public final String id, name;
@@ -21,8 +26,15 @@ public final class Bill implements FinanceRecord {
     public final BigDecimal amount;
     public final LocalDate dueDate;
     public final int scheduledDay;
+    /** Inclusive last month of a monthly series, or null when the series is open-ended. */
+    public final YearMonth lastMonth;
 
     public Bill(String id, String name, boolean monthly, String amount, String dueDate, int scheduledDay) {
+        this(id, name, monthly, amount, dueDate, scheduledDay, null);
+    }
+
+    public Bill(String id, String name, boolean monthly, String amount, String dueDate, int scheduledDay,
+                String lastMonth) {
         this.id = FinanceFields.id(id);
         this.name = FinanceFields.required(name, "name");
         this.monthly = monthly;
@@ -38,11 +50,21 @@ public final class Bill implements FinanceRecord {
         if (this.dueDate.getDayOfMonth() != clampDay(YearMonth.from(this.dueDate), scheduledDay)) {
             throw new IllegalArgumentException("Due date day must match the scheduled day for its month.");
         }
+        this.lastMonth = lastMonth == null || lastMonth.trim().isEmpty()
+            ? null : YearMonth.parse(lastMonth.trim());
+        if (this.lastMonth != null) {
+            if (!monthly) {
+                throw new IllegalArgumentException("A last month applies to monthly bills only.");
+            }
+            if (this.lastMonth.isBefore(YearMonth.from(this.dueDate))) {
+                throw new IllegalArgumentException("The last month cannot precede the first occurrence.");
+            }
+        }
     }
 
     public static Bill create(String id, String name, boolean monthly, String amount, String dueDate) {
         LocalDate due = LocalDate.parse(FinanceFields.required(dueDate, "dueDate"));
-        return new Bill(id, name, monthly, amount, dueDate, due.getDayOfMonth());
+        return new Bill(id, name, monthly, amount, dueDate, due.getDayOfMonth(), null);
     }
 
     /** The effective due day in a month: the scheduled day clamped to the month's length. */
@@ -52,45 +74,41 @@ public final class Bill implements FinanceRecord {
 
     /**
      * The occurrence date of this bill in the given month, or null when the month is before
-     * the first due month (a monthly series never back-fills; a one-time bill only exists in
-     * its own month). Months after the series start clamp the day as described above.
+     * the first due month, after the series end, or (for one-time bills) not its own month.
      */
     public LocalDate occurrenceIn(YearMonth month) {
         if (YearMonth.from(dueDate).isAfter(month)) return null;
         if (!monthly && !YearMonth.from(dueDate).equals(month)) return null;
+        if (monthly && lastMonth != null && month.isAfter(lastMonth)) return null;
         if (monthly && month.isAfter(YearMonth.from(dueDate).plusMonths(36))) return null;
         return month.atDay(clampDay(month, scheduledDay));
     }
 
     /**
-     * Edit scoped to a single month: same series identity, single occurrence with a new amount
-     * (and optionally a moved date within that month). Earlier and later months keep the series.
+     * A copy of this series with an inclusive last month (null clears the bound). The id,
+     * amount and schedule stay the same so occurrences before the bound are unchanged.
      */
-    public Bill forMonthOverride(YearMonth month, String newAmount, LocalDate newDate) {
-        LocalDate date = newDate != null ? newDate : occurrenceIn(month);
-        if (date == null) throw new IllegalArgumentException("This bill has no occurrence in " + month + ".");
-        return new Bill(id, name, false, newAmount, date.toString(), date.getDayOfMonth());
-    }
-
-    /** Edit from a month onward: the series continues with the new name/amount. */
-    public Bill onward(YearMonth fromMonth, String newName, String newAmount) {
-        LocalDate first = occurrenceIn(fromMonth);
-        if (first == null) throw new IllegalArgumentException("This bill has no occurrence in " + fromMonth + ".");
-        return new Bill(id, FinanceFields.required(newName, "name"), monthly,
-            FinanceFields.money(newAmount).toPlainString(), first.toString(), scheduledDay);
+    public Bill cappedAt(YearMonth newLastMonth) {
+        return new Bill(id, name, monthly, amount.toPlainString(), dueDate.toString(), scheduledDay,
+            newLastMonth == null ? null : newLastMonth.toString());
     }
 
     @Override public String id() { return id; }
 
-    /** BILL|ID|NAME|MONTHLY|AMOUNT_MYR|DUE_DATE|SCHEDULED_DAY (7 columns, pipe-delimited). */
+    /**
+     * BILL|ID|NAME|MONTHLY|AMOUNT_MYR|DUE_DATE|SCHEDULED_DAY|LAST_MONTH (8 columns;
+     * LAST_MONTH is empty for open-ended series, and legacy 7-column lines load the same way).
+     */
     @Override public String toFileRecord() {
         return String.join("|", "BILL", id, name, Boolean.toString(monthly), amount.toPlainString(),
-            dueDate.toString(), Integer.toString(scheduledDay));
+            dueDate.toString(), Integer.toString(scheduledDay),
+            lastMonth == null ? "" : lastMonth.toString());
     }
 
     @Override public String toJson() {
         return "{\"id\":" + quote(id) + ",\"name\":" + quote(name) + ",\"monthly\":" + monthly
             + ",\"amount\":" + quote(amount.toPlainString()) + ",\"dueDate\":" + quote(dueDate.toString())
-            + ",\"scheduledDay\":" + scheduledDay + "}";
+            + ",\"scheduledDay\":" + scheduledDay
+            + ",\"lastMonth\":" + quote(lastMonth == null ? "" : lastMonth.toString()) + "}";
     }
 }

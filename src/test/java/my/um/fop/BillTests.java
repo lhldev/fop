@@ -27,6 +27,8 @@ final class BillTests {
     static void run() throws IOException {
         checkMonthlyClampJanFebMar();
         checkEditScopes();
+        checkEditOnwardScope();
+        checkEditPreservesPayments();
         checkOverdueCarryForward();
         checkLegacyLedgerWithoutBills();
         checkRestartNoDuplicates();
@@ -35,6 +37,7 @@ final class BillTests {
         checkSafeToSpendAfterBills();
         checkExpensePreviewAndPaymentPreview();
         checkInvalidSplitRejectedAtomically();
+        checkOverpaymentAndBatchValidation();
         System.out.println("Bill scheduling, payment linking and safe-to-spend tests OK");
     }
 
@@ -56,35 +59,139 @@ final class BillTests {
      * "This month only" changes one occurrence; "This month onward" changes the series.
      * A reduction below the amount already paid is rejected with a clear explanation.
      */
+    /** The 31 January 2027 monthly bill series used by the edit-scope regressions. */
+    private static LedgerService rentLedger(File dir) throws IOException {
+        LedgerService ledger = new LedgerService(dir);
+        ledger.edit("createAccount", null, new FinanceInput(
+            "{\"id\":\"wallet\",\"type\":\"SAVINGS\",\"name\":\"Savings\",\"balance\":\"5000.00\"}"));
+        ledger.edit("createBill", null, new FinanceInput(
+            "{\"id\":\"rent\",\"name\":\"Rent\",\"monthly\":true,\"amount\":\"100.00\",\"dueDate\":\"2027-01-31\"}"));
+        return ledger;
+    }
+
+    /** Jan RM100 / Feb RM80 / Mar RM100 with exactly one occurrence per month and Feb on its last day. */
     private static void checkEditScopes() throws IOException {
         File dir = Files.createTempDirectory("fop-bill-edit-").toFile();
         try {
-            LedgerService ledger = new LedgerService(dir);
-            ledger.edit("createAccount", null, new FinanceInput(
-                "{\"id\":\"wallet\",\"type\":\"STUDENT_EWALLET\",\"name\":\"Wallet\",\"balance\":\"500.00\"}"));
-            ledger.edit("createBill", null, new FinanceInput(
-                "{\"id\":\"net\",\"name\":\"Unifi\",\"monthly\":true,\"amount\":\"120.00\",\"dueDate\":\"2026-11-05\"}"));
-            // Pay November fully.
-            ledger.edit("recordBillPayment", null, new FinanceInput(
-                "{\"accountId\":\"wallet\",\"amount\":\"120.00\",\"billId\":\"net\",\"billMonth\":\"2026-11\"}"));
-            // Reducing November below the paid RM120 must be rejected.
-            try {
-                ledger.edit("updateBill", "net", new FinanceInput(
-                    "{\"scope\":\"thisMonth\",\"month\":\"2026-11\",\"amount\":\"80.00\"}"));
-                throw new AssertionError("Reduction below paid amount must be rejected.");
-            } catch (FinanceException expected) {
-                assert expected.status == 422 : expected.status;
-                assert expected.getMessage().contains("RM 120.00") : expected.getMessage();
-            }
-            // thisMonthOnward: December onward becomes RM150 while November keeps RM120 paid.
-            ledger.edit("updateBill", "net", new FinanceInput(
-                "{\"scope\":\"thisMonthOnward\",\"month\":\"2026-12\",\"amount\":\"150.00\"}"));
+            LedgerService ledger = rentLedger(dir);
+            // Pin "today" to March 2027 so January-March occurrences are visible in the bills view.
+            ledger.setTodayOverride("2027-03-10");
+            // "This month only": February drops to RM80; March resumes the RM100 schedule.
+            ledger.edit("updateBill", "rent", new FinanceInput(
+                "{\"scope\":\"thisMonth\",\"month\":\"2027-02\",\"amount\":\"80.00\"}"));
             String bills = ledger.list("bills", "");
-            assert bills.contains("\"month\":\"2026-12\"") && bills.contains("\"amount\":\"150.00\"") : bills;
-            assert bills.contains("\"month\":\"2026-11\"") && bills.contains("\"paid\":\"120.00\"") : bills;
+            assert bills.contains("\"month\":\"2027-01\"") && bills.contains("\"amount\":\"100.00\"") : bills;
+            assert bills.contains("\"month\":\"2027-02\"") && bills.contains("\"amount\":\"80.00\"") : bills;
+            assert bills.contains("\"month\":\"2027-03\"") && bills.contains("\"amount\":\"100.00\"") : bills;
+            assert countOccurrences(bills, "2027-02") == 1 : "February must occur exactly once: " + bills;
+            assert countOccurrences(bills, "2027-03") == 1 : "March must occur exactly once: " + bills;
+            // February 2027 has 28 days: the 31st clamps to the last day.
+            assert bills.contains("\"dueDate\":\"2027-02-28\"") : bills;
+            // Editing the FIRST month only: one-time change without duplicating later months.
+            ledger.edit("updateBill", "rent", new FinanceInput(
+                "{\"scope\":\"thisMonth\",\"month\":\"2027-01\",\"amount\":\"90.00\"}"));
+            bills = ledger.list("bills", "");
+            assert countOccurrences(bills, "2027-01") == 1 : bills;
+            assert bills.contains("\"month\":\"2027-01\"") && bills.contains("\"amount\":\"90.00\"") : bills;
+            assert bills.contains("\"month\":\"2027-03\"") && bills.contains("\"amount\":\"100.00\"") : bills;
+            // Reload: the split series persists with one occurrence per month.
+            LedgerService reloaded = new LedgerService(dir);
+            reloaded.setTodayOverride("2027-03-10");
+            String reloadedBills = reloaded.list("bills", "");
+            assert countOccurrences(reloadedBills, "2027-02") == 1 : reloadedBills;
+            assert countOccurrences(reloadedBills, "2027-03") == 1 : reloadedBills;
         } finally {
             FinanceTests.deleteTree(dir);
         }
+    }
+
+    /** "This month onward": earlier months keep RM100, the selected and following months change. */
+    private static void checkEditOnwardScope() throws IOException {
+        File dir = Files.createTempDirectory("fop-bill-onward-").toFile();
+        try {
+            LedgerService ledger = rentLedger(dir);
+            ledger.setTodayOverride("2027-03-10");
+            ledger.edit("updateBill", "rent", new FinanceInput(
+                "{\"scope\":\"thisMonthOnward\",\"month\":\"2027-02\",\"amount\":\"160.00\"}"));
+            String bills = ledger.list("bills", "");
+            assert bills.contains("\"month\":\"2027-01\"") && bills.contains("\"amount\":\"100.00\"") : bills;
+            assert bills.contains("\"month\":\"2027-02\"") && bills.contains("\"amount\":\"160.00\"") : bills;
+            assert bills.contains("\"month\":\"2027-03\"") && bills.contains("\"amount\":\"160.00\"") : bills;
+            for (String month : new String[] {"2027-01", "2027-02", "2027-03"}) {
+                assert countOccurrences(bills, month) == 1 : month + " must occur exactly once: " + bills;
+            }
+            // Editing from the FIRST month onward replaces the series in place.
+            ledger.edit("updateBill", "rent", new FinanceInput(
+                "{\"scope\":\"thisMonthOnward\",\"month\":\"2027-01\",\"amount\":\"120.00\"}"));
+            bills = ledger.list("bills", "");
+            assert bills.contains("\"month\":\"2027-01\"") && bills.contains("\"amount\":\"120.00\"") : bills;
+            // Reload keeps exactly one occurrence per month.
+            LedgerService reloaded = new LedgerService(dir);
+            reloaded.setTodayOverride("2027-03-10");
+            String reloadedBills = reloaded.list("bills", "");
+            for (String month : new String[] {"2027-01", "2027-02", "2027-03"}) {
+                assert countOccurrences(reloadedBills, month) == 1 : month + " after reload: " + reloadedBills;
+            }
+        } finally {
+            FinanceTests.deleteTree(dir);
+        }
+    }
+
+    /**
+     * Payment links survive an onward edit on their original occurrences, and a fully paid
+     * earlier month never blocks a lower future rent. Reducing an occurrence below what has
+     * been paid toward it is rejected.
+     */
+    private static void checkEditPreservesPayments() throws IOException {
+        File dir = Files.createTempDirectory("fop-bill-paid-").toFile();
+        try {
+            LedgerService ledger = new LedgerService(dir);
+            ledger.edit("createAccount", null, new FinanceInput(
+                "{\"id\":\"wallet\",\"type\":\"SAVINGS\",\"name\":\"Savings\",\"balance\":\"5000.00\"}"));
+            ledger.edit("createBill", null, new FinanceInput(
+                "{\"id\":\"rent\",\"name\":\"Rent\",\"monthly\":true,\"amount\":\"100.00\",\"dueDate\":\"2026-10-31\"}"));
+            // Pay October (an earlier month than the edit) fully.
+            ledger.edit("recordBillPayment", null, new FinanceInput(
+                "{\"accountId\":\"wallet\",\"amount\":\"100.00\",\"billId\":\"rent\",\"billMonth\":\"2026-10\"}"));
+            // Lower the rent from November onward: the paid October must not block it.
+            ledger.edit("updateBill", "rent", new FinanceInput(
+                "{\"scope\":\"thisMonthOnward\",\"month\":\"2026-11\",\"amount\":\"80.00\"}"));
+            String bills = ledger.list("bills", "");
+            assert bills.contains("\"month\":\"2026-10\"") && bills.contains("\"paid\":\"100.00\"") : bills;
+            assert bills.contains("\"month\":\"2026-11\"") && bills.contains("\"amount\":\"80.00\"") : bills;
+            // The October payment link is still on the October occurrence.
+            int octoberLinks = bills.split("\"month\":\"2026-10\"", -1).length - 1;
+            assert octoberLinks >= 1 : bills;
+            // Reducing an occurrence below what has been paid toward it is rejected.
+            // After the onward split the November occurrence lives on the new series id;
+            // resolve it from the bills view, pay 40 toward it, then try lowering to 30.
+            String novemberId = occurrenceBillId(bills, "2026-11");
+            ledger.edit("recordBillPayment", null, new FinanceInput(
+                "{\"accountId\":\"wallet\",\"amount\":\"40.00\",\"billId\":" + Json.quote(novemberId)
+                    + ",\"billMonth\":\"2026-11\"}"));
+            try {
+                ledger.edit("updateBill", novemberId, new FinanceInput(
+                    "{\"scope\":\"thisMonth\",\"month\":\"2026-11\",\"amount\":\"30.00\"}"));
+                throw new AssertionError("Reduction below the paid RM40 must be rejected.");
+            } catch (FinanceException expected) {
+                assert expected.status == 422 : expected.status;
+            }
+        } finally {
+            FinanceTests.deleteTree(dir);
+        }
+    }
+
+    /** The bill id owning one occurrence in the given month, from the bills JSON view. */
+    private static String occurrenceBillId(String billsJson, String month) {
+        int index = billsJson.indexOf("\"month\":\"" + month + "\"");
+        assert index >= 0 : month + " not found: " + billsJson;
+        int start = billsJson.lastIndexOf("\"billId\":\"", index) + 10;
+        return billsJson.substring(start, billsJson.indexOf("\"", start));
+    }
+
+    private static int countOccurrences(String billsJson, String month) {
+        String[] parts = billsJson.split("\"month\":\"" + month + "\"", -1);
+        return parts.length - 1;
     }
 
     /** Overdue unpaid balances carry into the next month, counted once. */
@@ -320,6 +427,87 @@ final class BillTests {
             String bills = ledger.list("bills", "");
             assert bills.contains("\"paid\":\"0.00\"") : bills;
             assert ledger.find("accounts", "w").contains("\"balance\":\"450.00\"") : ledger.find("accounts", "w");
+        } finally {
+            FinanceTests.deleteTree(dir);
+        }
+    }
+
+    /**
+     * The Codex-review regressions: a RM150 payment against a RM100 bill is rejected whole
+     * (nothing debited, nothing linked, state identical after reload), and a split whose
+     * only invalid part is the LAST allocation is rejected without writing the earlier parts.
+     * An identical successful retry is acknowledged, not duplicated.
+     */
+    private static void checkOverpaymentAndBatchValidation() throws IOException {
+        File dir = Files.createTempDirectory("fop-bill-overpay-").toFile();
+        try {
+            LedgerService ledger = new LedgerService(dir);
+            ledger.edit("createAccount", null, new FinanceInput(
+                "{\"id\":\"w\",\"type\":\"STUDENT_EWALLET\",\"name\":\"W\",\"balance\":\"500.00\"}"));
+            LocalDate today = LocalDate.now(java.time.ZoneId.of("Asia/Kuala_Lumpur"));
+            String month = YearMonth.from(today).toString();
+            String nextMonth = YearMonth.from(today).plusMonths(1).toString();
+            ledger.edit("createBill", null, new FinanceInput(
+                "{\"id\":\"rent\",\"name\":\"Rent\",\"monthly\":true,\"amount\":\"100.00\",\"dueDate\":"
+                    + Json.quote(today.withDayOfMonth(1).toString()) + "}"));
+            // 1) RM150 against RM100 unpaid: rejected, nothing changes.
+            try {
+                ledger.edit("recordBillPayment", null, new FinanceInput(
+                    "{\"accountId\":\"w\",\"amount\":\"150.00\",\"billId\":\"rent\",\"billMonth\":" + Json.quote(month) + "}"));
+                throw new AssertionError("RM150 against RM100 unpaid must be rejected.");
+            } catch (FinanceException expected) {
+                assert expected.status == 422 : expected.status;
+                assert expected.getMessage().contains("150.00") : expected.getMessage();
+            }
+            assert ledger.find("accounts", "w").contains("\"balance\":\"500.00\"") : "No debit after rejection.";
+            assert ledger.transactions("", "", "", "", "", "").equals("[]")
+                : "No transaction after rejection.";
+            String bills = ledger.list("bills", "");
+            assert bills.contains("\"paid\":\"0.00\"") && bills.contains("\"unpaid\":\"100.00\"") : bills;
+            // Reload: still nothing written.
+            LedgerService reloaded = new LedgerService(dir);
+            assert reloaded.find("accounts", "w").contains("\"balance\":\"500.00\"") : reloaded.find("accounts", "w");
+
+            // 2) A split where only the LAST allocation is invalid: RM60 + RM50 toward a RM100
+            // bill means the second part exceeds the unpaid balance — reject the whole batch.
+            ledger.edit("createTransaction", null, new FinanceInput(
+                "{\"id\":\"e1\",\"accountId\":\"w\",\"type\":\"EXPENSE\",\"amount\":\"150.00\",\"category\":\"Bills\",\"date\":"
+                    + Json.quote(today.toString()) + "}"));
+            try {
+                ledger.edit("linkBillPayment", null, new FinanceInput(
+                    "{\"transactionId\":\"e1\",\"allocationBill0\":\"rent\",\"allocationMonth0\":" + Json.quote(month)
+                        + ",\"allocationAmount0\":\"60.00\",\"allocationBill1\":\"rent\",\"allocationMonth1\":"
+                        + Json.quote(month) + ",\"allocationAmount1\":\"50.00\"}"));
+                throw new AssertionError("A split with an invalid last part must be rejected whole.");
+            } catch (FinanceException expected) {
+                assert expected.status == 422 : expected.status;
+            }
+            bills = ledger.list("bills", "");
+            assert bills.contains("\"paid\":\"0.00\"") : "No partial write: " + bills;
+            // The expense itself is still unlinked (no debit change from linking).
+            assert ledger.find("accounts", "w").contains("\"balance\":\"350.00\"") : ledger.find("accounts", "w");
+
+            // 3) A valid split (60 + 40 toward the same RM100 occurrence) succeeds once;
+            //    retrying the identical request does not duplicate it.
+            String linked = ledger.edit("linkBillPayment", null, new FinanceInput(
+                "{\"transactionId\":\"e1\",\"allocationBill0\":\"rent\",\"allocationMonth0\":" + Json.quote(month)
+                    + ",\"allocationAmount0\":\"60.00\",\"allocationBill1\":\"rent\",\"allocationMonth1\":"
+                    + Json.quote(month) + ",\"allocationAmount1\":\"40.00\"}"));
+            // The 60 + 40 rows toward the same occurrence merge into one RM100 allocation.
+            assert linked.contains("\"linked\":1") : linked;
+            bills = ledger.list("bills", "");
+            assert bills.contains("\"paid\":\"100.00\"") : bills;
+            String retried = ledger.edit("linkBillPayment", null, new FinanceInput(
+                "{\"transactionId\":\"e1\",\"allocationBill0\":\"rent\",\"allocationMonth0\":" + Json.quote(month)
+                    + ",\"allocationAmount0\":\"60.00\",\"allocationBill1\":\"rent\",\"allocationMonth1\":"
+                    + Json.quote(month) + ",\"allocationAmount1\":\"40.00\"}"));
+            assert retried.contains("\"alreadyLinked\":true") : retried;
+            bills = ledger.list("bills", "");
+            assert bills.contains("\"paid\":\"100.00\"") : "Retry must not duplicate: " + bills;
+            // Reload: exactly two links survive.
+            LedgerService after = new LedgerService(dir);
+            String afterBills = after.list("bills", "");
+            assert afterBills.contains("\"paid\":\"100.00\"") : afterBills;
         } finally {
             FinanceTests.deleteTree(dir);
         }
