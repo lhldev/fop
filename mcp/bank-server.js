@@ -86,4 +86,30 @@ serve("malaysian-bank", [
     id, accountId: id, amount: money, date,
   }, ["id", "amount"],
     ({ id, ...body }) => ({ method: "POST", path: "/api/loans/" + encodeURIComponent(id) + "/pay", body })),
+  tool("list_bills", "List scheduled bill occurrences with unpaid balances; optional month filter (YYYY-MM).", {
+    month: { type: "string", description: "Occurrence month in YYYY-MM format." },
+  }, [],
+    query => ({ method: "GET", path: "/api/bills", query })),
+  tool("create_bill", "Schedule a one-time or monthly bill in MYR with a due date.", {
+    id, name: string, amount: money, dueDate: { type: "string", description: "Due date in YYYY-MM-DD format." },
+    monthly: { type: "boolean", description: "True when the bill repeats every month." },
+  }, ["name", "amount", "dueDate"],
+    body => ({ method: "POST", path: "/api/bills", body })),
+  tool("update_bill", "Edit a bill with scope thisMonth (one occurrence) or thisMonthOnward (series).", {
+    scope: choices("thisMonth", "thisMonthOnward"), month: { type: "string" }, amount: money, name: string,
+  }, ["scope", "month", "amount"],
+    ({ id, ...body }) => ({ method: "PUT", path: "/api/bills/" + encodeURIComponent(id), body })),
+  tool("delete_bill", "Delete the scheduled bill (must have no payment links).", { id }, ["id"],
+    ({ id }) => ({ method: "DELETE", path: "/api/bills/" + encodeURIComponent(id) })),
+  tool("record_bill_payment", "Post an expense and allocate it to a bill occurrence in one operation.", {
+    accountId: id, amount: money, billId: id, billMonth: { type: "string" }, date, description: string,
+  }, ["accountId", "amount", "billId", "billMonth"],
+    body => ({ method: "POST", path: "/api/bills/" + encodeURIComponent(body.billId) + "/record-payment", body })),
+  tool("link_bill_expense", "Allocate an existing expense to a bill occurrence without an extra debit.", {
+    transactionId: id, allocationBill0: id, allocationMonth0: { type: "string" }, allocationAmount0: money,
+  }, ["transactionId", "allocationBill0", "allocationMonth0", "allocationAmount0"],
+    body => ({ method: "POST", path: "/api/bills/" + encodeURIComponent(body.allocationBill0) + "/link-expense", body })),
+  tool("get_safe_to_spend", "Safe-to-spend-after-bills: daily MYR for the rest of the month once unpaid bills are reserved.", {
+  }, [],
+    () => ({ method: "GET", path: "/api/analytics/safe-to-spend-bills" })),
 ]);

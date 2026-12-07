@@ -137,6 +137,23 @@ test("bank and analyzer MCP tools share a persistent Java ledger", { timeout: 60
   assert.equal(preview.batchStatus, "ready");
   assert.equal(preview.transactions[1].suggestedCategory, "Food");
   assert.equal((await restored("list_transactions")).length, 4);
+
+  // Bill scheduling + payment linking + safe-to-spend through the thin MCP bridge.
+  const today = new Date();
+  const billMonth = today.getFullYear() + "-" + String(today.getMonth() + 1).padStart(2, "0");
+  await restored("create_bill", { name: "Unifi", amount: "60.00", dueDate: billMonth + "-05", monthly: true });
+  const bills = await restored("list_bills", {});
+  assert.equal(bills.length, 1);
+  assert.equal(bills[0].unpaid, "60.00");
+  const safe = await restored("get_safe_to_spend", {});
+  assert.equal(safe.unpaidTotal, "60.00");
+  assert.ok(Number(safe.dailySpend) >= 0);
+  const payment = await restored("record_bill_payment", {
+    accountId: "W", amount: "25.00", billId: bills[0].billId, billMonth: bills[0].month,
+  });
+  assert.equal(payment.allocated, "25.00");
+  const after = await restored("list_bills", {});
+  assert.equal(after[0].unpaid, "35.00");
   await second.stop();
   assert.equal(path.dirname(temp), path.resolve(os.tmpdir()));
   await fs.rm(temp, { recursive: true });
