@@ -5,6 +5,8 @@ import my.um.fop.exception.DuplicateAccountException;
 import my.um.fop.exception.FinanceException;
 import my.um.fop.exception.InsufficientBalanceException;
 import my.um.fop.model.Account;
+import my.um.fop.model.Bill;
+import my.um.fop.model.BillPaymentLink;
 import my.um.fop.model.Budget;
 import my.um.fop.model.Loan;
 import my.um.fop.model.Payee;
@@ -18,6 +20,8 @@ public final class LedgerState {
     public final RecordTable<Loan> loans = new RecordTable<>(Loan[]::new);
     public final RecordTable<Payee> payees = new RecordTable<>(Payee[]::new);
     public final RecordTable<SavingsGoal> goals = new RecordTable<>(SavingsGoal[]::new);
+    public final RecordTable<Bill> bills = new RecordTable<>(Bill[]::new);
+    public final RecordTable<BillPaymentLink> billLinks = new RecordTable<>(BillPaymentLink[]::new);
 
     /** Accounts and loans have mutable fields. A failed edit cannot affect the committed ledger. */
     public LedgerState copy() {
@@ -31,7 +35,21 @@ public final class LedgerState {
         for (int i = 0; i < loans.size(); i++) copy.loans.add(loans.at(i).snapshot());
         for (int i = 0; i < payees.size(); i++) copy.payees.add(payees.at(i));
         for (int i = 0; i < goals.size(); i++) copy.goals.add(goals.at(i));
+        for (int i = 0; i < bills.size(); i++) copy.bills.add(bills.at(i));
+        for (int i = 0; i < billLinks.size(); i++) copy.billLinks.add(billLinks.at(i));
         return copy;
+    }
+
+    /** Adds a bill, rejecting a duplicate id. */
+    public void addBill(Bill bill) {
+        if (bills.indexOf(bill.id) >= 0) throw new FinanceException(409, "Bill already exists: " + bill.id);
+        bills.add(bill);
+    }
+
+    /** Adds a payment link, rejecting a duplicate id. */
+    public void addBillLink(BillPaymentLink link) {
+        if (billLinks.indexOf(link.id) >= 0) throw new FinanceException(409, "Payment link already exists: " + link.id);
+        billLinks.add(link);
     }
 
     public BigDecimal reservedForGoals(String accountId) {

@@ -26,6 +26,7 @@ public class TestRunner {
         testJsonUtilities();
         FinanceInputTests.run();
         FinanceTests.run();
+        BillTests.run();
         AssistantTests.run();
         DemoTests.run();
         System.out.println("Assistant acceptance tests OK");

@@ -58,6 +58,14 @@ public final class FinanceHandler implements HttpHandler {
         if (path.equals("/api/system/personas/director/log") && method.equals("GET")) return requireDirector().fullLog();
         if (path.equals("/api/analytics/summary") && method.equals("GET"))
             return ledger.summary(param(exchange.getRequestURI().getRawQuery(), "month"));
+        if (path.equals("/api/analytics/safe-to-spend-bills") && method.equals("GET"))
+            return ledger.safeToSpendAfterBills();
+        if (path.equals("/api/transactions/expense-preview") && method.equals("GET"))
+            return ledger.expenseBillPreview(param(exchange.getRequestURI().getRawQuery(), "amount"));
+        if (path.equals("/api/bills/payment-preview") && method.equals("GET")) {
+            String query = exchange.getRequestURI().getRawQuery();
+            return ledger.billPaymentPreview(param(query, "billId"), param(query, "month"), param(query, "amount"));
+        }
         if (path.equals("/api/transactions/duitnow/preview") && method.equals("GET"))
             return ledger.previewReviewedFeed(param(exchange.getRequestURI().getRawQuery(), "accountId"));
         if (path.equals("/api/transactions/duitnow/import") && method.equals("POST"))
@@ -106,6 +114,17 @@ public final class FinanceHandler implements HttpHandler {
                 if (id != null && method.equals("DELETE")) return ledger.edit("deleteBudget", id, null);
                 if (id != null && "review".equals(action) && method.equals("GET"))
                     return ledger.budgetReview(id, param(exchange.getRequestURI().getRawQuery(), "month"));
+            }
+            case "bills" -> {
+                if (id == null && method.equals("GET"))
+                    return ledger.list("bills", param(exchange.getRequestURI().getRawQuery(), "month"));
+                if (id == null && method.equals("POST")) return ledger.edit("createBill", null, input(exchange));
+                if (id != null && method.equals("PUT")) return ledger.edit("updateBill", id, input(exchange));
+                if (id != null && method.equals("DELETE")) return ledger.edit("deleteBill", id, null);
+                if (id != null && "record-payment".equals(action) && method.equals("POST"))
+                    return ledger.edit("recordBillPayment", null, input(exchange));
+                if (id != null && "link-expense".equals(action) && method.equals("POST"))
+                    return ledger.edit("linkBillPayment", null, input(exchange));
             }
             case "payments" -> {
                 if ("bill".equals(id) && method.equals("POST")) return ledger.edit("payBill", null, input(exchange));

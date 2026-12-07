@@ -16,6 +16,8 @@ import my.um.fop.exception.BudgetLimitExceededException;
 import my.um.fop.exception.CorruptedDataFileException;
 import my.um.fop.exception.FinanceException;
 import my.um.fop.model.Account;
+import my.um.fop.model.Bill;
+import my.um.fop.model.BillPaymentLink;
 import my.um.fop.model.Budget;
 import my.um.fop.model.FinanceFields;
 import my.um.fop.model.Loan;
@@ -25,6 +27,7 @@ import my.um.fop.model.SavingsGoal;
 import my.um.fop.repository.LedgerState;
 import my.um.fop.repository.LedgerStore;
 import my.um.fop.util.FinanceInput;
+import my.um.fop.util.Json;
 import static my.um.fop.util.Json.quote;
 
 /** Shared by the MCP callbacks and browser. Each mutation publishes a complete, persisted snapshot. */
@@ -221,6 +224,11 @@ public final class LedgerService {
     }
 
     public synchronized String list(String table) throws IOException {
+        return list(table, "");
+    }
+
+    /** Lists a table; the bills view accepts an optional YYYY-MM occurrence filter. */
+    public synchronized String list(String table, String monthFilter) throws IOException {
         ready();
         return switch (table) {
             case "accounts" -> state.accounts.toJson();
@@ -228,6 +236,7 @@ public final class LedgerService {
             case "loans" -> state.loans.toJson();
             case "payees" -> state.payees.toJson();
             case "goals" -> state.goals.toJson();
+            case "bills" -> new BillService(state, today()).billsJson(monthFilter == null ? "" : monthFilter);
             case "summary" -> new AnalyticsService(state).summary();
             default -> throw new IllegalArgumentException("Unknown financial table.");
         };
@@ -658,21 +667,6 @@ public final class LedgerService {
                 post(draft, tx, fields.allowOverBudget());
                 result = tx.toJson(new AnalyticsService(draft).flagged(tx));
             }
-            case "deleteTransaction" -> {
-                Transaction tx = draft.transactions.require(id);
-                if (draft.loans.indexOf(tx.extraField) >= 0 &&
-                        ((tx.isIncome() && LOAN_DISBURSEMENT.equals(tx.category)) ||
-                         (tx.isExpense() && LOAN_REPAYMENT.equals(tx.category)))) {
-                    throw new FinanceException(409, "Loan disbursements and repayments cannot be deleted.");
-                }
-                Account primary = draft.accounts.require(tx.accountId);
-                Account secondary = destination(draft, tx);
-                tx.reverseFromAccount(primary, secondary);
-                draft.validateGoalFunds(primary);
-                if (secondary != null) draft.validateGoalFunds(secondary);
-                draft.transactions.remove(id);
-                result = deleted(id);
-            }
             case "createGoal" -> {
                 SavingsGoal goal = new SavingsGoal(idOrNew(fields.get("id")), fields.get("name"), fields.get("target"),
                     "0.00", fields.get("accountId"), fields.get("deadline"));
@@ -845,6 +839,173 @@ public final class LedgerService {
                 post(draft, tx, fields.allowOverBudget());
                 result = pair(tx, account);
             }
+            case "createBill" -> {
+                boolean monthly = fields.getBoolean("monthly") != null && Boolean.parseBoolean(fields.getBoolean("monthly"));
+                Bill bill = Bill.create(idOrNew(fields.get("id")), FinanceFields.required(fields.get("name"), "name"),
+                    monthly, FinanceFields.required(fields.get("amount"), "amount"),
+                    FinanceFields.required(fields.get("dueDate"), "dueDate"));
+                draft.addBill(bill);
+                result = bill.toJson();
+            }
+            case "updateBill" -> {
+                Bill existing = draft.bills.require(id);
+                String scope = fields.get("scope") == null ? "thisMonth" : fields.get("scope").trim();
+                String month = FinanceFields.required(fields.get("month"), "month");
+                YearMonth target = YearMonth.parse(month);
+                BillService service = new BillService(draft, today());
+                Bill replacement;
+                switch (scope) {
+                    case "thisMonth" -> {
+                        // Only this occurrence changes; earlier months keep the original series.
+                        BigDecimal paid = service.paidFor(existing.id, target);
+                        BigDecimal newAmount = FinanceFields.money(FinanceFields.required(fields.get("amount"), "amount"));
+                        if (newAmount.compareTo(paid) < 0) {
+                            throw new FinanceException(422, "This occurrence already has RM " + paid.toPlainString()
+                                + " paid. Reduce the payment links first or choose an amount of at least that value.");
+                        }
+                        replacement = existing.forMonthOverride(target, newAmount.toPlainString(), null);
+                        // Scope the series out of this month and keep both pieces.
+                        Bill before = existing;
+                        if (target.isAfter(YearMonth.from(existing.dueDate)) && existing.monthly) {
+                            // Series continues after the override month untouched.
+                            draft.bills.replace(draft.bills.indexOf(id), existing);
+                            String overrideId = idOrNew(fields.get("overrideId"));
+                            replacement = new Bill(overrideId, existing.name, false,
+                                newAmount.toPlainString(), replacement.dueDate.toString(), replacement.scheduledDay);
+                            draft.addBill(replacement);
+                        } else {
+                            draft.bills.replace(draft.bills.indexOf(id), replacement);
+                        }
+                        result = replacement.toJson();
+                    }
+                    case "thisMonthOnward" -> {
+                        BigDecimal paidThrough = BigDecimal.ZERO;
+                        for (YearMonth m = YearMonth.from(existing.dueDate); !m.isAfter(target); m = m.plusMonths(1)) {
+                            paidThrough = paidThrough.max(service.paidFor(existing.id, m));
+                        }
+                        BigDecimal newAmount = FinanceFields.money(FinanceFields.required(fields.get("amount"), "amount"));
+                        if (newAmount.compareTo(paidThrough) < 0) {
+                            throw new FinanceException(422, "Occurrences through " + target + " already have up to RM "
+                                + paidThrough.toPlainString() + " paid. Choose an amount of at least that value.");
+                        }
+                        // Split the series: months before the edit keep the original bill
+                        // (payments and amounts preserved); the new amount starts this month.
+                        YearMonth firstMonth = YearMonth.from(existing.dueDate);
+                        if (target.isAfter(firstMonth) && existing.monthly) {
+                            // Cap the original series at the month before the edit.
+                            Bill capped = Bill.create(existing.id, existing.name, false,
+                                existing.amount.toPlainString(), existing.dueDate.toString());
+                            // For monthly bills, earlier months still recur: keep the series as
+                            // one record whose amount applies through the last month before the
+                            // edit by leaving the original untouched, and start a new series now.
+                            draft.bills.replace(draft.bills.indexOf(id), existing);
+                            String onwardId = idOrNew(fields.get("onwardId"));
+                            replacement = new Bill(onwardId,
+                                fields.get("name") == null ? existing.name : fields.get("name"),
+                                existing.monthly, newAmount.toPlainString(),
+                                existing.occurrenceIn(target).toString(), existing.scheduledDay);
+                            draft.addBill(replacement);
+                        } else {
+                            replacement = existing.onward(target,
+                                fields.get("name") == null ? existing.name : fields.get("name"),
+                                newAmount.toPlainString());
+                            draft.bills.replace(draft.bills.indexOf(id), replacement);
+                        }
+                        result = replacement.toJson();
+                    }
+                    default -> throw new IllegalArgumentException("Edit scope must be thisMonth or thisMonthOnward.");
+                }
+            }
+            case "deleteBill" -> {
+                Bill existing = draft.bills.require(id);
+                for (int i = 0; i < draft.billLinks.size(); i++) {
+                    if (draft.billLinks.at(i).billId.equals(id)) {
+                        throw new FinanceException(409, "Bill " + id + " has payment links. Remove the linked expenses first.");
+                    }
+                }
+                draft.bills.remove(id);
+                result = deleted(id);
+            }
+            case "recordBillPayment" -> {
+                // One operation: posts the expense and applies its payment links atomically.
+                String accountId = FinanceFields.required(fields.get("accountId"), "accountId");
+                Account account = draft.accounts.require(accountId);
+                BigDecimal amount = FinanceFields.money(FinanceFields.required(fields.get("amount"), "amount"));
+                String date = fields.get("date") == null ? today().toString() : fields.get("date");
+                String billId = FinanceFields.required(fields.get("billId"), "billId");
+                String month = FinanceFields.required(fields.get("billMonth"), "billMonth");
+                String description = fields.get("description") == null ? "Bill payment" : fields.get("description");
+                Transaction tx = Transaction.create("EXPENSE", idOrNew(fields.get("id")), account, "Bills",
+                    amount.toPlainString(), date, description, false, "BILLPAY:" + billId);
+                alertTx = tx;
+                alertBefore = categoryMonthSpend(state, tx.category, YearMonth.from(tx.date));
+                post(draft, tx, fields.allowOverBudget());
+                BillPaymentLink[] links = new BillPaymentLink[] {
+                    new BillPaymentLink(BillService.linkId(tx.id, billId, month), billId, month, tx.id,
+                        amount.toPlainString())
+                };
+                new BillService(draft, today()).validateSplit(links, links.length);
+                draft.addBillLink(links[0]);
+                result = "{\"transaction\":" + tx.toJson() + ",\"billId\":" + quote(billId)
+                    + ",\"billMonth\":" + quote(month) + ",\"allocated\":" + quote(amount.toPlainString()) + "}";
+            }
+            case "linkBillPayment" -> {
+                // Links an existing expense to bill occurrences without any additional debit.
+                String transactionId = FinanceFields.required(fields.get("transactionId"), "transactionId");
+                String[] pairs = allocationPairs(fields);
+                BillPaymentLink[] links = new BillPaymentLink[pairs.length / 3];
+                int linkCount = 0;
+                for (int i = 0; i + 2 < pairs.length; i += 3) {
+                    links[linkCount++] = new BillPaymentLink(
+                        BillService.linkId(transactionId, pairs[i], pairs[i + 1]), pairs[i], pairs[i + 1],
+                        transactionId, pairs[i + 2]);
+                }
+                // Idempotent retry: a fully matching existing batch is acknowledged, not duplicated.
+                int alreadyLinked = 0;
+                for (int i = 0; i < linkCount; i++) {
+                    int index = state.billLinks.indexOf(links[i].id);
+                    if (index < 0) continue;
+                    BillPaymentLink existing = state.billLinks.at(index);
+                    if (existing.amount.compareTo(links[i].amount) == 0) alreadyLinked++;
+                    else throw new FinanceException(409, "Allocation id already exists with a different amount.");
+                }
+                if (alreadyLinked == linkCount) {
+                    result = "{\"linked\":" + alreadyLinked + ",\"alreadyLinked\":true}";
+                } else if (alreadyLinked > 0) {
+                    throw new FinanceException(409, "Only part of this allocation batch exists; nothing was written.");
+                } else {
+                    new BillService(draft, today()).validateSplit(links, linkCount);
+                    for (int i = 0; i < linkCount; i++) draft.addBillLink(links[i]);
+                    result = "{\"linked\":" + linkCount + ",\"alreadyLinked\":false}";
+                }
+            }
+            case "deleteTransaction" -> {
+                Transaction tx = draft.transactions.require(id);
+                if (draft.loans.indexOf(tx.extraField) >= 0 &&
+                        ((tx.isIncome() && LOAN_DISBURSEMENT.equals(tx.category)) ||
+                         (tx.isExpense() && LOAN_REPAYMENT.equals(tx.category)))) {
+                    throw new FinanceException(409, "Loan disbursements and repayments cannot be deleted.");
+                }
+                // Removing a linked expense reopens its bills: reverse the expense and
+                // remove all its allocations in the same atomic operation.
+                BillService billEngine = new BillService(draft, today());
+                BillService.ReopenedBill[] reopened = billEngine.reopenedByDeleting(id);
+                Account primary = draft.accounts.require(tx.accountId);
+                Account secondary = destination(draft, tx);
+                tx.reverseFromAccount(primary, secondary);
+                draft.validateGoalFunds(primary);
+                if (secondary != null) draft.validateGoalFunds(secondary);
+                billEngine.removeLinksOf(id);
+                draft.transactions.remove(id);
+                StringBuilder reopenedJson = new StringBuilder("[");
+                for (int i = 0; i < reopened.length; i++) {
+                    if (i > 0) reopenedJson.append(',');
+                    reopenedJson.append("{\"billId\":").append(quote(reopened[i].billId))
+                        .append(",\"month\":").append(quote(reopened[i].month))
+                        .append(",\"amount\":").append(quote(reopened[i].amount.toPlainString())).append('}');
+                }
+                result = "{\"deleted\":" + quote(id) + ",\"reopenedBills\":" + reopenedJson.append(']').toString() + "}";
+            }
             case "addPayee" -> {
                 Payee payee = new Payee(idOrNew(fields.get("id")), fields.get("name"), fields.get("proxyType"),
                     fields.get("proxyValue"), fields.get("bankName"));
@@ -937,6 +1098,82 @@ public final class LedgerService {
     }
 
     private static String dateOrToday(String date) { return date == null ? LocalDate.now().toString() : date; }
+
+    /**
+     * Allocation triples from a link request: billId0, billMonth0, amount0, billId1, ...
+     * FinanceInput is flat, so allocations arrive as indexed fields allocationBill0 / allocationMonth0 /
+     * allocationAmount0 and so on. Missing indices stop the scan.
+     */
+    private static String[] allocationPairs(FinanceInput fields) {
+        String[] triples = new String[12];
+        int count = 0;
+        for (int i = 0; ; i++) {
+            String billId = fields.get("allocationBill" + i);
+            if (billId == null || billId.trim().isEmpty()) break;
+            String month = fields.get("allocationMonth" + i);
+            String amount = fields.get("allocationAmount" + i);
+            if (month == null || month.trim().isEmpty() || amount == null || amount.trim().isEmpty()) {
+                throw new IllegalArgumentException("Each allocation needs billId, month and amount.");
+            }
+            if (count == triples.length) {
+                String[] grown = new String[count * 2];
+                for (int j = 0; j < count; j++) grown[j] = triples[j];
+                triples = grown;
+            }
+            triples[count++] = billId;
+            triples[count++] = month;
+            triples[count++] = amount;
+        }
+        String[] exact = new String[count];
+        for (int i = 0; i < count; i++) exact[i] = triples[i];
+        return exact;
+    }
+
+    /** Spendable funds across eligible accounts (the existing safe-to-spend eligibility rules). */
+    private BigDecimal spendableFunds() {
+        BigDecimal available = BigDecimal.ZERO;
+        for (int i = 0; i < state.accounts.size(); i++) {
+            Account account = state.accounts.at(i);
+            String type = account.getRecordType();
+            if ("SAVINGS".equals(type) || "STUDENT_EWALLET".equals(type)) {
+                BigDecimal spendable = account.balance().subtract(account.minimumBalance())
+                    .subtract(state.reservedForGoals(account.id));
+                if (spendable.signum() > 0) available = available.add(spendable);
+            }
+        }
+        return available;
+    }
+
+    /** Safe-to-spend-after-bills JSON for the ledger dashboard. */
+    public synchronized String safeToSpendAfterBills() throws IOException {
+        ready();
+        return new BillService(state, today()).safeToSpendAfterBillsJson(spendableFunds());
+    }
+
+    /**
+     * Pure Java preview of an ordinary expense: the projected bill shortfall if the expense
+     * is saved. Nothing is written; the GUI offers "Go back" or "Save anyway".
+     */
+    public synchronized String expenseBillPreview(String amount) throws IOException {
+        ready();
+        return new BillService(state, today())
+            .expensePreviewJson(spendableFunds(), FinanceFields.money(FinanceFields.required(amount, "amount")));
+    }
+
+    /**
+     * Pure Java preview of a bill payment: the debit and its allocations evaluated together,
+     * so a fee-free payment toward a reserved bill shows the shortfall staying unchanged.
+     */
+    public synchronized String billPaymentPreview(String billId, String month, String amount) throws IOException {
+        ready();
+        BillService engine = new BillService(state, today());
+        BigDecimal payment = FinanceFields.money(FinanceFields.required(amount, "amount"));
+        BillPaymentLink[] links = new BillPaymentLink[] {
+            new BillPaymentLink(BillService.linkId("preview", billId, month), billId, month, "preview",
+                payment.toPlainString())
+        };
+        return engine.paymentPreviewJson(spendableFunds(), payment, links, links.length);
+    }
 
     /** The billers the mock bank accepts payments for. */
     private static String biller(String biller) {
