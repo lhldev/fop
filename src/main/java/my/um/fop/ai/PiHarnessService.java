@@ -1,12 +1,16 @@
 package my.um.fop.ai;
 
+import java.io.BufferedWriter;
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.OutputStreamWriter;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDateTime;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.Locale;
@@ -284,7 +288,51 @@ public class PiHarnessService {
         AiChatResult result =
             runPiProcess(contextualPrompt, agentDir, model, apiKey, webAccess, listener);
         emitDone(listener, result);
+        appendAiLog(model, prompt, result.getAnswer());
         return result;
+    }
+
+    /**
+     * Appends a single pipe-delimited audit line {@code ISO_TIMESTAMP|MODEL|PROMPT|REPLY}
+     * to {@code <FOP_DATA_DIR>/ai_log.txt} (default {@code data/ai_log.txt}) for every
+     * successful AI reply shown to a user. Newlines and pipe characters are sanitized so
+     * each entry stays on one line; failures never break the chat response path.
+     */
+    public static synchronized void appendAiLog(String model, String prompt, String reply) {
+        String safeModel = sanitizeAiLogField(model);
+        String safePrompt = sanitizeAiLogField(prompt);
+        String safeReply = sanitizeAiLogField(reply);
+        String dataDir = System.getenv("FOP_DATA_DIR");
+        if (dataDir == null || dataDir.trim().isEmpty()) {
+            dataDir = "data";
+        }
+        File dir = new File(dataDir);
+        if (!dir.exists() && !dir.mkdirs()) {
+            return;
+        }
+        appendAiLogToFile(new File(dir, "ai_log.txt"), model, prompt, reply);
+    }
+
+    /** Writes one sanitized pipe-delimited line to the given log file; used by tests. */
+    public static synchronized void appendAiLogToFile(File logFile, String model, String prompt, String reply) {
+        String safeModel = sanitizeAiLogField(model);
+        String safePrompt = sanitizeAiLogField(prompt);
+        String safeReply = sanitizeAiLogField(reply);
+        String timestamp = LocalDateTime.now(ZoneId.of("Asia/Kuala_Lumpur")).toString();
+        try (BufferedWriter writer = new BufferedWriter(
+                 new OutputStreamWriter(new FileOutputStream(logFile, true), StandardCharsets.UTF_8))) {
+            writer.write(timestamp + "|" + safeModel + "|" + safePrompt + "|" + safeReply);
+            writer.newLine();
+            writer.flush();
+        } catch (IOException ignored) {
+            // Logging must never break the chat response path.
+        }
+    }
+
+    private static String sanitizeAiLogField(String value) {
+        String text = value == null ? "" : value;
+        text = text.replace("\r", " ").replace("\n", " ").replace("|", "/");
+        return text.length() > 2000 ? text.substring(0, 2000) + "..." : text;
     }
 
     public static String buildContextualPrompt(String currentPrompt, ChatTurn[] history, int historyCount) {

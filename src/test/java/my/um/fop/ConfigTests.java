@@ -18,6 +18,47 @@ public final class ConfigTests {
     public static void run() throws IOException {
         testParsing();
         testFileOverrideAndPrecedence();
+        testAiLogAppend();
+    }
+
+    private static void testAiLogAppend() throws IOException {
+        // appendAiLogToFile must create the file, write UTF-8, and emit exactly one
+        // pipe-delimited line containing timestamp, model, prompt, and reply.
+        File tmpDir = java.nio.file.Files.createTempDirectory("fop-ailog").toFile();
+        tmpDir.deleteOnExit();
+        File logFile = new File(tmpDir, "ai_log.txt");
+        logFile.deleteOnExit();
+        my.um.fop.ai.PiHarnessService.appendAiLogToFile(
+            logFile, "ilmu/ilmu-glm-5.3", "How do PTPTN repayments work?",
+            "PTPTN is repaid via salary deduction.\nSee BNM guidance | alert: none\r\n");
+        assert logFile.isFile() : "Expected ai_log.txt to be created by appendAiLogToFile";
+        StringBuilder sb = new StringBuilder();
+        try (java.io.BufferedReader reader = new java.io.BufferedReader(
+                 new java.io.InputStreamReader(new java.io.FileInputStream(logFile), StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                sb.append(line).append('\n');
+            }
+        }
+        String[] lines = sb.toString().split("\n", -1);
+        int nonEmpty = 0;
+        for (int i = 0; i < lines.length; i++) {
+            if (!lines[i].isEmpty()) {
+                nonEmpty++;
+            }
+        }
+        assert nonEmpty == 1 : "Expected exactly one log line, got: " + nonEmpty;
+        String entry = lines[0];
+        assert entry.contains("ilmu/ilmu-glm-5.3") : "Missing model in log entry: " + entry;
+        assert entry.contains("How do PTPTN repayments work?") : "Missing prompt in log entry: " + entry;
+        assert entry.contains("PTPTN is repaid via salary deduction.") : "Missing reply in log entry: " + entry;
+        assert !entry.contains('|' + "") || entry.split("\\|", -1).length == 4 : "Expected 4 pipe-delimited columns: " + entry;
+        assert entry.split("\\|", -1).length == 4 : "Newlines/pipes not sanitized: " + entry;
+        // Appending must grow the file, not overwrite it.
+        long sizeBefore = logFile.length();
+        my.um.fop.ai.PiHarnessService.appendAiLogToFile(logFile, "m2", "p2", "r2");
+        assert logFile.length() > sizeBefore : "Expected append semantics, file did not grow";
+        tmpDir.delete();
     }
 
     private static void testParsing() throws IOException {

@@ -8,11 +8,11 @@
 
 - **Java Backend (Authoritative System of Record):** Pure Java (`com.sun.net.httpserver.HttpServer`, zero external JARs) owning all domain classes, abstract inheritance hierarchies, business rules, custom exceptions, plain-array (`T[]` + `int count`) storage, analytics aggregations, JSON serialization (`my.um.fop.util.Json`), and pipe-delimited `.txt` persistence (`data/*.txt`).
 - **Two-Tab Web GUI (`src/main/resources/web/`):** Static HTML/CSS/Vanilla JS served by the Java `HttpServer` and communicating strictly with the Java backend over HTTP/JSON:
-  1. **Tab 1 — AI Financial Harness (`ilmu-glm-5.3` + RAG + MCP Studio):** Conversational and action console where the Pi agent queries Malaysian finance documents (`knowledge/`) and calls MCP tools to both query and mutate accounts, transactions, DuitNow/FPX feeds, and budgets.
+  1. **Tab 1 — AI Financial Harness (`ilmu-glm-5.3` + MCP Studio):** Conversational and action console where the Pi agent queries Malaysian finance documents (`knowledge/` via the `malaysian-finance-rag` MCP tools) and calls MCP tools to both query and mutate accounts, transactions, DuitNow/FPX feeds, and budgets. Fail-fast: harness failures render a prominent `#ai-error-panel` while the rest of the app keeps working.
   2. **Tab 2 — Interactive Financial Visualizer & Ledger Dashboard:** Zero-dependency SVG/Canvas charts, budget burn-rate gauges, anomaly badges, and polymorphic CRUD/filter/sort controls powered by `GET /api/analytics/summary` and auto-refreshed after AI MCP mutations.
-- **Wrapped Pi Agent Runtime + Deterministic Java Fallback:**
+- **Wrapped Pi Agent Runtime — Fail-Fast (NO AI Fallback):**
   - Wraps `@earendil-works/pi-coding-agent` (`pi --print --no-session`) configured via `pi-config/models.json` (`ilmu-glm-5.3`, built by YTL AI Labs in partnership with Z.ai on sovereign Malaysian infrastructure and adopted first at Universiti Malaya via the ILMUcode program) and `pi-config/mcp.json` (`"exposure": "direct"`).
-  - Automatically falls back to a built-in pure-Java deterministic anomaly, savings, and keyword-RAG engine whenever `ILMU_API_KEY` is unset, `pi` is absent on a bare-JDK host, or the live API returns HTTP `429` (`x-ilmu-error-code: billing.token_quota_exhausted`), `402`, `5xx`, or times out.
+  - `PiHarnessService` is **fail-fast with no AI fallback**: a missing/blank `ILMU_API_KEY` throws `AIServiceException` (HTTP `503`), and any Pi process failure (CLI absent, non-zero exit, timeout, API error) throws `AIServiceException` (HTTP `502`). `AiChatHandler` catches it and returns structured exception JSON, which the GUI renders as a prominent error panel in the AI tab while the rest of the app continues working.
 
 ---
 
@@ -27,6 +27,8 @@ fop/
 ├── docker-compose.yml               # Builds Dockerfile and runs the unified stack
 ├── .env.example                     # Template for ILMU_API_KEY, ILMU_MODEL (committed)
 ├── .env                             # Local secrets (gitignored — NEVER commit)
+├── config.txt.example               # Bare-JDK/lecturer config template (committed; copy to config.txt)
+├── config.txt                       # KEY=VALUE config read directly by Java (gitignored — NEVER commit)
 ├── pi-config/                       # Pi agent directory (PI_CODING_AGENT_DIR, default: pi-config)
 │   ├── models.json                  # Declares ilmu provider (https://api.ilmu.ai/v1 -> ilmu-glm-5.3)
 │   ├── mcp.json                     # Declares stdio MCP servers with "exposure": "direct"
@@ -34,7 +36,13 @@ fop/
 ├── data/                            # Pipe-delimited .txt persistence directory (bind-mounted ./data:/app/data)
 │   ├── accounts.txt
 │   ├── transactions.txt
-│   └── budgets.txt
+│   ├── budgets.txt
+│   ├── loans.txt                    # LOAN records (Loan model)
+│   ├── payees.txt                   # PAYEE records (Payee model, DuitNow transfer targets)
+│   ├── assistant.txt                # Assistant alert feed (ALERT|ID|CREATED_AT|KIND|TITLE|BODY|TRANSACTION_ID|DATA|READ|DISMISSED)
+│   ├── ai_log.txt                   # AI reply audit log: TIMESTAMP|MODEL|PROMPT|REPLY
+│   ├── personas/                    # Per-persona data directories (e.g. shopee-seller) for demo data switching
+│   └── reports/                     # Generated monthly statement reports (statement_<account>_<period>.txt)
 ├── knowledge/                       # Curated Malaysian finance RAG corpus (SOURCE|TITLE|URL|UPDATED_DATE header)
 │   ├── bnm_consumer_protection.md
 │   ├── duitnow_fpx_ewallet.md
@@ -45,24 +53,26 @@ fop/
 ├── src/
 │   ├── main/
 │   │   ├── java/my/um/fop/
-│   │   │   ├── Main.java            # Entry point: loads data/*.txt, starts multi-threaded HttpServer
+│   │   │   ├── Main.java            # Entry point: loads data/*.txt, starts multi-threaded HttpServer; --bank-menu runs the Scanner CLI menu
+│   │   │   ├── cli/                 # Scanner text menus: BankMenu, CustomerMenu, OfficerMenu (--bank-menu, shares one LedgerService with the server)
 │   │   │   ├── model/               # Domain classes + abstract inheritance hierarchies
 │   │   │   ├── repository/          # Plain-array (T[] + int count) + synchronized .txt file I/O repositories
 │   │   │   ├── service/             # Business rules, polymorphic transaction application, analytics & validation
-│   │   │   ├── exception/           # Custom exception classes with When-Thrown / Where-Caught Javadoc
-│   │   │   ├── ai/                  # PiHarnessService (ProcessBuilder wrapper + deterministic Java fallback)
+│   │   │   ├── exception/           # Custom exception classes with When-Thrown / Where-Caught Javadoc (incl. AIServiceException)
+│   │   │   ├── ai/                  # PiHarnessService (fail-fast ProcessBuilder wrapper, logs replies to data/ai_log.txt)
 │   │   │   ├── http/                # HttpServer controllers & static GUI file handler
-│   │   │   └── util/                # Zero-dependency JSON parser/serializer & string helpers
+│   │   │   └── util/                # Zero-dependency JSON parser/serializer, ConfigService (config.txt/.env tiers) & string helpers
 │   │   └── resources/web/           # Two-tab GUI frontend assets (index.html, styles.css, app.js)
 │   └── test/
 │       └── java/my/um/fop/          # Plain-array, exception, persistence & API tests (TestRunner.java)
-├── mcp/                             # MCP stdio servers (bank-server.js, analyzer-server.js, rag-server.js)
+├── mcp/                             # MCP stdio servers (bank-server.js, analyzer-server.js, rag-server.js + shared finance-bridge.js adapter)
 └── docs/
     ├── uml/                         # UML class diagram image(s) for Report Section 2.1
     └── screenshots/                 # Captioned screenshots for Report Section 4
 ```
 
 - **Relative Default Paths (Docker & Bare-JDK Parity):** Set `working_dir: /app` in `docker-compose.yml` and resolve paths via environment variables with relative defaults (`FOP_DATA_DIR` $\rightarrow$ `"data"`, `FOP_KNOWLEDGE_DIR` $\rightarrow$ `"knowledge"`, `PI_CODING_AGENT_DIR` $\rightarrow$ `"pi-config"`, static web assets $\rightarrow$ `"src/main/resources/web"` on disk with `ClassLoader.getResourceAsStream("web/...")` fallback). Never hardcode `/app/...` inside Java or `mcp/*.js`.
+- **Configuration Tiers (`ConfigService`):** `my.um.fop.util.ConfigService` resolves every setting as **environment variable $\rightarrow$ `config.txt` (KEY=VALUE, cwd, overridable via `FOP_CONFIG_FILE`) $\rightarrow$ supplied default**. Java never reads `.env` directly (Docker Compose injects `.env` as environment variables); `config.txt` exists for bare-JDK/lecturer self-launch. Environment variables take precedence over `config.txt`.
 
 ---
 
@@ -80,12 +90,11 @@ Every `.java` file is graded against **Part A** of `FOP_Project_Report_Template.
     [Web GUI / API Client] ──HTTP/JSON──► [Java HttpServer (Multi-Threaded)]
                                                    │
                   ┌────────────────────────────────┼────────────────────────────────┐
-                  ▼ (In-Process Java Calls)        ▼ (Spawns Pi Subprocess)         ▼ (In-Process Fallback)
-    [Java Services & T[] Repos]         [pi CLI -> node mcp/*.js]        [PiHarnessService Java Engine]
-    - LedgerService (Accounts/Tx)                  │                     - Calls LedgerService,
-    - AnalyticsService (Budgets/Anomalies)         │ HTTP Callbacks        AnalyticsService &
-    - KnowledgeRagService (RAG Corpus)  ◄──────────┘ (/api/accounts,       KnowledgeRagService directly
-    - Atomic data/*.txt Persistence                   /api/transactions,   when ILMU_API_KEY is offline
+                  ▼ (In-Process Java Calls)        ▼ (Spawns Pi Subprocess)         ▼ (Fail-Fast Errors)
+    [Java Services & T[] Repos]         [pi CLI -> node mcp/*.js]        [AIServiceException 503/502]
+    - LedgerService (Accounts/Tx/Loans) │                     - No AI fallback: missing key or
+    - AnalyticsService (Budgets/Anomalies)│ HTTP Callbacks        harness failure surfaces a real error
+    - KnowledgeRagService (RAG Corpus)  ◄──────────┘ (/api/accounts,       instead of an offline engine
                                                       /api/budgets,
                                                       /api/analytics/summary,
                                                       /api/knowledge/*)
@@ -129,6 +138,7 @@ Every `.java` file is graded against **Part A** of `FOP_Project_Report_Template.
 ### 3.4 Custom Exceptions & Deterministic Trigger Rules (Part A §4, Report Section 3.3)
 Place all custom exceptions in `my.um.fop.exception` with class-level Javadoc documenting **(1) exact class/method/condition when thrown** and **(2) exact HTTP controller boundary where caught and resulting status/banner**:
 - `InvalidTransactionAmountException` (HTTP `400`): amount $\le 0$, NaN/unparseable number, or exceeds per-transaction cap.
+- `AIServiceException` (HTTP `503` for unconfigured key, `502` for harness/API failures): thrown by `PiHarnessService` when `ILMU_API_KEY` is missing/blank, the `pi` CLI is unavailable, the process times out or exits non-zero, or the live API errors. Caught by `AiChatHandler` (JSON error body, and a terminal error frame on the SSE stream path) and rendered as the prominent `#ai-error-panel` in the AI tab — there is **no AI fallback**.
 - `InsufficientBalanceException` (HTTP `422`): expense, transfer, or transaction reversal would drop an account below its polymorphic minimum balance.
 - `BudgetLimitExceededException` (HTTP `422`):
   - **On `POST/PUT /api/budgets`:** thrown when `monthlyLimit <= 0` or `alertThresholdPct` is outside `1..100`.
@@ -141,6 +151,10 @@ Place all custom exceptions in `my.um.fop.exception` with class-level Javadoc do
   - `data/accounts.txt` (5 cols): `ACCOUNT_TYPE|ID|NAME|BALANCE_MYR|EXTRA_FIELD`
   - `data/transactions.txt` (9 cols): `TX_TYPE|ID|ACCOUNT_ID|CATEGORY|AMOUNT_MYR|DATE_ISO|DESCRIPTION|FLAGGED|EXTRA_FIELD` *(`EXTRA_FIELD` = target account ID for `TransferTransaction`, or merchant/source note)*
   - `data/budgets.txt` (6 cols): `BUDGET|ID|CATEGORY|MONTHLY_LIMIT_MYR|ALERT_THRESHOLD_PCT|MONTH_YYYY_MM`
+  - `data/loans.txt` (10 cols): `LOAN|ID|ACCOUNT_ID|LOAN_TYPE|PRINCIPAL_MYR|INTEREST_RATE_PCT|TERM_MONTHS|TOTAL_PAYABLE_MYR|START_DATE|STATUS`
+  - `data/payees.txt` (6 cols): `PAYEE|ID|NAME|PAYEE_TYPE|ACCOUNT_NUMBER|BANK`
+  - `data/assistant.txt` (10 cols): `ALERT|ID|CREATED_AT|KIND|TITLE|BODY|TRANSACTION_ID|DATA|READ|DISMISSED`
+  - `data/ai_log.txt` (4 cols, append-only): `TIMESTAMP|MODEL|PROMPT|REPLY` — one audit line per successful AI reply (`PiHarnessService.appendAiLog`). Monthly statements are written to `data/reports/`.
 - **Startup & Reload Rule (No Balance Double-Counting):** Loading `data/transactions.txt` at startup or via `POST /api/system/reload` **only reconstructs `Transaction[]`** and never re-invokes `applyToAccount()`, because `data/accounts.txt` already stores post-transaction balances.
 - **Synchronized Atomic Save & Docker Directory Mount:**
   - `docker-compose.yml` **must bind-mount `./data:/app/data` as a directory** (never individual `.txt` files, which fail `rename(2)` with `EBUSY`).
@@ -148,7 +162,7 @@ Place all custom exceptions in `my.um.fop.exception` with class-level Javadoc do
 - **Multi-Threaded `HttpServer` Executor (Mandatory for MCP Callbacks):**
   - Configure `HttpServer` with `server.setExecutor(r -> new Thread(r).start())` (or `Executors.newFixedThreadPool(8)`). **Never use the default `null` executor**, which runs all handlers on a single thread and self-deadlocks when Pi's MCP servers call `/api/...` while `POST /api/ai/chat` is waiting on Pi.
 - **Non-Blocking `ProcessBuilder` Pipe Draining (`PiHarnessService`):**
-  - Configure `pb.redirectErrorStream(true)` to merge stderr into stdout, and drain `process.getInputStream()` to EOF on a dedicated reader thread (into a bounded `StringBuilder`) started **before** calling `process.waitFor(timeoutSeconds, TimeUnit.SECONDS)`. On timeout, call `process.destroyForcibly()` and fall back to the deterministic Java engine. Never call no-arg `waitFor()`.
+  - Configure `pb.redirectErrorStream(true)` to merge stderr into stdout, and drain `process.getInputStream()` to EOF on a dedicated reader thread (into a bounded `StringBuilder`) started **before** calling `process.waitFor(timeoutSeconds, TimeUnit.SECONDS)`. On timeout, call `process.destroyForcibly()` and throw `AIServiceException` (HTTP `502`). Never call no-arg `waitFor()`.
 
 ---
 
@@ -191,13 +205,13 @@ Instead of custom LLM HTTP clients or MCP protocol loops, `PiHarnessService` inv
          "command": "node",
          "args": ["mcp/bank-server.js"],
          "exposure": "direct",
-         "description": "Mock Malaysian Bank & DuitNow/FPX feed querying and mutating accounts/transactions via Java backend API"
+         "description": "Manage Java ledger accounts, transactions, transfers and mock DuitNow feed imports"
        },
        "financial-analyzer": {
          "command": "node",
          "args": ["mcp/analyzer-server.js"],
          "exposure": "direct",
-         "description": "Spending anomaly detector, visualizer analytics query, and budget mutator via Java backend API"
+         "description": "Request Java financial calculations and manage monthly category budgets"
        },
        "malaysian-finance-rag": {
          "command": "node",
@@ -215,16 +229,15 @@ Instead of custom LLM HTTP clients or MCP protocol loops, `PiHarnessService` inv
 | `financial-analyzer` | `get_analytics_summary`, `list_budgets`, `upsert_budget`, `delete_budget` | `GET /api/analytics/summary`, `GET/POST/PUT/DELETE /api/budgets` |
 | `malaysian-finance-rag` | `search_knowledge`, `get_document` | `GET /api/knowledge/search`, `GET /api/knowledge/document` (backed by Java `KnowledgeRagService` over `knowledge/*.md`) |
 
-### 4.2 Malaysian Financial RAG Corpus & Deterministic Java Fallback
+### 4.2 Malaysian Financial RAG Corpus (`KnowledgeRagService`)
 - **Knowledge Corpus (`knowledge/*.md`):** Line 1 of each file uses `SOURCE|TITLE|URL|UPDATED_DATE`, covering BNM consumer protection & NSRC 997 scam alerts, DuitNow QR/FPX/e-wallets, EPF (KWSP i-Saraan) & PTPTN repayment rules, LHDN student/lifestyle tax reliefs, PIDM RM 250,000 protection & ASNB, and the Malaysian student 50/30/20 budgeting framework.
-- **Deterministic Fallback Engine (in Java):**
-  1. **Anomaly & Savings Engine:** Uses plain-array `BigDecimal` math to flag any `ExpenseTransaction` $> 2\times$ its category average or breaching budget threshold %, and computes concrete RM monthly savings targets per category.
-  2. **Keyword RAG Engine:** Tokenizes the user query into `String[]`, scores `knowledge/*.md` chunks by keyword overlap, and returns top passages with `SOURCE|TITLE` citations.
-- **Visible Mode Indicator:** Every `POST /api/ai/chat` response and GUI badge explicitly reports `"mode": "Pi Harness + ILMU-GLM-5.3 RAG (Live)"` or `"mode": "Deterministic RAG Fallback (Offline)"`.
+- **Java Keyword RAG Engine (`KnowledgeRagService`):** Tokenizes the user query into `String[]`, scores `knowledge/*.md` chunks by keyword overlap, and returns top passages with `SOURCE|TITLE` citations. It serves the LLM **exclusively via the `malaysian-finance-rag` MCP tools** (`search_knowledge`, `get_document` over `/api/knowledge/*`); its former offline chat fallback methods were removed.
+- **Fail-Fast Chat Contract:** `POST /api/ai/chat` either succeeds via the live Pi harness or returns `AIServiceException` JSON — there is no deterministic offline chat mode, and no `"mode"` live/offline badge is emitted.
 
-### 4.3 Environment Variables & Secret Hygiene
-- `.env.example` and `docker-compose.yml` (`environment:` block) must explicitly wire:
-  - `ILMU_API_KEY=${ILMU_API_KEY:-}` (blank in `.env.example`; never commit `.env` or hardcode `sk-...`; when unset or on runtime/quota errors, the backend automatically falls back to the deterministic Java RAG engine without any explicit mode toggle)
+### 4.3 Environment Variables, `config.txt` & Secret Hygiene
+- Settings are resolved by `my.um.fop.util.ConfigService` (env $\rightarrow$ `config.txt` $\rightarrow$ default; environment variables take precedence over `config.txt`). Java never reads `.env` directly — Docker Compose injects it as environment variables; `config.txt` (copy from `config.txt.example`) lets bare-JDK lecturers self-launch without Docker.
+- `.env.example`, `docker-compose.yml` (`environment:` block), and `config.txt.example` must explicitly wire:
+  - `ILMU_API_KEY=${ILMU_API_KEY:-}` (blank in `.env.example`; never commit `.env`/`config.txt` or hardcode `sk-...`; when unset or on runtime/quota errors, `PiHarnessService` throws `AIServiceException` — no fallback)
   - `ILMU_MODEL=${ILMU_MODEL:-ilmu/ilmu-glm-5.3}`
   - `PI_CODING_AGENT_DIR=${PI_CODING_AGENT_DIR:-pi-config}`
 
@@ -242,12 +255,12 @@ Everything can be accessed from `127.0.0.1:8080`, and `HttpServer` returns UTF-8
 | `POST /api/transactions`, `DELETE /api/transactions/{id}` | Validate and apply/reverse polymorphic transactions (`applyToAccount` / `reverseFromAccount`), enforce `BudgetLimitExceededException` unless `"allowOverBudget": true`, and persist `accounts.txt` + `transactions.txt`. |
 | `GET /api/budgets`, `POST /api/budgets`, `PUT /api/budgets/{id}`, `DELETE /api/budgets/{id}` | List, create, update, or left-shift delete category budgets (`BudgetLimitExceededException` on invalid limit/threshold) and persist `budgets.txt`. |
 | `GET /api/analytics/summary` | Compute category spending breakdown, monthly income vs. expense cashflow, budget burn-rate gauges, polymorphic account distribution, and flagged anomalies ($>2\times$ category average) using plain-array `BigDecimal` math. |
-| `POST /api/ai/chat` | Run Pi CLI (`ilmu-glm-5.3` + MCP tools) or deterministic Java fallback; return `"mode"`, answer, citations, tool actions, savings tips, and flagged anomalies. |
+| `POST /api/ai/chat` | Run Pi CLI (`ilmu-glm-5.3` + MCP tools) fail-fast; on any harness failure return `AIServiceException` JSON (`503`/`502`) — no offline fallback. Success returns the answer, citations, and tool actions; each reply is appended to `data/ai_log.txt`. |
 | `GET /api/system/persistence-status` | Return `data/*.txt` paths, record counts, last load/save timestamps, and `lastSaveError`. |
 | `POST /api/system/reload` | Re-read `data/*.txt` on demand; surface `CorruptedDataFileException` as HTTP `422` for live GUI demonstration. |
 
 ### 5.2 Two-Tab GUI Requirements (Part A §3 & Report Section 4)
-1. **Tab 1 — AI Financial Harness (`ilmu-glm-5.3` + RAG + MCP Studio):** Prompt console, quick-action chips (*"Sync DuitNow/TNG feed via MCP"*, *"Audit my food budget & flag anomalies"*, *"How do PTPTN & LHDN lifestyle reliefs work?"*), live/offline mode badge, cited `knowledge/*.md` sources, and automatic refresh of Tab 2 analytics after MCP mutations.
+1. **Tab 1 — AI Financial Harness (`ilmu-glm-5.3` + MCP Studio):** Prompt console, quick-action chips (*"Sync DuitNow/TNG feed via MCP"*, *"Audit my food budget & flag anomalies"*, *"How do PTPTN & LHDN lifestyle reliefs work?"*), cited `knowledge/*.md` sources, and automatic refresh of Tab 2 analytics after MCP mutations. User-facing UI text does **not** mention "RAG" (it calls the feature **AI Financial Assistant / Knowledge**). `AIServiceException` failures render in the prominent `#ai-error-panel` instead of a fake answer.
 2. **Tab 2 — Interactive Financial Visualizer & Ledger Dashboard:**
    - Zero-dependency SVG/Canvas charts from `GET /api/analytics/summary`: **Category Spending Breakdown**, **Monthly Income vs. Expense Cashflow**, **Budget Burn-Rate & Threshold Gauges** (changing color at `ALERT_THRESHOLD_PCT` and `>100%`), and **Polymorphic Account Distribution**.
    - Full CRUD forms (including the *"Force Override Budget Limit"* checkbox for `allowOverBudget`), **Flagged Unusual Expense Badges**, and server-backed filter/sort controls.
@@ -279,14 +292,14 @@ Everything can be accessed from `127.0.0.1:8080`, and `HttpServer` returns UTF-8
 `Dockerfile` and `docker-compose.yml` bundle JDK 21, Node 22, and `@earendil-works/pi-coding-agent`, mount `.:/app`, compile `src/main/java` with `javac`, and start the backend (while `TestRunner` and §8 static audits run locally or in CI/CD):
 
 ```bash
-cp -n .env.example .env              # Set ILMU_API_KEY=sk-... (or leave blank for deterministic fallback)
+cp -n .env.example .env              # Set ILMU_API_KEY=sk-... (blank/missing key = AI chat fails fast with AIServiceException)
 docker compose up --build -d         # Builds and starts the unified stack
 docker compose logs -f               # Inspect runtime logs
 docker compose restart               # Verify data/*.txt persistence round-trip across JVM restart
 ```
 
 ### Bare-JDK Grader Fallback (Zero-Docker `.zip` Execution)
-For markers running the extracted `.zip` directly on JDK 21 without Docker (automatically uses deterministic RAG fallback if `pi` is not installed):
+For markers running the extracted `.zip` directly on JDK 21 without Docker (Java loads `config.txt` directly from the working directory — see `config.txt.example`; without `ILMU_API_KEY`, AI chat fails fast with `AIServiceException` while all non-AI features work):
 
 ```bash
 mkdir -p out out-test && javac -encoding UTF-8 -Xlint:all -d out $(find src/main/java -name "*.java")
@@ -349,8 +362,8 @@ Run all 5 gates locally (or in CI/CD) before completing any backend or full-stac
    ```
 2. **Secret Leak Audit (Must Return 0 Matches):**
    ```bash
-   ! rg -n 'sk-[A-Za-z0-9]{16,}' src/ mcp/ pi-config/ knowledge/ README.md AGENTS.md docker-compose.yml .env.example 2>/dev/null
+   ! rg -n 'sk-[A-Za-z0-9]{16,}' src/ mcp/ pi-config/ knowledge/ README.md AGENTS.md docker-compose.yml .env.example config.txt.example 2>/dev/null
    ```
 3. **Manual Array + Counter Audit:** Confirm every multi-element holder in `src/main/java` uses `Type[]` + `int count` with manual `* 2` resize loops, manual left-shift deletion, and 2-arg `line.split("\\|", -1)`.
 4. **Persistence & Restart Round-Trip Gate:** Verify `docker compose up --build -d` succeeds, mutations persist to `./data/*.txt`, and state survives `docker compose restart` without double-applying transaction balances.
-5. **Dual-Mode AI & MCP Callback Gate:** Verify `POST /api/ai/chat` automatically falls back when `ILMU_API_KEY` is unset or unavailable, and succeeds in live mode (`ILMU_MODEL=ilmu/ilmu-glm-5.3`) with MCP callbacks completing without deadlocking `HttpServer`.
+5. **Fail-Fast AI & MCP Callback Gate:** Verify `POST /api/ai/chat` throws `AIServiceException` (HTTP `503` unconfigured key / `502` harness failure — no offline fallback) when `ILMU_API_KEY` is unset or Pi fails, with the GUI `#ai-error-panel` rendering the error while non-AI features keep working, and succeeds in live mode (`ILMU_MODEL=ilmu/ilmu-glm-5.3`) with MCP callbacks completing without deadlocking `HttpServer`.
