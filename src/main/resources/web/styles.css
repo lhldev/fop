@@ -132,8 +132,37 @@ html, body {
   white-space: nowrap;
 }
 .mode-live    { background: var(--accent-soft);  border-color: var(--accent); color: var(--accent); }
-.mode-offline { background: var(--warn-soft);    border-color: var(--warn);   color: var(--warn); }
+.mode-offline { background: var(--danger-soft);  border-color: var(--danger); color: var(--danger); }
 .mode-unknown { background: var(--bg-elev); color: var(--text-dim); }
+
+/* ============ AI service error panel (massive, unmistakable) ============ */
+.ai-error-panel {
+  margin: 0 0 18px;
+  padding: 22px 26px;
+  border: 3px solid var(--danger);
+  border-radius: 14px;
+  background: var(--danger-soft);
+  color: var(--danger);
+  box-shadow: 0 6px 24px rgba(0,0,0,0.25);
+}
+.ai-error-head {
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: 0.2px;
+  margin-bottom: 10px;
+}
+.ai-error-body { font-size: 15px; line-height: 1.5; }
+.ai-error-message { margin: 0 0 10px; font-weight: 600; overflow-wrap: anywhere; }
+.ai-error-hint { margin: 0; font-weight: 500; overflow-wrap: anywhere; }
+.ai-error-body code {
+  font-family: var(--mono);
+  background: rgba(0,0,0,0.3);
+  padding: 2px 7px;
+  border-radius: 5px;
+  font-size: 13.5px;
+  overflow-wrap: anywhere;
+}
+.ai-error-code { font-weight: 700; }
 
 /* ============ Persistence bar ============ */
 .persistence-bar {
