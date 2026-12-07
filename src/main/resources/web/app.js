@@ -1420,6 +1420,7 @@ async function refreshAnalytics() {
       $("stat-safe-remaining").textContent = " · " + s.safeToSpend.daysRemaining + " days left";
       $("safe-to-spend").title = fmtRM(s.safeToSpend.liquidSpendable) + " available as of " + s.safeToSpend.asOf;
     }
+    refreshBillsSummary();
     const anoms = s.anomalies || s.flaggedAnomalies || [];
     $("stat-anomalies").textContent = anoms.length;
     // category legend
@@ -1443,6 +1444,7 @@ async function refreshAnalytics() {
     $("stat-expense").textContent = "Unavailable";
     $("safe-to-spend-label").textContent = "Safe to spend today";
     $("stat-safe-daily").textContent = "Unavailable";
+    clearBillsSummary();
     $("stat-safe-remaining").textContent = "Analytics unavailable";
     $("safe-to-spend").removeAttribute("title");
     $("stat-anomalies").textContent = "—";
@@ -1604,7 +1606,18 @@ function localToday() {
 }
 function openReceipt(event, advanced = false, type = "EXPENSE") {
   receiptOpener = event.currentTarget;
+  // A fresh open always clears any stuck save state and pending confirmation.
+  savingExpense = false;
+  billShortfallConfirmed = false;
+  billShortfallSave = null;
+  $("bill-shortfall-warning").classList.add("hidden");
   receiptForm.reset();
+  // Default to the first account when the select is empty (multi-account placeholder).
+  const accountSelect = receiptForm.elements.accountId;
+  if (accountSelect && !accountSelect.value && accountSelect.options.length) {
+    const firstReal = Array.from(accountSelect.options).find(o => o.value);
+    if (firstReal) accountSelect.value = firstReal.value;
+  }
   receiptForm.elements.type.value = type;
   receiptForm.elements.id.value = "T-" + crypto.randomUUID();
   receiptForm.elements.date.value = localToday();
@@ -1652,6 +1665,23 @@ receiptForm.addEventListener("submit", async event => {
   $("receipt-error").textContent = "";
   receiptForm.querySelectorAll("[aria-invalid]").forEach(n => n.removeAttribute("aria-invalid"));
   const data = Object.fromEntries(new FormData(receiptForm).entries());
+  // Bill-shortfall gate: Java previews the projected shortfall; "Go back" cancels,
+  // "Save anyway" re-submits once with the confirmation remembered for this save.
+  if (!receiptForm.elements.type || receiptForm.elements.type.value === "EXPENSE") {
+    const preview = await previewBillShortfall(data.amount);
+    if (preview && preview.worsens && !billShortfallConfirmed) {
+      savingExpense = false;
+      $("save-expense").disabled = false;
+      $("tx-form-cancel").disabled = false;
+      $("receipt-cancel").disabled = false;
+      receiptForm.removeAttribute("aria-busy");
+      showBillShortfallWarning(preview);
+      billShortfallSave = () => receiptForm.requestSubmit();
+      return;
+    }
+  }
+  billShortfallConfirmed = false;
+  $("bill-shortfall-warning").classList.add("hidden");
   try {
     const result = await api("POST", "/api/transactions", {
       ...data, targetAccountId: data.secondaryAccountId || null,
@@ -1790,8 +1820,22 @@ function renderTransactionsTable(txs) {
       '<td class="tx-amount">' + sign + fmtRM(t.amount) + '</td>';
     const del = el("button", {class:"btn-danger-ghost", "aria-label":"Delete " + (t.description || t.id)}, "Delete");
     del.addEventListener("click", async () => {
-      if (!confirm("Delete transaction " + t.id + "? Its effect on balances will be reversed.")) return;
-      try { await api("DELETE", "/api/transactions/" + encodeURIComponent(t.id)); await refreshAll(); } catch (_) {}
+      // Linked expenses show which bills reopen and by how much before confirming.
+      let reopened = [];
+      try {
+        const bills = await api("GET", "/api/bills");
+        for (const b of bills) {
+          for (const link of (b.links || [])) {
+            if (link.transactionId === t.id) reopened.push(b.name + " " + b.month + " (RM" + fmtRM(link.amount) + ")");
+          }
+        }
+      } catch (_) {}
+      const reopenNote = reopened.length
+        ? String.fromCharCode(10) + "Reopens: " + reopened.join(", ") : "";
+      if (!confirm("Delete transaction " + t.id + "? Its effect on balances will be reversed." + reopenNote)) return;
+      try { await api("DELETE", "/api/transactions/" + encodeURIComponent(t.id)); } catch (_) {}
+      await refreshAll();
+      await refreshBillsSummary();
     });
     tr.querySelector("details").appendChild(del);
     if (savedTransaction && t.id === savedTransaction.id && highlightedSavedId !== t.id) {
@@ -2208,7 +2252,7 @@ bindBankForm("cash-form", async (d) => {
   );
 });
 
-bindBankForm("bill-form", async (d) => {
+bindBankForm("bill-payment-form", async (d) => {
   await api("POST", "/api/payments/bill", {
     accountId: d.accountId || "",
     biller: d.biller,
@@ -2794,6 +2838,292 @@ function syncTabungAccounts() {
     if (account.type === "SAVINGS") target.append(el("option", {value:account.id}, account.name));
   }
   if (Array.from(target.options).some(option => option.value === previous)) target.value = previous;
+}
+
+/* ---------------- Safe to spend after bills ---------------- */
+let billsSummaryCache = null;
+let billsCache = [];
+let billPayTarget = null;
+let billLinkTarget = null;
+let billShortfallConfirmed = false;
+let billShortfallSave = null;
+
+async function refreshBillsSummary() {
+  try {
+    billsSummaryCache = await api("GET", "/api/analytics/safe-to-spend-bills");
+    renderBillsSummary();
+  } catch (e) {
+    clearBillsSummary();
+  }
+}
+
+function renderBillsSummary() {
+  const s = billsSummaryCache;
+  if (!s) return clearBillsSummary();
+  const sub = $("safe-bills-sub");
+  if (Number(s.unpaidTotal) > 0) {
+    sub.classList.remove("hidden");
+    if (Number(s.shortfall) > 0) {
+      sub.textContent = fmtRM(s.shortfall) + " short of covering your bills";
+    } else {
+      sub.textContent = fmtRM(s.unpaidTotal) + " in unpaid bills"
+        + (Number(s.overdueTotal) > 0 ? " (" + fmtRM(s.overdueTotal) + " overdue)" : "");
+    }
+  } else {
+    sub.classList.add("hidden");
+  }
+  $("stat-safe-remaining").textContent = " · " + s.daysRemaining + " days left";
+}
+
+function clearBillsSummary() {
+  billsSummaryCache = null;
+  $("safe-bills-sub").classList.add("hidden");
+  $("stat-safe-daily").textContent = "—";
+}
+
+$("btn-view-bills").addEventListener("click", async () => {
+  const panel = $("bills-panel");
+  const open = panel.classList.toggle("hidden");
+  $("btn-view-bills").setAttribute("aria-expanded", String(!open));
+  if (!open) {
+    await refreshBillsList();
+  }
+});
+
+async function refreshBillsList() {
+  try {
+    billsCache = await api("GET", "/api/bills?month=" + ($("ledger-month").value || localToday().slice(0,7)));
+    renderBillsTable();
+    renderBillsSummary();
+  } catch (e) {
+    $("bills-tbody").innerHTML = '<tr><td colspan="5" class="empty-cell">Bills unavailable <button type="button" id="retry-bills" class="btn btn-ghost btn-small">Retry</button></td></tr>';
+    $("retry-bills").addEventListener("click", refreshBillsList);
+  }
+}
+
+function renderBillsTable() {
+  const tb = $("bills-tbody");
+  tb.innerHTML = "";
+  if (!billsCache.length) {
+    tb.innerHTML = '<tr><td colspan="5" class="empty-cell">No bills scheduled.</td></tr>';
+    $("bills-summary").textContent = "";
+    return;
+  }
+  let unpaid = 0, overdue = 0;
+  for (const b of billsCache) {
+    const tr = document.createElement("tr");
+    const name = document.createElement("td");
+    name.textContent = b.name + (b.monthly ? " (monthly)" : "");
+    const due = document.createElement("td");
+    due.textContent = new Date(b.dueDate + "T12:00:00").toLocaleDateString("en-MY", {day:"numeric", month:"short"});
+    if (b.overdue) {
+      const tag = el("span", {class:"overdue-tag"}, "Overdue");
+      due.append(" ", tag);
+    }
+    const remaining = document.createElement("td");
+    remaining.textContent = "RM " + fmtRM(b.unpaid);
+    const paid = document.createElement("td");
+    paid.textContent = "RM " + fmtRM(b.paid);
+    if (Number(b.paid) > 0 && Number(b.unpaid) === 0) {
+      paid.append(" ", el("span", {class:"paid-tag"}, "Paid"));
+    }
+    const actions = document.createElement("td");
+    actions.className = "bills-actions";
+    if (Number(b.unpaid) > 0) {
+      const payBtn = el("button", {type:"button", class:"btn btn-primary btn-small"}, "Record payment");
+      payBtn.addEventListener("click", () => openBillPay(b));
+      const linkBtn = el("button", {type:"button", class:"btn btn-ghost btn-small"}, "Link existing expense");
+      linkBtn.addEventListener("click", () => openBillLink(b));
+      actions.append(payBtn, " ", linkBtn);
+    }
+    tr.append(name, due, remaining, paid, actions);
+    tb.appendChild(tr);
+    unpaid += Number(b.unpaid);
+    if (b.overdue) overdue += Number(b.unpaid);
+  }
+  $("bills-summary").textContent = "Unpaid " + fmtRM(String(unpaid))
+    + (overdue > 0 ? " · overdue " + fmtRM(String(overdue)) : "");
+}
+
+/* ---------- bill scheduling form ---------- */
+$("btn-add-bill").addEventListener("click", () => {
+  const form = $("bill-form");
+  form.dataset.mode = "create";
+  form.reset();
+  form.elements.dueDate.value = localToday();
+  $("bill-form-title").textContent = "Add bill";
+  form.classList.remove("hidden");
+  form.elements.name.focus();
+});
+$("bill-form-cancel").addEventListener("click", () => $("bill-form").classList.add("hidden"));
+$("bill-form").addEventListener("submit", async event => {
+  event.preventDefault();
+  const data = Object.fromEntries(new FormData($("bill-form")).entries());
+  try {
+    await api("POST", "/api/bills", {
+      name: data.name,
+      amount: data.amount,
+      dueDate: data.dueDate,
+      monthly: data.monthly === "on"
+    });
+    $("bill-form").classList.add("hidden");
+    hideExceptionBanner();
+    await refreshBillsList();
+    await refreshBillsSummary();
+    await refreshAnalytics();
+  } catch (e) {
+    showExceptionBanner(e.payload ? e.payload.error : "BillError", e.status || 0, e.message);
+  }
+});
+
+/* ---------- record payment (posts the expense + allocations together) ---------- */
+function openBillPay(bill) {
+  billPayTarget = bill;
+  const form = $("bill-pay-form");
+  form.reset();
+  $("bill-pay-context").textContent = bill.name + " · due " + bill.dueDate
+    + " · remaining " + fmtRM(bill.unpaid);
+  $("bill-pay-amount").value = Number(bill.unpaid).toFixed(2);
+  $("bill-pay-error").textContent = "";
+  const select = $("bill-pay-account");
+  select.innerHTML = "";
+  for (const account of accountsCache) {
+    if (account.type === "SAVINGS" || account.type === "STUDENT_EWALLET") {
+      select.append(el("option", {value:account.id}, account.name + " (RM" + fmtRM(account.balance) + ")"));
+    }
+  }
+  form.elements.date.value = localToday();
+  $("bill-pay-dialog").showModal();
+  $("bill-pay-amount").focus();
+}
+$("bill-pay-close").addEventListener("click", () => $("bill-pay-dialog").close());
+$("bill-pay-cancel").addEventListener("click", () => $("bill-pay-dialog").close());
+$("bill-pay-form").addEventListener("submit", async event => {
+  event.preventDefault();
+  if (!billPayTarget) return;
+  const data = Object.fromEntries(new FormData($("bill-pay-form")).entries());
+  const submit = $("bill-pay-submit");
+  submit.disabled = true;
+  try {
+    await api("POST", "/api/bills/" + encodeURIComponent(billPayTarget.billId) + "/record-payment", {
+      accountId: data.accountId,
+      amount: data.amount,
+      billId: billPayTarget.billId,
+      billMonth: billPayTarget.month,
+      date: data.date,
+      description: "Bill payment · " + billPayTarget.name
+    });
+    $("bill-pay-dialog").close();
+    hideExceptionBanner();
+    await refreshBillsList();
+    await refreshBillsSummary();
+    await refreshAll();
+  } catch (e) {
+    $("bill-pay-error").textContent = (e.payload ? e.payload.error + " · HTTP " + e.status + ": " : "") + e.message;
+  } finally {
+    submit.disabled = false;
+  }
+});
+
+/* ---------- link existing expense (no additional debit) ---------- */
+async function openBillLink(bill) {
+  billLinkTarget = bill;
+  const form = $("bill-link-form");
+  form.reset();
+  $("bill-link-context").textContent = bill.name + " · " + bill.month + " · remaining " + fmtRM(bill.unpaid);
+  $("bill-link-error").textContent = "";
+  const month = $("ledger-month").value || localToday().slice(0,7);
+  let expenses = [];
+  try {
+    expenses = await api("GET", "/api/transactions?type=EXPENSE&month=" + month);
+  } catch (e) {}
+  const select = $("bill-link-expense");
+  select.innerHTML = "";
+  let count = 0;
+  for (const tx of expenses) {
+    if (tx.category === "Loan Repayment") continue;
+    select.append(el("option", {value: tx.id}, fmtRM(tx.amount) + " · " + (tx.description || tx.category) + " · " + tx.date));
+    count++;
+  }
+  if (!count) select.innerHTML = '<option value="">(no expenses this month)</option>';
+  select.onchange = () => renderBillLinkAllocations(bill);
+  renderBillLinkAllocations(bill);
+  $("bill-link-dialog").showModal();
+  select.focus();
+}
+function renderBillLinkAllocations(bill) {
+  const container = $("bill-link-allocations");
+  container.innerHTML = "";
+  const txId = $("bill-link-expense").value;
+  if (!txId) return;
+  const row = document.createElement("label");
+  const billLabel = el("span", {class:"alloc-bill"}, bill.name + " · " + bill.month + " · unpaid " + fmtRM(bill.unpaid));
+  const input = el("input", {type:"number", step:"0.01", min:"0.01", required: true});
+  input.name = "allocationAmount0";
+  input.value = Number(bill.unpaid).toFixed(2);
+  row.append(billLabel, input);
+  container.append(row);
+}
+$("bill-link-close").addEventListener("click", () => $("bill-link-dialog").close());
+$("bill-link-cancel").addEventListener("click", () => $("bill-link-dialog").close());
+$("bill-link-form").addEventListener("submit", async event => {
+  event.preventDefault();
+  if (!billLinkTarget) return;
+  const txId = $("bill-link-expense").value;
+  if (!txId) { $("bill-link-error").textContent = "Choose an expense first."; return; }
+  const amountInput = $("bill-link-allocations").querySelector("input[name=allocationAmount0]");
+  const submit = $("bill-link-submit");
+  submit.disabled = true;
+  try {
+    await api("POST", "/api/bills/" + encodeURIComponent(billLinkTarget.billId) + "/link-expense", {
+      transactionId: txId,
+      allocationBill0: billLinkTarget.billId,
+      allocationMonth0: billLinkTarget.month,
+      allocationAmount0: amountInput ? amountInput.value : "0"
+    });
+    $("bill-link-dialog").close();
+    hideExceptionBanner();
+    await refreshBillsList();
+    await refreshBillsSummary();
+    await refreshAnalytics();
+  } catch (e) {
+    $("bill-link-error").textContent = (e.payload ? e.payload.error + " · HTTP " + e.status + ": " : "") + e.message;
+  } finally {
+    submit.disabled = false;
+  }
+});
+
+/* ---------- bill shortfall warning on ordinary expenses ---------- */
+$("bill-shortfall-back").addEventListener("click", () => {
+  billShortfallConfirmed = false;
+  $("bill-shortfall-warning").classList.add("hidden");
+});
+$("bill-shortfall-save").addEventListener("click", () => {
+  billShortfallConfirmed = true;
+  $("bill-shortfall-warning").classList.add("hidden");
+  if (billShortfallSave) {
+    const fn = billShortfallSave;
+    billShortfallSave = null;
+    fn();
+  }
+});
+
+async function previewBillShortfall(amount) {
+  if (billShortfallConfirmed) return null;
+  try {
+    return await api("GET", "/api/transactions/expense-preview?amount=" + encodeURIComponent(amount));
+  } catch (e) {
+    return null;
+  }
+}
+
+function showBillShortfallWarning(preview) {
+  const box = $("bill-shortfall-warning");
+  $("bill-shortfall-text").textContent =
+    "Saving this expense would leave you " + fmtRM(preview.projectedShortfall)
+    + " short of covering your unpaid bills. Save anyway?";
+  box.classList.remove("hidden");
+  $("bill-shortfall-back").focus();
 }
 
 async function refreshGoals() {

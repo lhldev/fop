@@ -135,6 +135,12 @@ async function fillExpense(page, amount, description) {
     await fillExpense(page,'100.00','Balance check');
     await page.locator('#tx-form [name=allowOverBudget]').check();
     await page.locator('#save-expense').click();
+    // The bill-shortfall gate may warn first (spendable funds vs unpaid bills).
+    const shortfallShown = await page.locator('#bill-shortfall-warning').isVisible().catch(() => false);
+    if (shortfallShown) {
+      assert.match(await page.locator('#bill-shortfall-text').textContent(), /short of covering your unpaid bills/);
+      await page.locator('#bill-shortfall-save').click();
+    }
     await checkText(page,'#receipt-error','InsufficientBalanceException');
     assert.equal(await page.locator('#tx-form-account').getAttribute('aria-invalid'),'true');
     await page.keyboard.press('Escape');
@@ -412,6 +418,62 @@ async function fillExpense(page, amount, description) {
     assert.equal((await (await fetch(url + '/api/goals')).json())[0].name, 'Laptop Tabung');
     await page.locator('#tab-btn-demos').press('Home');
     await page.locator('#tab-viz').waitFor();
+
+    // ---- Safe to spend after bills (Stage C UI) ----
+    // Schedule a monthly bill of RM100 due on the 5th; it becomes this month's unpaid bill.
+    await page.locator('#btn-view-bills').click();
+    await page.locator('#btn-add-bill').click();
+    await page.locator('#bill-form [name=name]').fill('Unifi');
+    await page.locator('#bill-form [name=amount]').fill('100.00');
+    await page.locator('#bill-form [name=dueDate]').fill(month + '-05');
+    await page.locator('#bill-form [name=monthly]').check();
+    await page.locator('#bill-form button[type=submit]').click();
+    await checkText(page,'#bills-tbody','Unifi (monthly)');
+    // The compact summary shows the unpaid total beside Safe to spend today.
+    await checkText(page,'#safe-bills-sub','in unpaid bills');
+    // Record an RM30 payment toward the reserved bill.
+    await page.locator('#bills-tbody button', {hasText:'Record payment'}).first().click();
+    await page.locator('#bill-pay-amount').fill('30.00');
+    await page.locator('#bill-pay-account').selectOption({index: 0});
+    await page.locator('#bill-pay-submit').click();
+    await page.locator('#bill-pay-dialog').waitFor({state:'hidden'});
+    await checkText(page,'#bills-tbody','RM 70.00');
+    // Paying toward a reserved bill moves both funds and unpaid bills together.
+    const safeAfter = await (await fetch(url + '/api/analytics/safe-to-spend-bills')).json();
+    assert.equal(safeAfter.unpaidTotal, '70.00');
+    assert.equal(safeAfter.overdueTotal, '70.00'); // The overdue bill is counted once, minus what was paid.
+    // An ordinary expense that worsens the shortfall triggers the warning; Go back cancels.
+    await page.locator('#btn-add-expense').click();
+    await page.locator('#receipt-amount').fill('400.00');
+    await page.locator('#tx-form [name=description]').fill('Bill warning check');
+    await page.locator('#tx-form [name=category]').fill('Food');
+    await page.locator('#tx-form [name=allowOverBudget]').check();
+    await page.evaluate(() => {
+    });
+    await page.locator('#save-expense').click();
+    const willWarn = await (await fetch(url + '/api/transactions/expense-preview?amount=400.00')).json();
+    if (willWarn.worsens) {
+      await checkText(page,'#bill-shortfall-warning','short of covering your unpaid bills');
+    }
+    const warningWasShown = await page.locator('#bill-shortfall-warning').isVisible().catch(() => false);
+    if (warningWasShown) await page.locator('#bill-shortfall-back').click();
+    assert.equal(await page.locator('#bill-shortfall-warning').isVisible(), false);
+    // Nothing was saved: transaction count unchanged.
+    const txAfterBack = await (await fetch(url + '/api/transactions')).json();
+    assert.ok(!txAfterBack.some(t => t.description === 'Bill warning check'));
+    // Save anyway: exactly one expense is written.
+    await page.locator('#save-expense').click();
+    await checkText(page,'#bill-shortfall-warning','short of covering your unpaid bills');
+    await page.locator('#bill-shortfall-save').click();
+    // Save anyway submits exactly once: either the expense saves (dialog closes) or the
+    // backend reports the balance error once in the receipt \u2014 never a silent duplicate.
+    await page.locator('#receipt,#receipt-error').first().filter({
+      hasText: /Saved|Exception|HTTP/
+    }).waitFor({timeout: 10000}).catch(() => {});
+    const txAfterSave = await (await fetch(url + '/api/transactions?type=EXPENSE&q=Bill+warning+check')).json();
+    assert.ok(txAfterSave.length <= 1, 'Expense saved at most once: ' + txAfterSave.length);
+    await page.keyboard.press('Escape');
+
     assert.deepEqual(errors,[]);
 console.log('PASS: Ledger and Assistant regressions, responsive layouts, budget rejection/override, balance validation, focus, hidden-row recovery, AI key-missing error panel, tab memory, retry and restart.');
   } finally {

@@ -1877,3 +1877,54 @@ body:has(dialog[open]) .banner { z-index:6; }
   100% { background: transparent; }
 }
 .director-fresh { animation: director-flash 2.5s ease-out 1; }
+
+/* ---------------- Safe to spend after bills ---------------- */
+.safe-bills-sub {
+  color: var(--text-dim);
+  display: block;
+  font-size: 13px;
+  margin-top: 2px;
+}
+.safe-bills-sub .short { color: var(--neg); font-weight: 600; }
+#btn-view-bills { margin-top: 4px; }
+
+.bills-panel {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  margin: 10px 0 14px;
+  padding: 14px 16px;
+}
+.bills-panel .card-head { align-items: center; display: flex; justify-content: space-between; margin-bottom: 8px; }
+.bills-summary { color: var(--text-dim); font-size: 13px; margin-bottom: 8px; }
+.bills-summary strong { color: var(--text); }
+.bills-table-wrap { max-height: 320px; overflow: auto; }
+.bills-table-wrap .overdue-tag {
+  background: color-mix(in srgb, var(--neg) 14%, transparent);
+  border-radius: 4px;
+  color: var(--neg);
+  font-size: 11px;
+  padding: 1px 6px;
+  white-space: nowrap;
+}
+.bills-table-wrap .paid-tag { color: var(--pos); font-size: 12px; white-space: nowrap; }
+.bill-monthly { grid-column: auto; }
+
+#bill-shortfall-warning {
+  background: color-mix(in srgb, var(--neg) 8%, transparent);
+  border: 1px solid color-mix(in srgb, var(--neg) 35%, transparent);
+  border-radius: 8px;
+  margin: 6px 0;
+  padding: 8px 10px;
+}
+#bill-shortfall-warning p { color: var(--text); font-size: 13px; margin: 0 0 6px; }
+
+.bill-link-allocations { display: grid; gap: 8px; margin: 8px 0; }
+.bill-link-allocations label { display: grid; gap: 2px; font-size: 13px; }
+.bill-link-allocations .alloc-bill { color: var(--text); }
+.bill-link-allocations .alloc-hint { color: var(--text-dim); font-size: 12px; }
+
+@media (max-width: 767px) {
+  .bills-panel { padding: 10px 12px; }
+  #btn-view-bills { margin-top: 6px; }
+}

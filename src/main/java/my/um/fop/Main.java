@@ -111,6 +111,8 @@ public class Main {
         HttpServer server = HttpServer.create(address, 0);
         server.setExecutor(r -> new Thread(r).start());
         for (String route : new String[] {"accounts", "transactions", "budgets", "analytics/summary",
+                "analytics/safe-to-spend-bills", "transactions/expense-preview", "bills",
+                "bills/payment-preview",
                 "system/persistence-status", "system/reload", "system/personas",
                 "system/personas/director", "system/personas/director/approve",
                 "system/personas/director/reject", "system/personas/director/log",
