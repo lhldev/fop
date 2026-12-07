@@ -123,8 +123,9 @@ async function fillExpense(page, amount, description) {
     });
     const budgetAnswer = await budgetAnswerResp.json();
     assert.equal(budgetAnswerResp.status,200);
-    assert.match(budgetAnswer.answer,/Review the Java ledger figures/);
-    assert.match(budgetAnswer.proposal,/Food/);
+    assert.match(budgetAnswer.answer,/Food budget for .*spent RM 52\.50 of RM 50\.00\. You are RM 2\.50 over budget/);
+    assert.match(budgetAnswer.answer,/105\.00% used/);
+    assert.equal(budgetAnswer.mode,'Ledger budget figures (offline)');
     const missingBudget = await fetch(url + '/api/ai/chat', {
       method:'POST', headers:{'Content-Type':'application/json'},
       body:JSON.stringify({prompt:'How much remains?', budgetId:'removed-budget', budgetMonth:month})
@@ -216,15 +217,17 @@ async function fillExpense(page, amount, description) {
         }
       }), true, 'Long amount and expense action fit at ' + width);
     }
-    for (const task of ['bills', 'payees', 'duitnow', 'loans', 'statement', 'cash']) {
+    for (const task of ['bills', 'payees', 'duitnow', 'loans', 'officer', 'statement', 'cash']) {
       await page.locator('[data-banking-target="' + task + '"]').click();
       assert.deepEqual(await page.locator('[data-banking-task]:visible').evaluateAll(panels =>
         panels.map(panel => panel.dataset.bankingTask)), [task]);
     }
+    await page.locator('[data-banking-target="officer"]').click();
     assert.equal(await page.locator('#officer-token').isVisible(), false);
     await page.locator('#bank-officer summary').click();
     assert.equal(await page.locator('#officer-token').isVisible(), true);
     await page.locator('#bank-officer summary').click();
+    await page.locator('[data-banking-target="cash"]').click();
     assert.equal(await page.locator('#cash-budget-override').isVisible(), false);
     await page.locator('#cash-form [name=action]').selectOption('withdraw');
     assert.equal(await page.locator('#cash-budget-override').isVisible(), true);

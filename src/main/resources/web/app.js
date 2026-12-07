@@ -681,6 +681,12 @@ async function sendChat(prompt, budgetContext) {
         showAiErrorPanel(r.error, "The AI service returned an error for this request.");
       }
       msgBody.innerHTML = '<span class="msg-think">AI request failed — see the red panel above for setup instructions.</span>';
+      chatHistory.push({ role: "user", content: prompt });
+      chatHistory.push({ role: "assistant", content: "(the assistant could not answer — the AI service returned an error)" });
+      while (chatHistory.length > MAX_CHAT_HISTORY) {
+        chatHistory.shift();
+      }
+      saveChatHistory();
       return;
     }
     const live = /live/i.test(r.mode || "");
