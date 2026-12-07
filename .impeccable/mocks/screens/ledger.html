@@ -1,0 +1,2499 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Campus Ledger — Ledger</title>
+  <link rel="stylesheet" href="tokens.css">
+  <style>
+    /* Ledger full header (extends shared .appbar top row with Net Worth & Month panels) */
+    .ledger-header {
+      display: block;
+      padding-top: 20px;
+      padding-bottom: 28px;
+      padding-inline: max(var(--page-pad), calc((100% - var(--page-max-width)) / 2 + var(--page-pad)));
+    }
+
+    .ledger-header__top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+
+    .header-grid {
+      display: grid;
+      grid-template-columns: 3fr 2fr;
+      gap: 16px;
+      align-items: stretch;
+    }
+
+    .header-panel {
+      background: var(--header-panel-fill);
+      border: 0.5px solid var(--header-panel-border);
+      border-radius: 12px;
+      padding: 22px 24px;
+      min-width: 0;
+    }
+
+    /* Left Net Worth panel */
+    .nw-panel {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 20px;
+    }
+
+    .nw-panel__head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .nw-eyebrow {
+      font-size: 13px;
+      letter-spacing: 1.4px;
+      font-weight: 600;
+      color: var(--brass-accent);
+      text-transform: uppercase;
+    }
+
+    .nw-asof {
+      font-size: 14px;
+      color: var(--muted-on-ink);
+    }
+
+    .nw-figure {
+      margin-top: 8px;
+      line-height: 1.1;
+      letter-spacing: -0.3px;
+    }
+
+    .nw-whole {
+      font-size: 52px;
+      font-weight: 500;
+      color: #FFFFFF;
+    }
+
+    .nw-cents {
+      font-size: 32px;
+      font-weight: 400;
+      color: var(--muted-on-ink);
+    }
+
+    .comp-bar {
+      display: flex;
+      gap: 2px;
+      height: 8px;
+      border-radius: 4px;
+      overflow: hidden;
+      background: var(--header-track);
+    }
+
+    .comp-bar__seg {
+      display: block;
+      height: 100%;
+    }
+
+    .comp-bar__seg--savings {
+      flex: 92.2;
+      background: var(--comp-savings);
+    }
+
+    .comp-bar__seg--ewallet {
+      flex: 2.0;
+      min-width: 5px;
+      background: var(--comp-ewallet);
+    }
+
+    .comp-bar__seg--usdt {
+      flex: 5.8;
+      background: var(--comp-usdt);
+    }
+
+    .comp-legend {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 14px;
+    }
+
+    .comp-legend__item {
+      min-width: 0;
+    }
+
+    .comp-legend__label {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      color: var(--muted-on-ink);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .comp-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .comp-legend__val {
+      margin-top: 2px;
+      font-size: 20px;
+      font-weight: 500;
+      line-height: 1.25;
+      color: #FFFFFF;
+      white-space: nowrap;
+    }
+
+    /* Right Month Cashflow & Action panel */
+    .flow-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .month-switch {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .month-switch__btn {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      border: 0.5px solid var(--header-panel-border);
+      background: rgba(255, 255, 255, 0.04);
+      color: #FFFFFF;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .month-switch__btn:hover {
+      background: rgba(255, 255, 255, 0.10);
+    }
+
+    .month-switch__btn svg {
+      width: 17px;
+      height: 17px;
+      stroke: currentColor;
+      fill: none;
+    }
+
+    .month-switch__label {
+      font-size: 17px;
+      font-weight: 500;
+      color: #FFFFFF;
+      text-align: center;
+    }
+
+    .flow-row {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .flow-row__top {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 15px;
+    }
+
+    .flow-row__name {
+      color: var(--muted-on-ink);
+    }
+
+    .flow-row__val--in {
+      color: var(--money-in-on-ink);
+      font-weight: 500;
+    }
+
+    .flow-row__val--out {
+      color: var(--money-out-on-ink);
+      font-weight: 500;
+    }
+
+    .flow-track {
+      height: 6px;
+      border-radius: 999px;
+      background: var(--header-track);
+      overflow: hidden;
+    }
+
+    .flow-fill--in {
+      height: 100%;
+      width: 100%;
+      border-radius: 999px;
+      background: var(--money-in-on-ink);
+    }
+
+    .flow-fill--out {
+      height: 100%;
+      width: 7.8%;
+      border-radius: 999px;
+      background: var(--money-out-on-ink);
+    }
+
+    .flagged-link {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--flagged-fill-on-ink);
+      border: 0.5px solid var(--flagged-border-on-ink);
+      border-radius: 8px;
+      padding: 8px 12px;
+      color: var(--flagged-text-on-ink);
+      text-decoration: none;
+      font-size: 14px;
+      line-height: 1.3;
+      min-width: 0;
+    }
+
+    .flagged-link:hover {
+      background: #333226;
+    }
+
+    .flagged-link svg {
+      width: 16px;
+      height: 16px;
+      stroke: currentColor;
+      fill: none;
+      flex-shrink: 0;
+    }
+
+    .flagged-link__title {
+      min-width: 0;
+      flex: 1;
+    }
+
+    .flagged-link__tag {
+      font-size: 13px;
+      opacity: 0.92;
+      flex-shrink: 0;
+    }
+
+    .header-add-btn {
+      margin-top: auto;
+      width: 100%;
+      height: 44px;
+      min-height: 44px;
+      border: 0;
+      border-radius: var(--pill-radius);
+      background: var(--brass-accent);
+      color: var(--header-band);
+      font-family: var(--font-serif);
+      font-size: 16px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      cursor: pointer;
+    }
+
+    .header-add-btn:hover {
+      background: #E2C37C;
+    }
+
+    /* Main Content Container */
+    .ledger-main {
+      width: 100%;
+      max-width: var(--page-max-width);
+      margin: 0 auto;
+      padding: 28px var(--page-pad) 48px;
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+    }
+
+    .ledger-main > * {
+      min-width: 0;
+    }
+
+    .section-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .section-link {
+      font-size: 15px;
+      color: var(--ink);
+      text-decoration: underline;
+      text-underline-offset: 3px;
+      white-space: nowrap;
+    }
+
+    .section-link:hover {
+      color: var(--brass-text-light);
+    }
+
+    /* Accounts Bank Cards Grid */
+    .accounts-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    /* Lower Two-Column Row: Recent Transactions & Budgets */
+    .lower-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+      align-items: start;
+    }
+
+    .panel-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    /* Recent Transactions */
+    .day-group + .day-group {
+      margin-top: 14px;
+    }
+
+    .day-header {
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--muted);
+      padding-bottom: 6px;
+      border-bottom: 0.5px solid var(--hairline);
+    }
+
+    .tx-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+
+    .tx-item {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 0;
+      border-bottom: 0.5px solid var(--hairline);
+      min-width: 0;
+    }
+
+    .tx-item:last-child {
+      border-bottom: 0;
+      padding-bottom: 2px;
+    }
+
+    .tx-item--target {
+      scroll-margin-top: 24px;
+    }
+
+    .tx-body {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .tx-title-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .tx-title {
+      font-size: 16px;
+      font-weight: 500;
+      line-height: 1.3;
+      color: var(--ink);
+    }
+
+    .tx-sub {
+      font-size: 14px;
+      line-height: 1.35;
+      color: var(--muted);
+    }
+
+    .tx-amt-col {
+      text-align: right;
+      flex-shrink: 0;
+    }
+
+    .tx-amt {
+      font-size: 16px;
+      font-weight: 500;
+      line-height: 1.3;
+      color: var(--ink);
+    }
+
+    .tx-amt--income {
+      color: var(--income);
+    }
+
+    .tx-amt-note {
+      font-size: 13px;
+      line-height: 1.3;
+      color: var(--muted);
+    }
+
+    /* Budgets List (1 per row, category colour-coded) */
+    .budget-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .budget-card {
+      background: var(--cat-bg);
+      border: 1px solid var(--cat-border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .budget-card__top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .budget-card__left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .budget-icon {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      background: #FFFFFF;
+      color: var(--cat-fg);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .budget-icon svg {
+      width: 17px;
+      height: 17px;
+      stroke: currentColor;
+      fill: none;
+    }
+
+    .budget-name {
+      font-size: 17px;
+      font-weight: 500;
+      color: var(--ink);
+    }
+
+    .budget-left-amt {
+      font-size: 21px;
+      font-weight: 500;
+      line-height: 1.15;
+      color: var(--ink);
+      flex-shrink: 0;
+    }
+
+    .budget-left-amt--over {
+      color: var(--danger);
+    }
+
+    .budget-meter {
+      height: 5px;
+      border-radius: 999px;
+      background: #FFFFFF;
+      overflow: hidden;
+    }
+
+    .budget-meter__fill {
+      height: 100%;
+      border-radius: 999px;
+      background: var(--cat-fg);
+    }
+
+    .budget-meter__fill--over {
+      background: var(--danger);
+    }
+
+    .budget-card__foot {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 14px;
+      color: var(--ink);
+    }
+
+    .budget-quiet {
+      margin-top: 14px;
+      padding-top: 12px;
+      border-top: 0.5px solid var(--hairline);
+      font-size: 15px;
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    /* All Transactions Toolbar & Table */
+    .toolbar {
+      display: grid;
+      grid-template-columns: minmax(180px, 1.5fr) repeat(5, minmax(0, 1fr));
+      gap: 10px;
+      align-items: center;
+    }
+
+    .search-box {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+
+    .search-box svg {
+      position: absolute;
+      left: 11px;
+      width: 16px;
+      height: 16px;
+      color: var(--muted);
+      stroke: currentColor;
+      fill: none;
+      pointer-events: none;
+    }
+
+    .search-box input {
+      width: 100%;
+      padding-left: 34px;
+    }
+
+    .toolbar select {
+      width: 100%;
+      min-width: 0;
+    }
+
+    .server-note {
+      margin: 8px 0 14px;
+      font-size: 14px;
+      color: var(--muted);
+    }
+
+    .tx-table-wrap {
+      width: 100%;
+    }
+
+    .tx-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 15px;
+    }
+
+    .tx-table th {
+      text-align: left;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--muted);
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--hairline);
+      white-space: nowrap;
+    }
+
+    .tx-table th.col-amt,
+    .tx-table td.col-amt {
+      text-align: right;
+      white-space: nowrap;
+    }
+
+    .tx-table th.col-act,
+    .tx-table td.col-act {
+      width: 40px;
+      text-align: right;
+    }
+
+    .tx-table td {
+      padding: 10px;
+      border-bottom: 0.5px solid var(--hairline);
+      vertical-align: middle;
+    }
+
+    .tx-table tr.is-expanded td {
+      border-bottom: 0;
+      background: #F5F2EA;
+    }
+
+    .tx-table tr.expanded-detail td {
+      padding-top: 2px;
+      padding-bottom: 12px;
+      background: #F5F2EA;
+      border-bottom: 1px solid var(--hairline);
+      font-size: 14px;
+      color: var(--muted);
+    }
+
+    .detail-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 20px;
+      overflow-wrap: anywhere;
+    }
+
+    .detail-meta strong {
+      color: var(--ink);
+      font-weight: 500;
+    }
+
+    .cat-cell {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      white-space: nowrap;
+    }
+
+    .icon-action {
+      width: 32px;
+      height: 32px;
+      border-radius: 6px;
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+
+    .icon-action:hover {
+      background: rgba(178, 58, 40, 0.10);
+      color: var(--danger);
+    }
+
+    .icon-action svg {
+      width: 16px;
+      height: 16px;
+      stroke: currentColor;
+      fill: none;
+    }
+
+    /* Insights 2x2 Grid */
+    .insights-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .chart-svg {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+
+    .chart-legend-row {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+      font-size: 14px;
+      color: var(--muted);
+      margin-bottom: 10px;
+    }
+
+    .legend-swatch {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .legend-box {
+      width: 10px;
+      height: 10px;
+      border-radius: 2px;
+      display: inline-block;
+    }
+
+    .gauges-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .gauge-item {
+      border: 0.5px solid var(--hairline);
+      border-radius: 10px;
+      padding: 10px 12px;
+      text-align: center;
+      background: #FFFFFF;
+    }
+
+    .gauge-svg {
+      width: 128px;
+      height: 76px;
+      margin: 0 auto;
+      display: block;
+    }
+
+    .gauge-title {
+      font-size: 15px;
+      font-weight: 500;
+      margin-top: 2px;
+    }
+
+    .gauge-sub {
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .where-list {
+      margin-top: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .where-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 15px;
+      padding-top: 6px;
+      border-top: 0.5px solid var(--hairline);
+    }
+
+    /* Mock States Section */
+    .states-section {
+      padding-top: 12px;
+      border-top: 1px dashed var(--control-border);
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .states-heading {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 500;
+      letter-spacing: 0.3px;
+    }
+
+    .states-pair {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+      align-items: start;
+    }
+
+    .state-label {
+      font-size: 13px;
+      color: var(--muted);
+      margin: 0 0 8px;
+      letter-spacing: 0.4px;
+      text-transform: uppercase;
+    }
+
+    /* Forms & Segmented Control inside Mock States */
+    .segmented {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 6px;
+      margin-bottom: 14px;
+    }
+
+    .segmented button {
+      height: 40px;
+      min-height: 40px;
+      border: 1px solid var(--control-border);
+      border-radius: var(--control-radius);
+      background: #ECE8DF;
+      font-family: var(--font-serif);
+      font-size: 16px;
+      color: var(--ink);
+      cursor: pointer;
+    }
+
+    .segmented button[aria-pressed="true"] {
+      background: #FFFFFF;
+      border-color: var(--ink);
+      font-weight: 600;
+    }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
+    }
+
+    .field--full {
+      grid-column: 1 / -1;
+    }
+
+    .field label {
+      font-size: 14px;
+      color: var(--muted);
+    }
+
+    .field input:not([type="checkbox"]):not([type="radio"]),
+    .field select {
+      width: 100%;
+    }
+
+    .field-helper {
+      font-size: 14px;
+      color: var(--muted);
+      margin: 2px 0 0;
+    }
+
+    .check-field {
+      grid-column: 1 / -1;
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding-top: 4px;
+    }
+
+    .check-field input[type="checkbox"] {
+      margin-top: 3px;
+    }
+
+    .check-field__label {
+      font-size: 16px;
+      line-height: 1.35;
+    }
+
+    .form-actions {
+      margin-top: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 10px;
+    }
+
+    .field-suffix {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      height: var(--control-height);
+      padding: 0 12px;
+      background: #FFFFFF;
+      border: 1px solid var(--control-border);
+      border-radius: var(--control-radius);
+      font-size: var(--control-text);
+    }
+
+    .field-suffix:focus-within {
+      outline: 2px solid #16233A;
+      outline-offset: 2px;
+      box-shadow: 0 0 0 4px #D9B76A;
+    }
+
+    .field-suffix input:not([type="checkbox"]):not([type="radio"]) {
+      border: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      min-height: 0;
+      background: transparent;
+    }
+
+    .field-suffix input:focus-visible {
+      outline: none;
+      box-shadow: none;
+    }
+
+    .budget-row-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .text-btn {
+      border: 0;
+      background: transparent;
+      padding: 4px 8px;
+      border-radius: 6px;
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--ink);
+      text-decoration: underline;
+      text-underline-offset: 3px;
+      cursor: pointer;
+    }
+
+    .text-btn:hover {
+      background: rgba(255, 255, 255, 0.55);
+    }
+
+    .empty-box {
+      padding: 24px 16px;
+      text-align: center;
+      border: 1px dashed var(--control-border);
+      border-radius: 10px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .neg-nw-mini {
+      background: var(--header-panel-fill);
+      border: 0.5px solid var(--header-panel-border);
+      border-radius: 12px;
+      padding: 18px 20px;
+      color: #FFFFFF;
+    }
+
+    .neg-nw-figure {
+      margin-top: 6px;
+      color: var(--money-out-on-ink);
+      line-height: 1.15;
+    }
+
+    .neg-nw-figure .nw-whole {
+      font-size: 36px;
+      color: var(--money-out-on-ink);
+    }
+
+    .neg-nw-figure .nw-cents {
+      font-size: 24px;
+      color: var(--money-out-on-ink);
+    }
+
+    /* Responsive Tablet Adjustments */
+    @media (max-width: 1024px) {
+      .toolbar {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .search-box {
+        grid-column: 1 / -1;
+      }
+    }
+
+    /* Responsive Mobile Layout (<=760px / 390px) */
+    @media (max-width: 760px) {
+      .ledger-header {
+        display: block;
+        padding-top: 16px;
+        padding-bottom: 22px;
+      }
+
+      .ledger-header__top {
+        gap: 10px;
+        margin-bottom: 16px;
+      }
+
+      .header-grid {
+        grid-template-columns: minmax(0, 1fr);
+      }
+
+      .header-panel {
+        padding: 18px 18px;
+      }
+
+      .nw-whole {
+        font-size: 44px;
+      }
+
+      .nw-cents {
+        font-size: 26px;
+      }
+
+      .comp-legend {
+        gap: 8px;
+      }
+
+      .comp-legend__val {
+        font-size: 16px;
+      }
+
+      .accounts-grid {
+        display: flex;
+        overflow-x: auto;
+        scroll-snap-type: x mandatory;
+        gap: 12px;
+        margin-inline: calc(-1 * var(--page-pad));
+        padding-inline: var(--page-pad);
+        padding-bottom: 6px;
+      }
+
+      .accounts-grid .bank-card {
+        flex: 0 0 82%;
+        scroll-snap-align: start;
+      }
+
+      .lower-grid,
+      .insights-grid,
+      .states-pair,
+      .form-grid {
+        grid-template-columns: minmax(0, 1fr);
+      }
+
+      .toolbar {
+        grid-template-columns: minmax(0, 1fr);
+      }
+
+      /* Stacked Cards for All Transactions Table on Mobile */
+      .tx-table thead {
+        display: none;
+      }
+
+      .tx-table,
+      .tx-table tbody {
+        display: block;
+      }
+
+      .tx-table tr.tx-row {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 4px 10px;
+        padding: 12px 0;
+        border-bottom: 0.5px solid var(--hairline);
+      }
+
+      .tx-table tr.tx-row td {
+        display: block;
+        padding: 0;
+        border: 0;
+      }
+
+      .tx-table td.col-date {
+        grid-column: 1;
+        grid-row: 1;
+        font-size: 13px;
+        color: var(--muted);
+      }
+
+      .tx-table td.col-amt {
+        grid-column: 2;
+        grid-row: 1;
+        font-weight: 600;
+      }
+
+      .tx-table td.col-desc {
+        grid-column: 1 / -1;
+        grid-row: 2;
+        font-size: 16px;
+        font-weight: 500;
+      }
+
+      .tx-table td.col-cat {
+        grid-column: 1;
+        grid-row: 3;
+        font-size: 14px;
+        color: var(--muted);
+      }
+
+      .tx-table td.col-acct {
+        grid-column: 1;
+        grid-row: 4;
+        font-size: 14px;
+        color: var(--muted);
+      }
+
+      .tx-table td.col-act {
+        grid-column: 2;
+        grid-row: 3 / span 2;
+        align-self: end;
+      }
+
+      .tx-table tr.is-expanded {
+        padding-left: 10px;
+        padding-right: 10px;
+        border-radius: 8px 8px 0 0;
+      }
+
+      .tx-table tr.expanded-detail {
+        display: block;
+        padding: 6px 10px 12px;
+        border-radius: 0 0 8px 8px;
+      }
+
+      .tx-table tr.expanded-detail td {
+        display: block;
+        padding: 0;
+        border: 0;
+      }
+
+      .gauges-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- Full Ink Header with Net Worth & December Cashflow Panels -->
+  <header class="appbar ledger-header on-ink">
+    <div class="ledger-header__top">
+      <a class="appbar__brand" href="ledger.html">Campus Ledger</a>
+      <nav class="appbar__nav" aria-label="Main">
+        <a href="ledger.html" aria-current="page">Ledger</a>
+        <a href="assistant.html">Assistant</a>
+        <a href="banking.html">Banking</a>
+        <a href="demos.html">Demos</a>
+      </nav>
+    </div>
+
+    <div class="header-grid">
+      <!-- Left Header Panel: Net Worth & 60%-column Composition -->
+      <section class="header-panel nw-panel" aria-label="Net worth summary">
+        <div>
+          <div class="nw-panel__head">
+            <span class="nw-eyebrow">NET WORTH</span>
+            <span class="nw-asof">as of 7 Dec 2026</span>
+          </div>
+          <div class="nw-figure num">
+            <span class="nw-whole">RM 6,229</span><span class="nw-cents">.56</span>
+          </div>
+        </div>
+
+        <div>
+          <div class="comp-bar" role="img" aria-label="Composition: Savings 92.2%, E-wallet 2.0%, USDT 5.8%">
+            <span class="comp-bar__seg comp-bar__seg--savings"></span>
+            <span class="comp-bar__seg comp-bar__seg--ewallet"></span>
+            <span class="comp-bar__seg comp-bar__seg--usdt"></span>
+          </div>
+          <div class="comp-legend">
+            <div class="comp-legend__item">
+              <div class="comp-legend__label" title="Savings · 92%">
+                <span class="comp-dot" style="background: var(--comp-savings)" aria-hidden="true"></span>
+                <span>Savings · 92%</span>
+              </div>
+              <div class="comp-legend__val num">RM 5,746.56</div>
+            </div>
+            <div class="comp-legend__item">
+              <div class="comp-legend__label" title="E-wallet · 2%">
+                <span class="comp-dot" style="background: var(--comp-ewallet)" aria-hidden="true"></span>
+                <span>E-wallet · 2%</span>
+              </div>
+              <div class="comp-legend__val num">RM 124.00</div>
+            </div>
+            <div class="comp-legend__item">
+              <div class="comp-legend__label" title="USDT · 6%">
+                <span class="comp-dot" style="background: var(--comp-usdt)" aria-hidden="true"></span>
+                <span>USDT · 6%</span>
+              </div>
+              <div class="comp-legend__val num">RM 359.00</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right Header Panel: Month Switcher, Money In/Out, Flagged Alert, Add Expense -->
+      <section class="header-panel flow-panel" aria-label="December 2026 cash flow">
+        <div class="month-switch">
+          <button type="button" class="month-switch__btn" aria-label="Previous month">
+            <svg aria-hidden="true"><use href="assets/icons.svg#i-chevron-left"/></svg>
+          </button>
+          <span class="month-switch__label">December 2026</span>
+          <button type="button" class="month-switch__btn" aria-label="Next month">
+            <svg aria-hidden="true"><use href="assets/icons.svg#i-chevron-right"/></svg>
+          </button>
+        </div>
+
+        <div class="flow-row">
+          <div class="flow-row__top">
+            <span class="flow-row__name">In</span>
+            <span class="flow-row__val--in num">RM 3,800.00</span>
+          </div>
+          <div class="flow-track" aria-hidden="true">
+            <div class="flow-fill--in"></div>
+          </div>
+        </div>
+
+        <div class="flow-row">
+          <div class="flow-row__top">
+            <span class="flow-row__name">Out</span>
+            <span class="flow-row__val--out num">RM 298.00</span>
+          </div>
+          <div class="flow-track" aria-hidden="true">
+            <div class="flow-fill--out"></div>
+          </div>
+        </div>
+
+        <a class="flagged-link" href="#tx-T008">
+          <svg aria-hidden="true"><use href="assets/icons.svg#i-alert-triangle"/></svg>
+          <span class="flagged-link__title ellipsis" title="Birthday dinner">Birthday dinner</span>
+          <span class="num">RM 120.00</span>
+          <span class="flagged-link__tag">unusual</span>
+          <svg aria-hidden="true"><use href="assets/icons.svg#i-chevron-right"/></svg>
+        </a>
+
+        <button type="button" class="header-add-btn">+ Add expense</button>
+      </section>
+    </div>
+  </header>
+
+  <main class="ledger-main">
+    <!-- Your Accounts: 3 Polymorphic Bank Cards -->
+    <section aria-labelledby="accounts-heading">
+      <div class="section-head">
+        <h2 id="accounts-heading" class="h2">Your accounts</h2>
+        <a class="section-link" href="#state-new-account">+ New account</a>
+      </div>
+
+      <div class="accounts-grid">
+        <article class="bank-card" style="--card-bg: var(--card-savings)">
+          <div class="bank-card__top">
+            <span class="bank-card__type">Savings</span>
+            <span class="bank-card__id">A001</span>
+          </div>
+          <div class="bank-card__mid">
+            <span class="bank-card__chip" aria-hidden="true">
+              <span></span><span></span><span></span><span></span><span></span><span></span>
+            </span>
+            <span class="bank-card__balance num">RM 5,746.56</span>
+          </div>
+          <div class="bank-card__bottom">
+            <div class="bank-card__name" title="Maybank Student Savings">Maybank Student Savings</div>
+            <div class="bank-card__rule" title="RM 50 reserve · 2.5% p.a.">RM 50 reserve · 2.5% p.a.</div>
+          </div>
+        </article>
+
+        <article class="bank-card" style="--card-bg: var(--card-ewallet)">
+          <div class="bank-card__top">
+            <span class="bank-card__type">Student e-wallet</span>
+            <span class="bank-card__id">A002</span>
+          </div>
+          <div class="bank-card__mid">
+            <span class="bank-card__chip" aria-hidden="true">
+              <span></span><span></span><span></span><span></span><span></span><span></span>
+            </span>
+            <span class="bank-card__balance num">RM 124.00</span>
+          </div>
+          <div class="bank-card__bottom">
+            <div class="bank-card__name" title="Touch n Go eWallet">Touch n Go eWallet</div>
+            <div class="bank-card__rule" title="Cap RM 1,500 · 8% used">Cap RM 1,500 · 8% used</div>
+          </div>
+        </article>
+
+        <article class="bank-card" style="--card-bg: var(--card-usdt)">
+          <div class="bank-card__top">
+            <span class="bank-card__type">USDT stablecoin</span>
+            <span class="bank-card__id">A003</span>
+          </div>
+          <div class="bank-card__mid">
+            <span class="bank-card__chip" aria-hidden="true">
+              <span></span><span></span><span></span><span></span><span></span><span></span>
+            </span>
+            <span class="bank-card__balance num">RM 359.00</span>
+          </div>
+          <div class="bank-card__bottom">
+            <div class="bank-card__name" title="USDT Stablecoin Wallet">USDT Stablecoin Wallet</div>
+            <div class="bank-card__rule" title="RM 1 fee each send">RM 1 fee each send</div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- Lower Two-Column Row: Recent Transactions & One-Per-Row Budgets -->
+    <div class="lower-grid">
+      <section class="panel" aria-labelledby="recent-heading">
+        <div class="panel-head">
+          <h2 id="recent-heading" class="h2">Recent transactions</h2>
+          <a class="section-link" href="#all-transactions">See all</a>
+        </div>
+
+        <div class="day-group">
+          <div class="day-header">Fri 4 Dec</div>
+          <ul class="tx-list">
+            <li class="tx-item cat-bills">
+              <span class="icon-circle icon-circle--36" aria-hidden="true">
+                <svg><use href="assets/icons.svg#i-bolt"/></svg>
+              </span>
+              <div class="tx-body">
+                <div class="tx-title-row">
+                  <span class="tx-title ellipsis" title="TNB bill">TNB bill</span>
+                </div>
+                <div class="tx-sub ellipsis" title="Bills · Maybank Student Savings">Bills · Maybank Student Savings</div>
+              </div>
+              <div class="tx-amt-col">
+                <div class="tx-amt num">-RM 100.00</div>
+              </div>
+            </li>
+          </ul>
+        </div>
+
+        <div class="day-group">
+          <div class="day-header">Thu 3 Dec</div>
+          <ul class="tx-list">
+            <li class="tx-item cat-other">
+              <span class="icon-circle icon-circle--36" aria-hidden="true">
+                <svg><use href="assets/icons.svg#i-tag"/></svg>
+              </span>
+              <div class="tx-body">
+                <div class="tx-title-row">
+                  <span class="tx-title ellipsis" title="Loan repayment L001">Loan repayment L001</span>
+                </div>
+                <div class="tx-sub ellipsis" title="Loan Repayment · Maybank Student Savings">Loan Repayment · Maybank Student Savings</div>
+              </div>
+              <div class="tx-amt-col">
+                <div class="tx-amt num">-RM 150.00</div>
+              </div>
+            </li>
+            <li class="tx-item cat-income">
+              <span class="icon-circle icon-circle--36" aria-hidden="true">
+                <svg><use href="assets/icons.svg#i-arrow-down-left"/></svg>
+              </span>
+              <div class="tx-body">
+                <div class="tx-title-row">
+                  <span class="tx-title ellipsis" title="Loan disbursement L001">Loan disbursement L001</span>
+                </div>
+                <div class="tx-sub ellipsis" title="Loan Disbursement · Maybank Student Savings">Loan Disbursement · Maybank Student Savings</div>
+              </div>
+              <div class="tx-amt-col">
+                <div class="tx-amt tx-amt--income num">+RM 3,000.00</div>
+              </div>
+            </li>
+          </ul>
+        </div>
+
+        <div class="day-group">
+          <div class="day-header">Wed 2 Dec</div>
+          <ul class="tx-list">
+            <li class="tx-item cat-food">
+              <span class="icon-circle icon-circle--36" aria-hidden="true">
+                <svg><use href="assets/icons.svg#i-utensils"/></svg>
+              </span>
+              <div class="tx-body">
+                <div class="tx-title-row">
+                  <span class="tx-title ellipsis" title="Nasi lemak">Nasi lemak</span>
+                </div>
+                <div class="tx-sub ellipsis" title="Food · Touch n Go eWallet">Food · Touch n Go eWallet</div>
+              </div>
+              <div class="tx-amt-col">
+                <div class="tx-amt num">-RM 18.00</div>
+              </div>
+            </li>
+            <li class="tx-item cat-transport">
+              <span class="icon-circle icon-circle--36" aria-hidden="true">
+                <svg><use href="assets/icons.svg#i-bus"/></svg>
+              </span>
+              <div class="tx-body">
+                <div class="tx-title-row">
+                  <span class="tx-title ellipsis" title="LRT top-up">LRT top-up</span>
+                </div>
+                <div class="tx-sub ellipsis" title="Transport · Touch n Go eWallet">Transport · Touch n Go eWallet</div>
+              </div>
+              <div class="tx-amt-col">
+                <div class="tx-amt num">-RM 30.00</div>
+              </div>
+            </li>
+          </ul>
+        </div>
+
+        <div class="day-group">
+          <div class="day-header">Tue 1 Dec</div>
+          <ul class="tx-list">
+            <li class="tx-item cat-income">
+              <span class="icon-circle icon-circle--36" aria-hidden="true">
+                <svg><use href="assets/icons.svg#i-arrow-down-left"/></svg>
+              </span>
+              <div class="tx-body">
+                <div class="tx-title-row">
+                  <span class="tx-title ellipsis" title="PTPTN allowance">PTPTN allowance</span>
+                </div>
+                <div class="tx-sub ellipsis" title="Allowance · Maybank Student Savings">Allowance · Maybank Student Savings</div>
+              </div>
+              <div class="tx-amt-col">
+                <div class="tx-amt tx-amt--income num">+RM 800.00</div>
+              </div>
+            </li>
+          </ul>
+        </div>
+
+        <div class="day-group">
+          <div class="day-header">Sun 22 Nov</div>
+          <ul class="tx-list">
+            <li id="tx-T008" class="tx-item tx-item--target cat-food">
+              <span class="icon-circle icon-circle--36" aria-hidden="true">
+                <svg><use href="assets/icons.svg#i-utensils"/></svg>
+              </span>
+              <div class="tx-body">
+                <div class="tx-title-row">
+                  <span class="tx-title ellipsis" title="Birthday dinner">Birthday dinner</span>
+                  <span class="pill pill--unusual">unusual</span>
+                </div>
+                <div class="tx-sub ellipsis" title="Food · Touch n Go eWallet">Food · Touch n Go eWallet</div>
+              </div>
+              <div class="tx-amt-col">
+                <div class="tx-amt num">-RM 120.00</div>
+                <div class="tx-amt-note">3.7× your usual</div>
+              </div>
+            </li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- Budgets Panel (1 row per budget, category colour coding) -->
+      <section class="panel" aria-labelledby="budgets-heading">
+        <div class="panel-head">
+          <h2 id="budgets-heading" class="h2">Budgets</h2>
+          <span class="muted">25 days left</span>
+        </div>
+
+        <div class="budget-stack">
+          <article class="budget-card cat-transport">
+            <div class="budget-card__top">
+              <div class="budget-card__left">
+                <span class="budget-icon" aria-hidden="true">
+                  <svg><use href="assets/icons.svg#i-bus"/></svg>
+                </span>
+                <span class="budget-name">Transport</span>
+                <span class="pill pill--ok">on track</span>
+              </div>
+              <span class="budget-left-amt num">RM 90.00</span>
+            </div>
+            <div class="budget-meter" role="progressbar" aria-valuenow="25" aria-valuemin="0" aria-valuemax="100" aria-label="Transport budget 25 percent used">
+              <div class="budget-meter__fill" style="width: 25%"></div>
+            </div>
+            <div class="budget-card__foot num">
+              <span>RM 30.00 of RM 120.00</span>
+              <span>RM 3.60 a day</span>
+            </div>
+          </article>
+
+          <article class="budget-card cat-food">
+            <div class="budget-card__top">
+              <div class="budget-card__left">
+                <span class="budget-icon" aria-hidden="true">
+                  <svg><use href="assets/icons.svg#i-utensils"/></svg>
+                </span>
+                <span class="budget-name">Food</span>
+                <span class="pill pill--ok">on track</span>
+              </div>
+              <span class="budget-left-amt num">RM 432.00</span>
+            </div>
+            <div class="budget-meter" role="progressbar" aria-valuenow="4" aria-valuemin="0" aria-valuemax="100" aria-label="Food budget 4 percent used">
+              <div class="budget-meter__fill" style="width: 4%"></div>
+            </div>
+            <div class="budget-card__foot num">
+              <span>RM 18.00 of RM 450.00</span>
+              <span>RM 17.28 a day</span>
+            </div>
+          </article>
+
+          <article class="budget-card cat-ent">
+            <div class="budget-card__top">
+              <div class="budget-card__left">
+                <span class="budget-icon" aria-hidden="true">
+                  <svg><use href="assets/icons.svg#i-movie"/></svg>
+                </span>
+                <span class="budget-name">Entertainment</span>
+                <span class="pill pill--ok">on track</span>
+              </div>
+              <span class="budget-left-amt num">RM 100.00</span>
+            </div>
+            <div class="budget-meter" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100" aria-label="Entertainment budget 0 percent used">
+              <div class="budget-meter__fill" style="width: 0%"></div>
+            </div>
+            <div class="budget-card__foot num">
+              <span>RM 0.00 of RM 100.00</span>
+              <span>RM 4.00 a day</span>
+            </div>
+          </article>
+        </div>
+
+        <div class="budget-quiet">
+          <a class="section-link" href="#state-budget-form">+ Add a Bills budget</a>
+          <span class="muted num">Bills spent RM 100.00 this month</span>
+        </div>
+      </section>
+    </div>
+
+    <!-- All Transactions: Server-Filtered Table of All 21 Seed Entries -->
+    <section id="all-transactions" class="panel" aria-labelledby="all-tx-heading">
+      <div class="panel-head">
+        <h2 id="all-tx-heading" class="h2">All transactions</h2>
+        <span class="muted num">21 entries</span>
+      </div>
+
+      <div class="toolbar" role="search" aria-label="Filter and sort transactions">
+        <div class="search-box">
+          <svg aria-hidden="true"><use href="assets/icons.svg#i-search"/></svg>
+          <input type="search" placeholder="Search description" aria-label="Search description">
+        </div>
+
+        <select aria-label="Account">
+          <option selected>All accounts</option>
+          <option>Maybank Student Savings</option>
+          <option>Touch n Go eWallet</option>
+          <option>USDT Stablecoin Wallet</option>
+        </select>
+
+        <select aria-label="Category">
+          <option selected>All categories</option>
+          <option>Food</option>
+          <option>Bills</option>
+          <option>Transport</option>
+          <option>Entertainment</option>
+          <option>Allowance</option>
+          <option>Transfer</option>
+          <option>Loan Repayment</option>
+          <option>Loan Disbursement</option>
+          <option>DuitNow Transfer</option>
+          <option>Savings Interest</option>
+          <option>Cash Deposit</option>
+          <option>Part-time</option>
+        </select>
+
+        <select aria-label="Type">
+          <option selected>All types</option>
+          <option>Expense</option>
+          <option>Income</option>
+          <option>Transfer</option>
+        </select>
+
+        <select aria-label="Month">
+          <option selected>All months</option>
+          <option>December 2026</option>
+          <option>November 2026</option>
+          <option>October 2026</option>
+        </select>
+
+        <select aria-label="Sort">
+          <option selected>Newest first</option>
+          <option>Oldest first</option>
+          <option>Largest</option>
+          <option>Smallest</option>
+        </select>
+      </div>
+      <p class="server-note">Filtered and sorted by the server</p>
+
+      <div class="tx-table-wrap">
+        <table class="tx-table">
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Description</th>
+              <th>Category</th>
+              <th>Account</th>
+              <th class="col-amt">Amount</th>
+              <th class="col-act"><span class="muted">Action</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            <!-- 1: 4 Dec -->
+            <tr class="tx-row">
+              <td class="col-date num">4 Dec 2026</td>
+              <td class="col-desc" title="TNB bill">TNB bill</td>
+              <td class="col-cat">
+                <span class="cat-cell cat-bills">
+                  <span class="icon-circle icon-circle--24" aria-hidden="true"><svg><use href="assets/icons.svg#i-bolt"/></svg></span>
+                  <span>Bills</span>
+                </span>
+              </td>
+              <td class="col-acct" title="Maybank Student Savings">Maybank Student Savings</td>
+              <td class="col-amt num">-RM 100.00</td>
+              <td class="col-act">
+                <button type="button" class="icon-action" aria-label="Delete"><svg aria-hidden="true"><use href="assets/icons.svg#i-trash"/></svg></button>
+              </td>
+            </tr>
+
+            <!-- 2: 3 Dec (EXPANDED ROW: Loan repayment L001) -->
+            <tr class="tx-row is-expanded">
+              <td class="col-date num">3 Dec 2026</td>
+              <td class="col-desc" title="Loan repayment L001">Loan repayment L001</td>
+              <td class="col-cat">
+                <span class="cat-cell cat-other">
+                  <span class="icon-circle icon-circle--24" aria-hidden="true"><svg><use href="assets/icons.svg#i-tag"/></svg></span>
+                  <span>Loan Repayment</span>
+                </span>
+              </td>
+              <td class="col-acct" title="Maybank Student Savings">Maybank Student Savings</td>
+              <td class="col-amt num">-RM 150.00</td>
+              <td class="col-act">
+                <button type="button" class="icon-action" aria-label="Delete"><svg aria-hidden="true"><use href="assets/icons.svg#i-trash"/></svg></button>
+              </td>
+            </tr>
+            <tr class="expanded-detail">
+              <td colspan="6">
+                <div class="detail-meta num">
+                  <span>ID: <strong>07bd8d06-7641-412e-844f-15ff327baad6</strong></span>
+                  <span>Type: <strong>Expense</strong></span>
+                  <span>Fee: <strong>RM 0.00</strong></span>
+                  <span>Note: <strong>L001</strong></span>
+                </div>
+              </td>
+            </tr>
+
+            <!-- 3: 3 Dec -->
+            <tr class="tx-row">
+              <td class="col-date num">3 Dec 2026</td>
+              <td class="col-desc" title="Loan disbursement L001">Loan disbursement L001</td>
+              <td class="col-cat">
+                <span class="cat-cell cat-income">
+                  <span class="icon-circle icon-circle--24" aria-hidden="true"><svg><use href="assets/icons.svg#i-arrow-down-left"/></svg></span>
+                  <span>Loan Disbursement</span>
+                </span>
+              </td>
+              <td class="col-acct" title="Maybank Student Savings">Maybank Student Savings</td>
+              <td class="col-amt tx-amt--income num">+RM 3,000.00</td>
+              <td class="col-act">
+                <button type="button" class="icon-action" aria-label="Delete"><svg aria-hidden="true"><use href="assets/icons.svg#i-trash"/></svg></button>
+              </td>
+            </tr>
+
+            <!-- 4: 2 Dec -->
+            <tr class="tx-row">
+              <td class="col-date num">2 Dec 2026</td>
+              <td class="col-desc" title="Nasi lemak">Nasi lemak</td>
+              <td class="col-cat">
+                <span class="cat-cell cat-food">
+                  <span class="icon-circle icon-circle--24" aria-hidden="true"><svg><use href="assets/icons.svg#i-utensils"/></svg></span>
+                  <span>Food</span>
+                </span>
+              </td>
+              <td class="col-acct" title="Touch n Go eWallet">Touch n Go eWallet</td>
+              <td class="col-amt num">-RM 18.00</td>
+              <td class="col-act">
+                <button type="button" class="icon-action" aria-label="Delete"><svg aria-hidden="true"><use href="assets/icons.svg#i-trash"/></svg></button>
+              </td>
+            </tr>
+
+            <!-- 5: 2 Dec -->
+            <tr class="tx-row">
+              <td class="col-date num">2 Dec 2026</td>
+              <td class="col-desc" title="LRT top-up">LRT top-up</td>
+              <td class="col-cat">
+                <span class="cat-cell cat-transport">
+                  <span class="icon-circle icon-circle--24" aria-hidden="true"><svg><use href="assets/icons.svg#i-bus"/></svg></span>
+                  <span>Transport</span>
+                </span>
+              </td>
+              <td class="col-acct" title="Touch n Go eWallet">Touch n Go eWallet</td>
+              <td class="col-amt num">-RM 30.00</td>
+              <td class="col-act">
+                <button type="button" class="icon-action" aria-label="Delete"><svg aria-hidden="true"><use href="assets/icons.svg#i-trash"/></svg></button>
+              </td>
+            </tr>
+
+            <!-- 6: 1 Dec -->
+            <tr class="tx-row">
+              <td class="col-date num">1 Dec 2026</td>
+              <td class="col-desc" title="PTPTN allowance">PTPTN allowance</td>
+              <td class="col-cat">
+                <span class="cat-cell cat-income">
+                  <span class="icon-circle icon-circle--24" aria-hidden="true"><svg><use href="assets/icons.svg#i-arrow-down-left"/></svg></span>
+                  <span>Allowance</span>
+                </span>
+              </td>
+              <td class="col-acct" title="Maybank Student Savings">Maybank Student Savings</td>
+              <td class="col-amt tx-amt--income num">+RM 800.00</td>
+              <td class="col-act">
+                <button type="button" class="icon-action" aria-label="Delete"><svg aria-hidden="true"><use href="assets/icons.svg#i-trash"/></svg></button>
+              </td>
+            </tr>
+
+            <!-- 7: 30 Nov -->
+            <tr class="tx-row">
+              <td class="col-date num">30 Nov 2026</td>
+              <td class="col-desc" title="Monthly savings interest 2026-11">Monthly savings interest 2026-11</td>
+              <td class="col-cat">
+                <span class="cat-cell cat-income">
+                  <span class="icon-circle icon-circle--24" aria-hidden="true"><svg><use href="assets/icons.svg#i-arrow-down-left"/></svg></span>
+                  <span>Savings Interest</span>
+                </span>
+              </td>
+              <td class="col-acct" title="Maybank Student Savings">Maybank Student Savings</td>
+              <td class="col-amt tx-amt--income num">+RM 12.16</td>
+              <td class="col-act">
+                <button type="button" class="icon-action" aria-label="Delete"><svg aria-hidden="true"><use href="assets/icons.svg#i-trash"/></svg></button>
+              </td>
+            </tr>
+
+            <!-- 8: 28 Nov -->
+            <tr class="tx-row">
+              <td class="col-date num">28 Nov 2026</td>
+              <td class="col-desc" title="Lunch split">Lunch split</td>
+              <td class="col-cat">
+                <span class="cat-cell cat-other">
+                  <span class="icon-circle icon-circle--24" aria-hidden="true"><svg><use href="assets/icons.svg#i-tag"/></svg></span>
+                  <span>DuitNow Transfer</span>
+                </span>
+              </td>
+              <td class="col-acct" title="Maybank Student Savings">Maybank Student Savings</td>
+              <td class="col-amt num">-RM 20.00</td>
+              <td class="col-act">
+                <button type="button" class="icon-action" aria-label="Delete"><svg aria-hidden="true"><use href="assets/icons.svg#i-trash"/></svg></button>
+              </td>
+            </tr>
+
+            <!-- 9: 25 Nov -->
+            <tr class="tx-row">
+              <td class="col-date num">25 Nov 2026</td>
+              <td class="col-desc" title="TNB bill">TNB bill</td>
+              <td class="col-cat">
+                <span class="cat-cell cat-bills">
+                  <span class="icon-circle icon-circle--24" aria-hidden="true"><svg><use href="assets/icons.svg#i-bolt"/></svg></span>
+                  <span>Bills</span>
+                </span>
+              </td>
+              <td class="col-acct" title="Maybank Student Savings">Maybank Student Savings</td>
+              <td class="col-amt num">-RM 45.60</td>
+              <td class="col-act">
+                <button type="button" class="icon-action" aria-label="Delete"><svg aria-hidden="true"><use href="assets/icons.svg#i-trash"/></svg></button>
+              </td>
+            </tr>
+
+            <!-- 10: 22 Nov (Flagged Birthday dinner) -->
+            <tr class="tx-row">
+              <td class="col-date num">22 Nov 2026</td>
+              <td class="col-desc" title="Birthday dinner">
+                <span>Birthday dinner</span>
+                <span class="pill pill--unusual" style="margin-left: 6px">unusual</span>
+              </td>
+              <td class="col-cat">
+                <span class="cat-cell cat-food">
+                  <span class="icon-circle icon-circle--24" aria-hidden="true"><svg><use href="assets/icons.svg#i-utensils"/></svg></span>
+                  <span>Food</span>
+                </span>
+              </td>
+              <td class="col-acct" title="Touch n Go eWallet">Touch n Go eWallet</td>
+              <td class="col-amt num">-RM 120.00</td>
+              <td class="col-act">
+                <button type="button" class="icon-action" aria-label="Delete"><svg aria-hidden="true"><use href="assets/icons.svg#i-trash"/></svg></button>
+              </td>
+            </tr>
+
+            <!-- 11: 20 Nov -->
+            <tr class="tx-row">
+              <td class="col-date num">20 Nov 2026</td>
+              <td class="col-desc" title="Steam game">Steam game</td>
+              <td class="col-cat">
+                <span class="cat-cell cat-ent">
+                  <span class="icon-circle icon-circle--24" aria-hidden="true"><svg><use href="assets/icons.svg#i-movie"/></svg></span>
+                  <span>Entertainment</span>
+                </span>
+              </td>
+              <td class="col-acct" title="USDT Stablecoin Wallet">USDT Stablecoin Wallet</td>
+              <td class="col-amt num">-RM 40.00</td>
+              <td class="col-act">
+                <button type="button" class="icon-action" aria-label="Delete"><svg aria-hidden="true"><use href="assets/icons.svg#i-trash"/></svg></button>
+              </td>
+            </tr>
+
+            <!-- 12: 18 Nov -->
+            <tr class="tx-row">
+              <td class="col-date num">18 Nov 2026</td>
+              <td class="col-desc" title="Mamak supper">Mamak supper</td>
+              <td class="col-cat">
+                <span class="cat-cell cat-food">
+                  <span class="icon-circle icon-circle--24" aria-hidden="true"><svg><use href="assets/icons.svg#i-utensils"/></svg></span>
+                  <span>Food</span>
+                </span>
+              </td>
+              <td class="col-acct" title="Touch n Go eWallet">Touch n Go eWallet</td>
+              <td class="col-amt num">-RM 16.50</td>
+              <td class="col-act">
+                <button type="button" class="icon-action" aria-label="Delete"><svg aria-hidden="true"><use href="assets/icons.svg#i-trash"/></svg></button>
+              </td>
+            </tr>
+
+            <!-- 13: 15 Nov (Transfer: unsigned RM 200.00, Savings -> Touch n Go) -->
+            <tr class="tx-row">
+              <td class="col-date num">15 Nov 2026</td>
+              <td class="col-desc" title="Top up TNG">Top up TNG</td>
+              <td class="col-cat">
+                <span class="cat-cell cat-transfer">
+                  <span class="icon-circle icon-circle--24" aria-hidden="true"><svg><use href="assets/icons.svg#i-arrows-left-right"/></svg></span>
+                  <span>Transfer</span>
+                </span>
+              </td>
+              <td class="col-acct" title="Savings → Touch n Go">Savings → Touch n Go</td>
+              <td class="col-amt num">RM 200.00</td>
+              <td class="col-act">
+                <button type="button" class="icon-action" aria-label="Delete"><svg aria-hidden="true"><use href="assets/icons.svg#i-trash"/></svg></button>
+              </td>
+            </tr>
+
+            <!-- 14: 10 Nov -->
+            <tr class="tx-row">
+              <td class="col-date num">10 Nov 2026</td>
+              <td class="col-desc" title="Roti canai">Roti canai</td>
+              <td class="col-cat">
+                <span class="cat-cell cat-food">
+                  <span class="icon-circle icon-circle--24" aria-hidden="true"><svg><use href="assets/icons.svg#i-utensils"/></svg></span>
+                  <span>Food</span>
+                </span>
+              </td>
+              <td class="col-acct" title="Touch n Go eWallet">Touch n Go eWallet</td>
+              <td class="col-amt num">-RM 14.00</td>
+              <td class="col-act">
+                <button type="button" class="icon-action" aria-label="Delete"><svg aria-hidden="true"><use href="assets/icons.svg#i-trash"/></svg></button>
+              </td>
+            </tr>
+
+            <!-- 15: 5 Nov -->
+            <tr class="tx-row">
+              <td class="col-date num">5 Nov 2026</td>
+              <td class="col-desc" title="Cash deposit">Cash deposit</td>
+              <td class="col-cat">
+                <span class="cat-cell cat-income">
+                  <span class="icon-circle icon-circle--24" aria-hidden="true"><svg><use href="assets/icons.svg#i-arrow-down-left"/></svg></span>
+                  <span>Cash Deposit</span>
+                </span>
+              </td>
+              <td class="col-acct" title="USDT Stablecoin Wallet">USDT Stablecoin Wallet</td>
+              <td class="col-amt tx-amt--income num">+RM 100.00</td>
+              <td class="col-act">
+                <button type="button" class="icon-action" aria-label="Delete"><svg aria-hidden="true"><use href="assets/icons.svg#i-trash"/></svg></button>
+              </td>
+            </tr>
+
+            <!-- 16: 3 Nov -->
+            <tr class="tx-row">
+              <td class="col-date num">3 Nov 2026</td>
+              <td class="col-desc" title="Chicken rice">Chicken rice</td>
+              <td class="col-cat">
+                <span class="cat-cell cat-food">
+                  <span class="icon-circle icon-circle--24" aria-hidden="true"><svg><use href="assets/icons.svg#i-utensils"/></svg></span>
+                  <span>Food</span>
+                </span>
+              </td>
+              <td class="col-acct" title="Touch n Go eWallet">Touch n Go eWallet</td>
+              <td class="col-amt num">-RM 15.00</td>
+              <td class="col-act">
+                <button type="button" class="icon-action" aria-label="Delete"><svg aria-hidden="true"><use href="assets/icons.svg#i-trash"/></svg></button>
+              </td>
+            </tr>
+
+            <!-- 17: 1 Nov -->
+            <tr class="tx-row">
+              <td class="col-date num">1 Nov 2026</td>
+              <td class="col-desc" title="Cafe part-time pay">Cafe part-time pay</td>
+              <td class="col-cat">
+                <span class="cat-cell cat-income">
+                  <span class="icon-circle icon-circle--24" aria-hidden="true"><svg><use href="assets/icons.svg#i-arrow-down-left"/></svg></span>
+                  <span>Part-time</span>
+                </span>
+              </td>
+              <td class="col-acct" title="Maybank Student Savings">Maybank Student Savings</td>
+              <td class="col-amt tx-amt--income num">+RM 450.00</td>
+              <td class="col-act">
+                <button type="button" class="icon-action" aria-label="Delete"><svg aria-hidden="true"><use href="assets/icons.svg#i-trash"/></svg></button>
+              </td>
+            </tr>
+
+            <!-- 18: 1 Nov -->
+            <tr class="tx-row">
+              <td class="col-date num">1 Nov 2026</td>
+              <td class="col-desc" title="Mock DuitNow student allowance">Mock DuitNow student allowance</td>
+              <td class="col-cat">
+                <span class="cat-cell cat-income">
+                  <span class="icon-circle icon-circle--24" aria-hidden="true"><svg><use href="assets/icons.svg#i-arrow-down-left"/></svg></span>
+                  <span>Allowance</span>
+                </span>
+              </td>
+              <td class="col-acct" title="Touch n Go eWallet">Touch n Go eWallet</td>
+              <td class="col-amt tx-amt--income num">+RM 25.00</td>
+              <td class="col-act">
+                <button type="button" class="icon-action" aria-label="Delete"><svg aria-hidden="true"><use href="assets/icons.svg#i-trash"/></svg></button>
+              </td>
+            </tr>
+
+            <!-- 19: 12 Oct -->
+            <tr class="tx-row">
+              <td class="col-date num">12 Oct 2026</td>
+              <td class="col-desc" title="Grab to KL Sentral">Grab to KL Sentral</td>
+              <td class="col-cat">
+                <span class="cat-cell cat-transport">
+                  <span class="icon-circle icon-circle--24" aria-hidden="true"><svg><use href="assets/icons.svg#i-bus"/></svg></span>
+                  <span>Transport</span>
+                </span>
+              </td>
+              <td class="col-acct" title="Touch n Go eWallet">Touch n Go eWallet</td>
+              <td class="col-amt num">-RM 25.00</td>
+              <td class="col-act">
+                <button type="button" class="icon-action" aria-label="Delete"><svg aria-hidden="true"><use href="assets/icons.svg#i-trash"/></svg></button>
+              </td>
+            </tr>
+
+            <!-- 20: 5 Oct -->
+            <tr class="tx-row">
+              <td class="col-date num">5 Oct 2026</td>
+              <td class="col-desc" title="Nasi kandar">Nasi kandar</td>
+              <td class="col-cat">
+                <span class="cat-cell cat-food">
+                  <span class="icon-circle icon-circle--24" aria-hidden="true"><svg><use href="assets/icons.svg#i-utensils"/></svg></span>
+                  <span>Food</span>
+                </span>
+              </td>
+              <td class="col-acct" title="Touch n Go eWallet">Touch n Go eWallet</td>
+              <td class="col-amt num">-RM 12.50</td>
+              <td class="col-act">
+                <button type="button" class="icon-action" aria-label="Delete"><svg aria-hidden="true"><use href="assets/icons.svg#i-trash"/></svg></button>
+              </td>
+            </tr>
+
+            <!-- 21: 1 Oct -->
+            <tr class="tx-row">
+              <td class="col-date num">1 Oct 2026</td>
+              <td class="col-desc" title="PTPTN allowance">PTPTN allowance</td>
+              <td class="col-cat">
+                <span class="cat-cell cat-income">
+                  <span class="icon-circle icon-circle--24" aria-hidden="true"><svg><use href="assets/icons.svg#i-arrow-down-left"/></svg></span>
+                  <span>Allowance</span>
+                </span>
+              </td>
+              <td class="col-acct" title="Maybank Student Savings">Maybank Student Savings</td>
+              <td class="col-amt tx-amt--income num">+RM 800.00</td>
+              <td class="col-act">
+                <button type="button" class="icon-action" aria-label="Delete"><svg aria-hidden="true"><use href="assets/icons.svg#i-trash"/></svg></button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Insights: 2x2 Grid of Zero-Dependency Inline SVG Panels -->
+    <section aria-labelledby="insights-heading">
+      <div class="section-head">
+        <h2 id="insights-heading" class="h2">Insights</h2>
+        <span class="muted">Computed from your December ledger</span>
+      </div>
+
+      <div class="insights-grid">
+        <!-- (1) Spending by category, December -->
+        <article class="panel">
+          <div class="panel-head">
+            <h3 class="h2" style="font-size: 19px">Spending by category</h3>
+            <span class="muted num">December · RM 298.00</span>
+          </div>
+          <svg class="chart-svg" viewBox="0 0 460 184" role="img" aria-label="December spending by category: Loan Repayment RM 150.00, Bills RM 100.00, Transport RM 30.00, Food RM 18.00">
+            <!-- Loan Repayment: 150 / 150 = 100% of 220px -->
+            <text x="0" y="26" fill="#1A1F2E" font-size="14" font-family="EB Garamond, Georgia, serif">Loan Repayment</text>
+            <rect x="132" y="13" width="220" height="16" rx="4" fill="#ECE8DE" />
+            <rect x="132" y="13" width="220" height="16" rx="4" fill="#6B6658" />
+            <text x="456" y="26" text-anchor="end" fill="#1A1F2E" font-size="14" font-family="EB Garamond, Georgia, serif" style="font-variant-numeric: lining-nums tabular-nums">RM 150.00</text>
+
+            <!-- Bills: 100 / 150 = 146.7px -->
+            <text x="0" y="70" fill="#1A1F2E" font-size="14" font-family="EB Garamond, Georgia, serif">Bills</text>
+            <rect x="132" y="57" width="220" height="16" rx="4" fill="#E7ECF8" />
+            <rect x="132" y="57" width="147" height="16" rx="4" fill="#1F3F95" />
+            <text x="456" y="70" text-anchor="end" fill="#1A1F2E" font-size="14" font-family="EB Garamond, Georgia, serif" style="font-variant-numeric: lining-nums tabular-nums">RM 100.00</text>
+
+            <!-- Transport: 30 / 150 = 44px -->
+            <text x="0" y="114" fill="#1A1F2E" font-size="14" font-family="EB Garamond, Georgia, serif">Transport</text>
+            <rect x="132" y="101" width="220" height="16" rx="4" fill="#E3F0EE" />
+            <rect x="132" y="101" width="44" height="16" rx="4" fill="#0E6A65" />
+            <text x="456" y="114" text-anchor="end" fill="#1A1F2E" font-size="14" font-family="EB Garamond, Georgia, serif" style="font-variant-numeric: lining-nums tabular-nums">RM 30.00</text>
+
+            <!-- Food: 18 / 150 = 26.4px -->
+            <text x="0" y="158" fill="#1A1F2E" font-size="14" font-family="EB Garamond, Georgia, serif">Food</text>
+            <rect x="132" y="145" width="220" height="16" rx="4" fill="#F7EBD0" />
+            <rect x="132" y="145" width="26.4" height="16" rx="4" fill="#8A5A00" />
+            <text x="456" y="158" text-anchor="end" fill="#1A1F2E" font-size="14" font-family="EB Garamond, Georgia, serif" style="font-variant-numeric: lining-nums tabular-nums">RM 18.00</text>
+          </svg>
+        </article>
+
+        <!-- (2) Cash flow, Oct–Dec -->
+        <article class="panel">
+          <div class="panel-head">
+            <h3 class="h2" style="font-size: 19px">Cash flow</h3>
+            <span class="muted">Oct to Dec 2026</span>
+          </div>
+          <div class="chart-legend-row">
+            <span class="legend-swatch"><span class="legend-box" style="background: #1E6B45"></span>Income</span>
+            <span class="legend-swatch"><span class="legend-box" style="background: rgba(178, 58, 40, 0.8)"></span>Expense</span>
+          </div>
+          <svg class="chart-svg" viewBox="0 0 460 196" role="img" aria-label="Monthly cash flow: October income RM 800.00 expense RM 37.50, November income RM 587.16 expense RM 271.10, December income RM 3,800.00 expense RM 298.00">
+            <line x1="12" y1="166" x2="448" y2="166" stroke="#E4E0D6" stroke-width="1" />
+
+            <!-- October: 800.00 (h=28.4) / 37.50 (h=3) -->
+            <rect x="30" y="137.6" width="34" height="28.4" rx="3" fill="#1E6B45" />
+            <text x="47" y="131" text-anchor="middle" fill="#1E6B45" font-size="11.5" font-family="EB Garamond, Georgia, serif">RM 800.00</text>
+            <rect x="86" y="163" width="34" height="3" rx="1.5" fill="#B23A28" fill-opacity="0.8" />
+            <text x="103" y="156" text-anchor="middle" fill="#B23A28" font-size="11.5" font-family="EB Garamond, Georgia, serif">RM 37.50</text>
+            <text x="75" y="186" text-anchor="middle" fill="#6B6658" font-size="13" font-family="EB Garamond, Georgia, serif">Oct</text>
+
+            <!-- November: 587.16 (h=20.9) / 271.10 (h=9.6) -->
+            <rect x="180" y="145.1" width="34" height="20.9" rx="3" fill="#1E6B45" />
+            <text x="197" y="138" text-anchor="middle" fill="#1E6B45" font-size="11.5" font-family="EB Garamond, Georgia, serif">RM 587.16</text>
+            <rect x="240" y="156.4" width="34" height="9.6" rx="2.5" fill="#B23A28" fill-opacity="0.8" />
+            <text x="257" y="149" text-anchor="middle" fill="#B23A28" font-size="11.5" font-family="EB Garamond, Georgia, serif">RM 271.10</text>
+            <text x="227" y="186" text-anchor="middle" fill="#6B6658" font-size="13" font-family="EB Garamond, Georgia, serif">Nov</text>
+
+            <!-- December: 3,800.00 (h=135) / 298.00 (h=10.6) -->
+            <rect x="332" y="31" width="34" height="135" rx="3" fill="#1E6B45" />
+            <text x="349" y="23" text-anchor="middle" fill="#1E6B45" font-size="11.5" font-weight="600" font-family="EB Garamond, Georgia, serif">RM 3,800.00</text>
+            <rect x="394" y="155.4" width="34" height="10.6" rx="2.5" fill="#B23A28" fill-opacity="0.8" />
+            <text x="411" y="148" text-anchor="middle" fill="#B23A28" font-size="11.5" font-family="EB Garamond, Georgia, serif">RM 298.00</text>
+            <text x="380" y="186" text-anchor="middle" fill="#1A1F2E" font-weight="600" font-size="13" font-family="EB Garamond, Georgia, serif">Dec</text>
+          </svg>
+        </article>
+
+        <!-- (3) Budget burn-rate semicircle gauges -->
+        <article class="panel">
+          <div class="panel-head">
+            <h3 class="h2" style="font-size: 19px">Budget burn-rate</h3>
+            <span class="muted">Threshold gauges</span>
+          </div>
+          <div class="chart-legend-row">
+            <span class="legend-swatch"><span class="legend-box" style="background: #0E6A65"></span>Under alert</span>
+            <span class="legend-swatch"><span class="legend-box" style="background: #C8811A"></span>At alert %</span>
+            <span class="legend-swatch"><span class="legend-box" style="background: #B23A28"></span>Over 100%</span>
+          </div>
+          <div class="gauges-grid">
+            <div class="gauge-item">
+              <svg class="gauge-svg" viewBox="0 0 140 80" role="img" aria-label="Transport burn-rate 25 percent">
+                <path d="M 20 68 A 50 50 0 0 1 120 68" fill="none" stroke="#E3F0EE" stroke-width="10" stroke-linecap="round" />
+                <path d="M 20 68 A 50 50 0 0 1 120 68" pathLength="100" fill="none" stroke="#0E6A65" stroke-width="10" stroke-linecap="round" stroke-dasharray="25 100" />
+                <text x="70" y="62" text-anchor="middle" fill="#1A1F2E" font-size="19" font-weight="600" font-family="EB Garamond, Georgia, serif">25%</text>
+              </svg>
+              <div class="gauge-title">Transport</div>
+              <div class="gauge-sub num">RM 30.00 of RM 120.00</div>
+            </div>
+
+            <div class="gauge-item">
+              <svg class="gauge-svg" viewBox="0 0 140 80" role="img" aria-label="Food burn-rate 4 percent">
+                <path d="M 20 68 A 50 50 0 0 1 120 68" fill="none" stroke="#F7EBD0" stroke-width="10" stroke-linecap="round" />
+                <path d="M 20 68 A 50 50 0 0 1 120 68" pathLength="100" fill="none" stroke="#8A5A00" stroke-width="10" stroke-linecap="round" stroke-dasharray="4 100" />
+                <text x="70" y="62" text-anchor="middle" fill="#1A1F2E" font-size="19" font-weight="600" font-family="EB Garamond, Georgia, serif">4%</text>
+              </svg>
+              <div class="gauge-title">Food</div>
+              <div class="gauge-sub num">RM 18.00 of RM 450.00</div>
+            </div>
+
+            <div class="gauge-item">
+              <svg class="gauge-svg" viewBox="0 0 140 80" role="img" aria-label="Entertainment burn-rate 0 percent">
+                <path d="M 20 68 A 50 50 0 0 1 120 68" fill="none" stroke="#F0E4F3" stroke-width="10" stroke-linecap="round" />
+                <path d="M 20 68 A 50 50 0 0 1 120 68" pathLength="100" fill="none" stroke="#6B2E7A" stroke-width="10" stroke-linecap="butt" stroke-dasharray="0 100" />
+                <text x="70" y="62" text-anchor="middle" fill="#1A1F2E" font-size="19" font-weight="600" font-family="EB Garamond, Georgia, serif">0%</text>
+              </svg>
+              <div class="gauge-title">Entertainment</div>
+              <div class="gauge-sub num">RM 0.00 of RM 100.00</div>
+            </div>
+
+            <div class="gauge-item">
+              <svg class="gauge-svg" viewBox="0 0 140 80" role="img" aria-label="Food state sample 114 percent over budget">
+                <path d="M 20 68 A 50 50 0 0 1 120 68" fill="none" stroke="#FBEDEA" stroke-width="10" stroke-linecap="round" />
+                <path d="M 20 68 A 50 50 0 0 1 120 68" pathLength="100" fill="none" stroke="#B23A28" stroke-width="10" stroke-linecap="round" stroke-dasharray="100 100" />
+                <text x="70" y="62" text-anchor="middle" fill="#B23A28" font-size="19" font-weight="600" font-family="EB Garamond, Georgia, serif">114%</text>
+              </svg>
+              <div class="gauge-title">Food (state sample)</div>
+              <div class="gauge-sub num" style="color: var(--danger)">RM 512.40 of RM 450.00</div>
+            </div>
+          </div>
+        </article>
+
+        <!-- (4) Where your money is -->
+        <article class="panel">
+          <div class="panel-head">
+            <h3 class="h2" style="font-size: 19px">Where your money is</h3>
+            <span class="muted num">RM 6,229.56 total</span>
+          </div>
+          <svg class="chart-svg" viewBox="0 0 460 44" role="img" aria-label="Account distribution: Savings 92.2 percent, Student e-wallet 2.0 percent, USDT stablecoin 5.8 percent">
+            <rect x="0" y="8" width="420" height="26" rx="6" fill="#5B7FD6" />
+            <rect x="423" y="8" width="9" height="26" rx="2" fill="#3FB8AF" />
+            <rect x="435" y="8" width="25" height="26" rx="5" fill="#C9CDD6" />
+          </svg>
+          <div class="where-list">
+            <div class="where-row">
+              <span><span class="legend-box" style="background: #5B7FD6; margin-right: 8px"></span>Maybank Student Savings <span class="muted">· Savings</span></span>
+              <span class="num"><strong>RM 5,746.56</strong> <span class="muted">· 92.2%</span></span>
+            </div>
+            <div class="where-row">
+              <span><span class="legend-box" style="background: #3FB8AF; margin-right: 8px"></span>Touch n Go eWallet <span class="muted">· Student e-wallet</span></span>
+              <span class="num"><strong>RM 124.00</strong> <span class="muted">· 2.0%</span></span>
+            </div>
+            <div class="where-row">
+              <span><span class="legend-box" style="background: #C9CDD6; margin-right: 8px"></span>USDT Stablecoin Wallet <span class="muted">· USDT stablecoin</span></span>
+              <span class="num"><strong>RM 359.00</strong> <span class="muted">· 5.8%</span></span>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- Mock States Section (All Required Interactive / Error / Empty / Form States) -->
+    <section class="states-section" aria-labelledby="mock-states-heading">
+      <h2 id="mock-states-heading" class="states-heading muted">Mock states</h2>
+
+      <!-- State 1: Global Custom Exception Error Banner -->
+      <div>
+        <p class="state-label">Exception banner state</p>
+        <div class="exc-banner" role="alert">
+          <div class="exc-banner__text">
+            <strong class="exc-banner__title">BudgetLimitExceededException · HTTP 422</strong>
+            <span class="num">Food would reach RM 512.40 of RM 450.00 this month. Tick Allow over budget to save anyway.</span>
+          </div>
+          <button type="button" class="exc-banner__dismiss" aria-label="Dismiss">
+            <svg aria-hidden="true"><use href="assets/icons.svg#i-x"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- State 2 & 3: Add Expense Dialog (Expense selected) & Transfer Variant -->
+      <div class="states-pair">
+        <article id="state-add-expense" class="panel">
+          <p class="state-label">Dialog · Expense variant</p>
+          <div class="panel-head">
+            <h3 class="h2">Add expense</h3>
+          </div>
+
+          <div class="segmented" role="group" aria-label="Transaction type">
+            <button type="button" aria-pressed="true">Expense</button>
+            <button type="button" aria-pressed="false">Income</button>
+            <button type="button" aria-pressed="false">Transfer</button>
+          </div>
+
+          <div class="form-grid">
+            <div class="field">
+              <label for="exp-account">Account</label>
+              <select id="exp-account">
+                <option>Maybank Student Savings</option>
+                <option selected>Touch n Go eWallet</option>
+                <option>USDT Stablecoin Wallet</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label for="exp-category">Category</label>
+              <select id="exp-category">
+                <option selected>Food</option>
+                <option>Bills</option>
+                <option>Transport</option>
+                <option>Entertainment</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label for="exp-amount">Amount</label>
+              <div class="field-prefix">
+                <span>RM</span>
+                <input id="exp-amount" type="text" value="494.40" style="font-weight: 600">
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="exp-date">Date</label>
+              <input id="exp-date" type="date" value="2026-12-07">
+            </div>
+
+            <div class="field field--full">
+              <label for="exp-note">Note</label>
+              <input id="exp-note" type="text" value="Group dinner">
+            </div>
+
+            <div class="check-field">
+              <input id="exp-override" type="checkbox">
+              <div>
+                <label for="exp-override" class="check-field__label">Allow over budget</label>
+                <p class="field-helper num">Saves even if Food goes over its RM 450.00 limit</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="form-actions">
+            <button type="button" class="btn btn--ghost">Cancel</button>
+            <button type="button" class="btn btn--ink">Save</button>
+          </div>
+        </article>
+
+        <article class="panel">
+          <p class="state-label">Dialog · Transfer variant</p>
+          <div class="panel-head">
+            <h3 class="h2">Add expense</h3>
+          </div>
+
+          <div class="segmented" role="group" aria-label="Transaction type">
+            <button type="button" aria-pressed="false">Expense</button>
+            <button type="button" aria-pressed="false">Income</button>
+            <button type="button" aria-pressed="true">Transfer</button>
+          </div>
+
+          <div class="form-grid">
+            <div class="field">
+              <label for="tr-from">From</label>
+              <select id="tr-from">
+                <option selected>Maybank Student Savings</option>
+                <option>Touch n Go eWallet</option>
+                <option>USDT Stablecoin Wallet</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label for="tr-to">To account</label>
+              <select id="tr-to">
+                <option>Maybank Student Savings</option>
+                <option selected>Touch n Go eWallet</option>
+                <option>USDT Stablecoin Wallet</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label for="tr-amount">Amount</label>
+              <div class="field-prefix">
+                <span>RM</span>
+                <input id="tr-amount" type="text" value="200.00" style="font-weight: 600">
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="tr-date">Date</label>
+              <input id="tr-date" type="date" value="2026-12-07">
+            </div>
+
+            <div class="field field--full">
+              <label for="tr-note">Note</label>
+              <input id="tr-note" type="text" value="Top up TNG">
+              <p class="field-helper num">Touch n Go eWallet after: RM 324.00 · cap RM 1,500</p>
+            </div>
+          </div>
+
+          <div class="form-actions">
+            <button type="button" class="btn btn--ghost">Cancel</button>
+            <button type="button" class="btn btn--ink">Save</button>
+          </div>
+        </article>
+      </div>
+
+      <!-- State 4 & 5: Budget Row Variants (OVER, NEAR LIMIT, EMPTY) & Budget CRUD -->
+      <div class="states-pair">
+        <article class="panel">
+          <p class="state-label">Budget row states · Over, near limit, empty</p>
+          <div class="budget-stack">
+            <!-- OVER: pill says "over" only -->
+            <div class="budget-card cat-food">
+              <div class="budget-card__top">
+                <div class="budget-card__left">
+                  <span class="budget-icon" aria-hidden="true">
+                    <svg><use href="assets/icons.svg#i-utensils"/></svg>
+                  </span>
+                  <span class="budget-name">Food</span>
+                  <span class="pill pill--over">over</span>
+                </div>
+                <span class="budget-left-amt budget-left-amt--over num">-RM 62.40</span>
+              </div>
+              <div class="budget-meter" role="progressbar" aria-valuenow="114" aria-valuemin="0" aria-valuemax="100" aria-label="Food budget 14 percent over">
+                <div class="budget-meter__fill budget-meter__fill--over" style="width: 100%"></div>
+              </div>
+              <div class="budget-card__foot num">
+                <span>RM 512.40 of RM 450.00</span>
+                <span style="color: var(--danger); font-weight: 600">14% over</span>
+              </div>
+            </div>
+
+            <!-- NEAR LIMIT -->
+            <div class="budget-card cat-bills">
+              <div class="budget-card__top">
+                <div class="budget-card__left">
+                  <span class="budget-icon" aria-hidden="true">
+                    <svg><use href="assets/icons.svg#i-bolt"/></svg>
+                  </span>
+                  <span class="budget-name">Bills</span>
+                  <span class="pill pill--near">near limit</span>
+                </div>
+                <span class="budget-left-amt num">RM 18.00</span>
+              </div>
+              <div class="budget-meter" role="progressbar" aria-valuenow="91" aria-valuemin="0" aria-valuemax="100" aria-label="Bills budget 91 percent used, alert at 90 percent">
+                <div class="budget-meter__fill" style="width: 91%"></div>
+              </div>
+              <div class="budget-card__foot num">
+                <span>RM 182.00 of RM 200.00</span>
+                <span>RM 0.72 a day</span>
+              </div>
+            </div>
+
+            <!-- EMPTY -->
+            <div class="empty-box">
+              <div class="muted">No budgets this month</div>
+              <button type="button" class="btn btn--ghost">Add a budget</button>
+            </div>
+          </div>
+        </article>
+
+        <article id="state-budget-form" class="panel">
+          <p class="state-label">Budget form &amp; existing row actions</p>
+          <div class="panel-head">
+            <h3 class="h2">Set monthly budget</h3>
+          </div>
+
+          <div class="form-grid">
+            <div class="field">
+              <label for="bg-category">Category</label>
+              <select id="bg-category">
+                <option selected>Bills</option>
+                <option>Food</option>
+                <option>Transport</option>
+                <option>Entertainment</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label for="bg-month">Month</label>
+              <input id="bg-month" type="month" value="2026-12">
+            </div>
+
+            <div class="field">
+              <label for="bg-limit">Monthly limit</label>
+              <div class="field-prefix">
+                <span>RM</span>
+                <input id="bg-limit" type="text" value="200.00">
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="bg-alert">Alert at</label>
+              <div class="field-suffix">
+                <input id="bg-alert" type="number" min="1" max="100" value="90">
+                <span class="muted">%</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="form-actions">
+            <button type="button" class="btn btn--ink">Save</button>
+          </div>
+
+          <div style="margin-top: 16px; padding-top: 14px; border-top: 0.5px solid var(--hairline)">
+            <p class="state-label">Existing row with Edit &amp; Delete actions</p>
+            <div class="budget-card cat-transport">
+              <div class="budget-card__top">
+                <div class="budget-card__left">
+                  <span class="budget-icon" aria-hidden="true">
+                    <svg><use href="assets/icons.svg#i-bus"/></svg>
+                  </span>
+                  <span class="budget-name">Transport</span>
+                  <span class="pill pill--ok">on track</span>
+                </div>
+                <div class="budget-row-actions">
+                  <button type="button" class="text-btn">Edit</button>
+                  <button type="button" class="icon-action" aria-label="Delete budget">
+                    <svg aria-hidden="true"><use href="assets/icons.svg#i-trash"/></svg>
+                  </button>
+                </div>
+              </div>
+              <div class="budget-card__foot num">
+                <span>RM 30.00 of RM 120.00</span>
+                <span>RM 90.00 left</span>
+              </div>
+            </div>
+          </div>
+        </article>
+      </div>
+
+      <!-- State 6: New Account Form & Delete Account Confirm -->
+      <div class="states-pair">
+        <article id="state-new-account" class="panel">
+          <p class="state-label">New account form</p>
+          <div class="panel-head">
+            <h3 class="h2">New account</h3>
+          </div>
+
+          <div class="form-grid">
+            <div class="field">
+              <label for="ac-type">Type</label>
+              <select id="ac-type">
+                <option selected>Savings</option>
+                <option>Student e-wallet</option>
+                <option>USDT stablecoin</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label for="ac-id">Account id</label>
+              <input id="ac-id" type="text" value="A004">
+            </div>
+
+            <div class="field field--full">
+              <label for="ac-name">Name</label>
+              <input id="ac-name" type="text" value="Bank Islam Student Savings">
+            </div>
+
+            <div class="field">
+              <label for="ac-balance">Opening balance</label>
+              <div class="field-prefix">
+                <span>RM</span>
+                <input id="ac-balance" type="text" value="250.00">
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="ac-reserve">Reserve (Savings only)</label>
+              <div class="field-prefix">
+                <span>RM</span>
+                <input id="ac-reserve" type="text" value="50.00">
+              </div>
+            </div>
+          </div>
+
+          <div class="form-actions">
+            <button type="button" class="btn btn--ink">Create</button>
+          </div>
+        </article>
+
+        <div style="display: flex; flex-direction: column; gap: 16px">
+          <article class="panel">
+            <p class="state-label">Delete account confirmation</p>
+            <h3 class="h2" style="font-size: 19px">Delete USDT Stablecoin Wallet (A003)?</h3>
+            <p class="field-helper" style="margin-top: 6px">Removes A003 from accounts.txt. Balance RM 359.00 will no longer be counted in net worth.</p>
+            <div class="form-actions">
+              <button type="button" class="btn btn--ghost">Cancel</button>
+              <button type="button" class="btn btn--danger">Delete</button>
+            </div>
+          </article>
+
+          <!-- State 7: Empty Recent Transactions Panel -->
+          <article class="panel">
+            <p class="state-label">Empty recent transactions</p>
+            <div class="empty-box">
+              <div class="muted">Nothing recorded in December yet</div>
+              <button type="button" class="btn btn--brass">+ Add expense</button>
+            </div>
+          </article>
+
+          <!-- State 8: Negative Net Worth Header Variant -->
+          <article class="panel">
+            <p class="state-label">Negative net worth header variant</p>
+            <div class="neg-nw-mini on-ink">
+              <div class="nw-panel__head">
+                <span class="nw-eyebrow">NET WORTH</span>
+                <span class="nw-asof">as of 7 Dec 2026</span>
+              </div>
+              <div class="neg-nw-figure num">
+                <span class="nw-whole">-RM 42</span><span class="nw-cents">.10</span>
+              </div>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Shared Persistence Status Footer -->
+  <footer class="persist">
+    <p class="persist__info num">Saved 7 Dec 2026, 10:42 · 3 accounts · 21 transactions · 5 budgets · 2 loans · 2 payees</p>
+    <button type="button" class="persist__reload">
+      <svg aria-hidden="true"><use href="assets/icons.svg#i-refresh"/></svg>
+      <span>Reload from files</span>
+    </button>
+  </footer>
+</body>
+</html>

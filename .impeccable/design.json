@@ -1,0 +1,130 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-07T00:00:00Z",
+  "title": "Design System: Campus Ledger",
+  "extensions": {
+    "colorMeta": {
+      "header-band": { "role": "primary", "displayName": "Ink Band", "canonical": "#16233A", "tonalRamp": ["#0B1220", "#16233A", "#1F2F4C", "#34466A", "#5B6C8E", "#8E9BB8", "#C4CCDC", "#E8ECF3"] },
+      "brass-accent": { "role": "secondary", "displayName": "Brass Accent", "canonical": "#D9B76A", "tonalRamp": ["#5C4513", "#8A5A00", "#B8954A", "#D9B76A", "#E1C27A", "#EBD59E", "#F4E8C6", "#FAF4E3"] },
+      "ground": { "role": "neutral", "displayName": "Warm Stone Ground", "canonical": "#F1EFEA", "tonalRamp": ["#1A1F2E", "#6B6658", "#A8A292", "#D5CFC3", "#E4E0D6", "#ECE8DE", "#F1EFEA", "#FBFAF7"] },
+      "cat-food": { "role": "tertiary", "displayName": "Food Amber", "canonical": "#8A5A00", "tonalRamp": ["#8A5A00", "#C8811A", "#F7EBD0"] },
+      "cat-bills": { "role": "tertiary", "displayName": "Bills Blue", "canonical": "#1F3F95", "tonalRamp": ["#1F3F95", "#5B7FD6", "#E7ECF8"] },
+      "cat-transport": { "role": "tertiary", "displayName": "Transport Teal", "canonical": "#0E6A65", "tonalRamp": ["#0E6A65", "#3FB8AF", "#E3F0EE"] },
+      "cat-entertainment": { "role": "tertiary", "displayName": "Entertainment Plum", "canonical": "#6B2E7A", "tonalRamp": ["#6B2E7A", "#A06BAD", "#F0E4F3"] },
+      "income": { "role": "semantic", "displayName": "Income Green", "canonical": "#1E6B45", "tonalRamp": ["#1E6B45", "#9FDDB9", "#DFF1E6"] },
+      "danger": { "role": "semantic", "displayName": "Over-budget Red", "canonical": "#B23A28", "tonalRamp": ["#9B3121", "#B23A28", "#F2B8A8", "#FBEDEA"] }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Net worth figure", "purpose": "Ledger hero net worth only; cents at 32px in muted-on-ink." },
+      "headline": { "displayName": "Section heading", "purpose": "Page sections and panel titles." },
+      "title": { "displayName": "Sub-section", "purpose": "Forms, loans, sidebar titles." },
+      "body": { "displayName": "Body", "purpose": "Default reading text." },
+      "control": { "displayName": "Control", "purpose": "All buttons, inputs and selects at 16px." },
+      "caption": { "displayName": "Caption", "purpose": "Labels, sublines, table cells, helper text." }
+    },
+    "shadows": [
+      { "name": "receipt-dialog", "value": "0 18px 60px rgba(22, 35, 58, 0.28)", "purpose": "The only shadow; lifts the Add expense dialog over a 50% ink backdrop." },
+      { "name": "focus-halo", "value": "0 0 0 4px #D9B76A", "purpose": "Brass halo paired with a 2px ink outline on light surfaces." }
+    ],
+    "motion": [
+      { "name": "state-fade", "value": "0.15s background-color / transform", "purpose": "Button hover, switches, chevron rotation." },
+      { "name": "saved-row-flash", "value": "2.5s ease-out", "purpose": "New or edited transaction row fades from amber to cream." },
+      { "name": "reduced-motion", "value": "all animation and transition disabled", "purpose": "prefers-reduced-motion: reduce." }
+    ],
+    "breakpoints": [
+      { "name": "tablet", "value": "1024px" },
+      { "name": "mobile", "value": "760px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Ink Button",
+      "kind": "button",
+      "refersTo": "button-ink",
+      "description": "Primary action, 40px tall, 16px text.",
+      "html": "<button class=\"ds-btn-ink\">Save</button>",
+      "css": ".ds-btn-ink{height:40px;padding:0 16px;font-family:'EB Garamond',Georgia,serif;font-size:16px;font-weight:500;background:#16233A;color:#fff;border:1px solid #16233A;border-radius:8px;cursor:pointer;transition:background-color .15s}.ds-btn-ink:hover{background:#1F3152}.ds-btn-ink:focus-visible{outline:2px solid #16233A;outline-offset:2px;box-shadow:0 0 0 4px #D9B76A}.ds-btn-ink:disabled{opacity:.55;cursor:not-allowed}"
+    },
+    {
+      "name": "Brass Button",
+      "kind": "button",
+      "refersTo": "button-brass",
+      "description": "Single highlighted action, used on ink or as the header Add expense pill.",
+      "html": "<button class=\"ds-btn-brass\">+ Add expense</button>",
+      "css": ".ds-btn-brass{height:40px;padding:0 16px;font-family:'EB Garamond',Georgia,serif;font-size:16px;font-weight:600;background:#D9B76A;color:#16233A;border:1px solid #D9B76A;border-radius:8px;cursor:pointer;transition:background-color .15s}.ds-btn-brass:hover{background:#E1C27A}.ds-btn-brass:focus-visible{outline:2px solid #16233A;outline-offset:2px;box-shadow:0 0 0 4px #D9B76A}"
+    },
+    {
+      "name": "Text Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "40px field with a muted label above.",
+      "html": "<label class=\"ds-field\">Description<input class=\"ds-input\" placeholder=\"Lunch\"></label>",
+      "css": ".ds-field{display:flex;flex-direction:column;gap:4px;font-family:'EB Garamond',Georgia,serif;font-size:14px;color:#6B6658}.ds-input{height:40px;padding:0 12px;font-family:inherit;font-size:16px;color:#1A1F2E;background:#fff;border:1px solid #D5CFC3;border-radius:8px}.ds-input::placeholder{color:#6B6658}.ds-input:focus-visible{outline:2px solid #16233A;outline-offset:2px;box-shadow:0 0 0 4px #D9B76A}"
+    },
+    {
+      "name": "Tab",
+      "kind": "nav",
+      "refersTo": "appbar",
+      "description": "App bar tab on the ink band; active is white with a brass underline.",
+      "html": "<nav class=\"ds-bar\"><button class=\"ds-tab active\">Ledger</button><button class=\"ds-tab\">Assistant</button></nav>",
+      "css": ".ds-bar{display:flex;gap:22px;padding:16px 24px;background:#16233A;border-bottom:3px solid #B8954A}.ds-tab{background:none;border:0;border-bottom:2px solid transparent;padding:4px 0;font-family:'EB Garamond',Georgia,serif;font-size:17px;color:#A9B2C6;cursor:pointer}.ds-tab:hover{color:#fff}.ds-tab.active{color:#fff;font-weight:500;border-bottom-color:#D9B76A}.ds-tab:focus-visible{outline:2px solid #D9B76A;outline-offset:2px}"
+    },
+    {
+      "name": "Status Pill",
+      "kind": "chip",
+      "refersTo": "panel",
+      "description": "13px pill; near and over states fill with category or danger colour.",
+      "html": "<span class=\"ds-pill\">on track</span> <span class=\"ds-pill ds-pill-over\">over</span>",
+      "css": ".ds-pill{display:inline-flex;padding:1px 9px;border-radius:999px;font-family:'EB Garamond',Georgia,serif;font-size:13px;font-weight:500;background:#fff;color:#1E6B45;border:1px solid currentColor}.ds-pill-over{background:#B23A28;color:#fff;border-color:#B23A28}"
+    },
+    {
+      "name": "Bank Card",
+      "kind": "card",
+      "refersTo": "bank-card",
+      "description": "Account as a 1.7:1 card with a gold chip at left middle.",
+      "html": "<div class=\"ds-card\"><div class=\"ds-card-top\"><span>SAVINGS</span><span>ACC-01</span></div><div class=\"ds-card-mid\"><span class=\"ds-chip\"></span><span class=\"ds-bal\">RM 1,240.50</span></div><div class=\"ds-card-name\">Main savings</div></div>",
+      "css": ".ds-card{aspect-ratio:1.7;width:320px;display:grid;grid-template-rows:auto 1fr auto;padding:18px 20px;border-radius:14px;color:#fff;font-family:'EB Garamond',Georgia,serif;background-color:#1F3F95;background-image:linear-gradient(135deg,rgba(255,255,255,.1),transparent 60%)}.ds-card-top{display:flex;justify-content:space-between;font-size:13px}.ds-card-mid{display:flex;align-items:center;gap:12px}.ds-chip{width:36px;height:27px;border-radius:5px;background:#D9B76A;border:.5px solid #B8954A}.ds-bal{font-size:22px;font-weight:500;font-variant-numeric:lining-nums tabular-nums}.ds-card-name{font-size:15px;font-weight:500}"
+    },
+    {
+      "name": "Budget Card",
+      "kind": "custom",
+      "refersTo": "panel",
+      "description": "Category-tinted row with icon disc, left amount and threshold meter.",
+      "html": "<div class=\"ds-budget\"><div class=\"ds-budget-top\"><span>Food</span><span class=\"ds-left\">RM 120 left</span></div><div class=\"ds-meter\"><div class=\"ds-fill\"></div></div></div>",
+      "css": ".ds-budget{display:flex;flex-direction:column;gap:8px;padding:12px 14px;background:#F7EBD0;border:1px solid rgba(138,90,0,.25);border-radius:10px;font-family:'EB Garamond',Georgia,serif;width:320px}.ds-budget-top{display:flex;justify-content:space-between;font-size:17px;font-weight:500}.ds-left{font-size:21px;font-variant-numeric:lining-nums tabular-nums}.ds-meter{height:5px;border-radius:999px;background:#fff;overflow:hidden}.ds-fill{width:62%;height:100%;border-radius:999px;background:#8A5A00}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Wallet on the Desk",
+    "overview": "A student's money held as the objects they recognise: accounts are real bank cards, budgets are category-coloured prepaid rows, net worth sits in a lit ink header. One light theme, warm stone ground, ink navy, sparing brass, EB Garamond throughout. Calm density, hairline-bordered flat panels.",
+    "keyCharacteristics": [
+      "One serif face with lining tabular figures for every amount.",
+      "Ink header band with a 3px brass rule is the single dark anchor per page.",
+      "One category palette drives icons, budget rows, notices and the category chart.",
+      "Every form control is 40px tall with 16px text.",
+      "Flat surfaces separated by 0.5px hairlines."
+    ],
+    "rules": [
+      { "name": "The Brass Is Small Rule", "body": "Brass marks one thing at a time: the active tab, the one primary action on ink, a selected card. It is never a large fill on the light ground.", "section": "colors" },
+      { "name": "The One Palette Rule", "body": "A category has one colour pair everywhere. Do not introduce a second hue for the same category in a chart or badge.", "section": "colors" },
+      { "name": "The Lining Figures Rule", "body": "Every amount, balance, count and percentage uses lining-nums tabular-nums so columns align.", "section": "typography" },
+      { "name": "The Same Size Rule", "body": "Inputs, selects and buttons are 40px tall, 16px text, 8px radius; the pill-shaped header Add expense is the one 44px exception.", "section": "typography" },
+      { "name": "The Flat Surface Rule", "body": "Panels, cards and rows carry no shadow at rest or on hover; hover is a background tone shift.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do use the 40px / 16px / 8px control spec for every new input, select and button.",
+      "Do wrap amounts in .num.",
+      "Do colour any category-linked element through --cat-fg / --cat-bg.",
+      "Do keep brass accent on ink or on small marks; use brass-text-light for brass text on light ground.",
+      "Do keep the two-tone focus ring on light surfaces and brass outline on ink and card surfaces.",
+      "Do keep business logic out of the GUI: filtering, sorting, totals and rules come from the Java API; JS only formats and draws."
+    ],
+    "donts": [
+      "Don't add a dark theme or a second font family.",
+      "Don't add shadows to panels, cards or rows; the receipt dialog is the lone shadow.",
+      "Don't add grey KPI tiles or donut charts.",
+      "Don't hardcode a second palette for categories.",
+      "Don't reference external fonts, icon sets or URLs."
+    ]
+  }
+}
