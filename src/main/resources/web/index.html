@@ -145,6 +145,11 @@
           <div class="nw-figure num" id="nw-figure" aria-live="polite"><span class="nw-whole">Loading…</span></div>
           <div class="comp-bar" id="comp-bar" role="img" aria-label="Balance split by account type"></div>
           <div class="comp-legend" id="comp-legend"></div>
+          <div class="nw-daily-spend">
+            <div class="nw-daily-spend__top"><span>Safe to spend</span><button type="button" id="btn-view-bills" class="bills-link" aria-haspopup="dialog" aria-controls="bills-dialog">View bills <span class="bills-link__count" id="bills-upcoming-count" hidden></span></button></div>
+            <strong class="num" id="safe-to-spend-per-day" aria-live="polite">Loading…</strong>
+            <small>Based on this month’s budgets and cash after reserves and bills.</small>
+          </div>
         </section>
 
         <section class="header-panel flow-panel" aria-label="Cash flow for the selected month">
@@ -417,6 +422,7 @@
           <h2 class="bank-title" id="bank-title-bills">Pay a bill</h2>
           <p class="bank-sub">Pay one of seven billers from an account.</p>
           <form id="bill-form" class="bank-form">
+            <div id="bill-scheduled-context" class="bill-scheduled-context" role="status" aria-live="polite" hidden><span>Paying scheduled bill <strong id="bill-scheduled-name"></strong><small id="bill-scheduled-remaining"></small></span><button type="button" id="bill-scheduled-clear" class="bill-scheduled-clear">Clear link</button></div>
             <div class="bank-pair">
               <label class="bank-field">Biller
                 <select name="biller">
@@ -432,9 +438,10 @@
               <label class="bank-field">Bill account number <input name="billAccountNo" pattern="[0-9]{6,20}" inputmode="numeric" required placeholder="1234567890"></label>
             </div>
             <div class="bank-pair">
-              <label class="bank-field">Amount <span class="field-prefix"><span aria-hidden="true">RM</span><input name="amount" class="amount-input" type="number" step="0.01" min="0.01" required placeholder="85.40"></span></label>
+              <label class="bank-field">Amount <span class="field-prefix"><span aria-hidden="true">RM</span><input name="amount" id="bill-payment-amount" class="amount-input" type="number" step="0.01" min="0.01" required placeholder="85.40" aria-describedby="bill-scheduled-amount-help"></span></label>
               <label class="bank-field">Pay from <select name="accountId" class="account-select"><option value="">(no accounts)</option></select></label>
             </div>
+            <p id="bill-scheduled-amount-help" class="bill-scheduled-amount-help" hidden></p>
             <label class="checkbox-row"><input type="checkbox" name="allowOverBudget"> Force Override Budget Limit</label>
             <div class="bank-actions"><button type="submit" class="btn btn--brass">Pay bill</button></div>
           </form>
@@ -637,6 +644,44 @@
 
   </div>
 </section>
+
+<dialog id="bills-dialog" class="bills-dialog" aria-labelledby="bills-dialog-title">
+  <div class="bills-sheet">
+    <header class="bills-sheet__head">
+      <div><p class="bills-eyebrow" id="bills-month-label"></p><h2 id="bills-dialog-title">Upcoming bills</h2><p class="bills-sub">Review what’s due and manage recurring payments.</p></div>
+      <button type="button" class="bills-close" id="bills-close" aria-label="Close bills">×</button>
+    </header>
+    <div class="bills-sheet__body">
+      <section id="bills-list-view" aria-labelledby="bills-upcoming-heading">
+        <div class="bills-total"><div><span>Unpaid this month</span><small id="bills-total-caption">Loading bills…</small></div><strong class="num" id="bills-unpaid-total">—</strong></div>
+        <section class="bills-section" aria-labelledby="bills-upcoming-heading">
+          <div class="bills-section__head"><h3 id="bills-upcoming-heading">Upcoming payments</h3></div>
+          <div id="bills-occurrences" class="bills-list" aria-live="polite"><p class="muted">Loading…</p></div>
+        </section>
+        <section class="bills-section bills-schedules" aria-labelledby="bills-schedules-heading">
+          <div class="bills-section__head"><h3 id="bills-schedules-heading">Schedules</h3></div>
+          <div id="bills-schedules-list" class="bills-list" aria-live="polite"><p class="muted">Loading…</p></div>
+        </section>
+      </section>
+      <section id="bills-form-view" hidden aria-labelledby="bills-form-title">
+        <button type="button" id="bills-back" class="bills-back">‹ <span>Back to bills</span></button>
+        <h3 id="bills-form-title" class="bills-form-title">Schedule a bill</h3>
+        <p class="bills-form-sub">Add a reminder for a one-time or monthly payment.</p>
+        <form id="bills-form" class="bills-form" data-mode="create">
+          <label>Biller or service<input id="bill-name" name="name" required maxlength="100" placeholder="Internet"></label>
+          <div class="bills-form__row">
+            <label>Amount<input id="bill-amount" name="amount" type="number" inputmode="decimal" min="0.01" step="0.01" required placeholder="69.00"></label>
+            <label>Next due date<input id="bill-due-date" name="dueDate" type="date" required></label>
+          </div>
+          <label>Recurrence<select id="bill-recurrence" name="recurrence"><option value="MONTHLY">Monthly</option><option value="ONCE">One time</option></select></label>
+          <p id="bills-form-error" class="bills-form-error" role="alert"></p>
+          <div class="bills-form__actions"><button type="button" class="btn btn--ghost" id="bills-form-cancel">Cancel</button><button type="submit" class="btn btn--brass" id="bills-form-submit">Save schedule</button></div>
+        </form>
+      </section>
+    </div>
+    <footer class="bills-sheet__foot" id="bills-list-actions"><button type="button" id="btn-schedule-bill" class="btn btn--ink">＋ Schedule a bill</button></footer>
+  </div>
+</dialog>
 
 <dialog id="receipt" aria-labelledby="tx-form-title">
 <form id="tx-form" data-mode="create">

@@ -4,6 +4,8 @@ import my.um.fop.exception.DuplicateAccountException;
 import my.um.fop.exception.FinanceException;
 import my.um.fop.model.Account;
 import my.um.fop.model.Budget;
+import my.um.fop.model.Bill;
+import my.um.fop.model.BillPaymentLink;
 import my.um.fop.model.Loan;
 import my.um.fop.model.Payee;
 import my.um.fop.model.Transaction;
@@ -14,6 +16,8 @@ public final class LedgerState {
     public final RecordTable<Budget> budgets = new RecordTable<>(Budget[]::new);
     public final RecordTable<Loan> loans = new RecordTable<>(Loan[]::new);
     public final RecordTable<Payee> payees = new RecordTable<>(Payee[]::new);
+    public final RecordTable<Bill> bills = new RecordTable<>(Bill[]::new);
+    public final RecordTable<BillPaymentLink> billLinks = new RecordTable<>(BillPaymentLink[]::new);
 
     /** Accounts and loans have mutable fields. A failed edit cannot affect the committed ledger. */
     public LedgerState copy() {
@@ -26,6 +30,8 @@ public final class LedgerState {
         for (int i = 0; i < budgets.size(); i++) copy.budgets.add(budgets.at(i));
         for (int i = 0; i < loans.size(); i++) copy.loans.add(loans.at(i).snapshot());
         for (int i = 0; i < payees.size(); i++) copy.payees.add(payees.at(i));
+        for (int i = 0; i < bills.size(); i++) copy.bills.add(bills.at(i));
+        for (int i = 0; i < billLinks.size(); i++) copy.billLinks.add(billLinks.at(i));
         return copy;
     }
 

@@ -64,6 +64,12 @@ public final class FinanceHandler implements HttpHandler {
         String action = parts.length == 5 ? parts[4] : null;
         if ("".equals(id) || "".equals(action)) throw new FinanceException(404, "Missing record ID.");
         switch (parts[2]) {
+            case "bills" -> {
+                if (id == null && method.equals("GET")) return ledger.list("bills");
+                if (id == null && method.equals("POST")) return ledger.edit("createBill", null, input(exchange));
+                if (id != null && action == null && method.equals("PUT")) return ledger.edit("updateBill", id, input(exchange));
+                if (id != null && action == null && method.equals("DELETE")) return ledger.edit("deleteBill", id, null);
+            }
             case "accounts" -> {
                 if (id == null && method.equals("GET")) return ledger.list("accounts");
                 if (id == null && method.equals("POST")) return ledger.edit("createAccount", null, input(exchange));
