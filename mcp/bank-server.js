@@ -52,7 +52,7 @@ serve("malaysian-bank", [
   tool("list_scheduled_bills", "List schedules and unpaid occurrences with their billId, dueDate and unpaidAmount before paying a scheduled bill.", {}, [],
     () => ({ method: "GET", path: "/api/bills" })),
   tool("pay_bill", "For a scheduled bill, use list_scheduled_bills and pass its scheduledBillId and scheduledDueDate to record the payment. For an unscheduled utility bill, supply biller and billAccountNo. Use allowOverBudget only for an explicitly requested override.", {
-    accountId: id, biller: choices("TNB", "AIR_SELANGOR", "UNIFI", "MAXIS", "CELCOM", "DIGI", "ASTRO"),
+    accountId: id, biller: choices("TNB", "AIR_SELANGOR", "MAXIS", "CELCOMDIGI", "UMOBILE", "UNIFI", "ASTRO", "CELCOM", "DIGI"),
     billAccountNo: string, scheduledBillId: id, scheduledDueDate: { type: "string", description: "Occurrence dueDate in YYYY-MM-DD format." },
     amount: money, date, allowOverBudget: { type: "boolean" },
   }, ["accountId", "amount"],

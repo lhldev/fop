@@ -9,6 +9,7 @@ import java.security.MessageDigest;
 import java.time.Instant;
 import java.time.DateTimeException;
 import my.um.fop.exception.FinanceException;
+import my.um.fop.service.BillerDirectory;
 import my.um.fop.service.DuitNowDirectory;
 import my.um.fop.service.LedgerService;
 import my.um.fop.util.FinanceInput;
@@ -102,6 +103,7 @@ public final class FinanceHandler implements HttpHandler {
                 if ("bill".equals(id) && method.equals("POST")) return ledger.edit("payBill", null, input(exchange));
                 if ("duitnow".equals(id) && method.equals("POST")) return ledger.edit("duitNowTransfer", null, input(exchange));
                 if ("duitnow-banks".equals(id) && method.equals("GET")) return DuitNowDirectory.banksJson();
+                if ("billers".equals(id) && method.equals("GET")) return BillerDirectory.billersJson();
                 if ("duitnow-check".equals(id) && method.equals("POST")) {
                     FinanceInput f = input(exchange);
                     return DuitNowDirectory.checkJson(f.get("proxyType"), f.get("proxyValue"), f.get("bankName"));
@@ -111,6 +113,11 @@ public final class FinanceHandler implements HttpHandler {
                 if (id == null && method.equals("GET")) return ledger.list("payees");
                 if (id == null && method.equals("POST")) return ledger.edit("addPayee", null, input(exchange));
                 if (id != null && method.equals("DELETE")) return ledger.edit("deletePayee", id, null);
+            }
+            case "saved-bills" -> {
+                if (id == null && method.equals("GET")) return ledger.list("savedBills");
+                if (id == null && method.equals("POST")) return ledger.edit("addSavedBill", null, input(exchange));
+                if (id != null && method.equals("DELETE")) return ledger.edit("deleteSavedBill", id, null);
             }
             case "loans" -> {
                 if (id == null && method.equals("GET")) return ledger.list("loans");

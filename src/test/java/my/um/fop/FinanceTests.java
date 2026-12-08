@@ -79,6 +79,8 @@ final class FinanceTests {
         checkSameDateEntryOrder();
         checkScheduledBills();
         checkPaidBillEdits();
+        checkSavedBills();
+        checkSavedBillStoreUpgrade();
     }
 
     private static void checkScheduledBills() throws IOException {
@@ -98,7 +100,7 @@ final class FinanceTests {
             String daily = new BigDecimal("60").divide(days, 2, RoundingMode.DOWN).toPlainString();
             assert ledger.summary("").contains("\"safeToSpendPerDay\":\"" + daily + "\"");
 
-            String paymentFields = "\"accountId\":\"wallet\",\"biller\":\"UNIFI\",\"billAccountNo\":\"123456\","
+            String paymentFields = "\"accountId\":\"wallet\",\"biller\":\"UNIFI\",\"billAccountNo\":\"1000234567\","
                 + "\"scheduledBillId\":\"" + billId + "\",\"scheduledDueDate\":\"" + dueDate + "\"";
             String partial = ledger.edit("payBill", null, new FinanceInput("{\"id\":\"partial\",\"amount\":\"15.00\"," + paymentFields + "}"));
             assert partial.contains("\"extraField\":\"Internet\"");
@@ -190,6 +192,127 @@ final class FinanceTests {
             assert renamed.contains("\"lastMonth\":\"" + last + "\"");
             assert renamed.contains("\"amount\":\"100.00\"");
             assert renamed.substring(renamed.indexOf("\"unpaidTotal\"")).equals(total);
+        } finally {
+            deleteTree(dir);
+        }
+    }
+
+    private static void checkSavedBills() throws IOException {
+        File dir = Files.createTempDirectory("fop-saved-bills-").toFile();
+        try {
+            try {
+                my.um.fop.service.BillerDirectory.validateAccount("TNB", "22001234567");
+                throw new AssertionError("An 11-digit TNB account must be rejected.");
+            } catch (IllegalArgumentException expected) { }
+            assert "220012345678".equals(my.um.fop.service.BillerDirectory.validateAccount("TNB", "220012345678"));
+            assert "0123456789".equals(my.um.fop.service.BillerDirectory.validateAccount("MAXIS", "012-345 6789"));
+            try {
+                my.um.fop.service.BillerDirectory.validateAccount("MAXIS", "12345");
+                throw new AssertionError("A short Maxis number must be rejected.");
+            } catch (IllegalArgumentException expected) { }
+            assert "CELCOMDIGI".equals(my.um.fop.service.BillerDirectory.code("celcom"));
+            assert "CELCOMDIGI".equals(my.um.fop.service.BillerDirectory.code("DIGI"));
+            try {
+                my.um.fop.service.BillerDirectory.code("NOPE");
+                throw new AssertionError("An unknown biller must be rejected.");
+            } catch (IllegalArgumentException expected) { }
+            LedgerService ledger = new LedgerService(dir);
+            account(ledger, "STUDENT_EWALLET", "wallet", "100.00");
+            String saved = ledger.edit("addSavedBill", null, new FinanceInput(
+                "{\"id\":\"sb1\",\"biller\":\"TNB\",\"accountNo\":\"220012345678\",\"nickname\":\"Home\"}"));
+            assert saved.contains("\"nickname\":\"Home\"");
+            String paid = ledger.edit("payBill", null, new FinanceInput(
+                "{\"accountId\":\"wallet\",\"savedBillId\":\"sb1\",\"amount\":\"5.00\",\"date\":\"2026-11-15\",\"allowOverBudget\":true}"));
+            assert paid.contains("TNB · 220012345678");
+            try {
+                ledger.edit("addSavedBill", null, new FinanceInput(
+                    "{\"biller\":\"TNB\",\"accountNo\":\"220012345678\",\"nickname\":\"Office\"}"));
+                throw new AssertionError("A duplicate biller and account must be rejected.");
+            } catch (FinanceException expected) {
+                assert expected.status == 409;
+            }
+            try {
+                ledger.edit("addSavedBill", null, new FinanceInput(
+                    "{\"biller\":\"ASTRO\",\"accountNo\":\"0812345678\",\"nickname\":\"a|b\"}"));
+                throw new AssertionError("A nickname containing a pipe must be rejected.");
+            } catch (IllegalArgumentException expected) { }
+            try {
+                ledger.edit("addSavedBill", null, new FinanceInput(
+                    "{\"biller\":\"ASTRO\",\"accountNo\":\"0812345678\",\"nickname\":\"a\\u0000b\"}"));
+                throw new AssertionError("A nickname containing a NUL must be rejected.");
+            } catch (IllegalArgumentException expected) { }
+            try {
+                ledger.edit("addSavedBill", null, new FinanceInput(
+                    "{\"biller\":\"ASTRO\",\"accountNo\":\"0812345678\",\"nickname\":\"a\\ud800b\"}"));
+                throw new AssertionError("A nickname containing a lone surrogate must be rejected.");
+            } catch (IllegalArgumentException expected) { }
+            String nick41 = "";
+            for (int i = 0; i < 41; i++) nick41 += "x";
+            try {
+                ledger.edit("addSavedBill", null, new FinanceInput(
+                    "{\"biller\":\"ASTRO\",\"accountNo\":\"0812345678\",\"nickname\":\"" + nick41 + "\"}"));
+                throw new AssertionError("A 41-character nickname must be rejected.");
+            } catch (IllegalArgumentException expected) { }
+            String maxis = ledger.edit("addSavedBill", null, new FinanceInput(
+                "{\"id\":\"sb2\",\"biller\":\"MAXIS\",\"accountNo\":\"+60 12-345 6789\"}"));
+            assert maxis.contains("MAXIS");
+            try {
+                ledger.edit("addSavedBill", null, new FinanceInput(
+                    "{\"id\":\"sb3\",\"biller\":\"MAXIS\",\"accountNo\":\"0123456789\"}"));
+                throw new AssertionError("A duplicate Maxis account must be rejected.");
+            } catch (FinanceException expected) {
+                assert expected.status == 409;
+            }
+            String reloaded = new LedgerService(dir).list("savedBills");
+            assert reloaded.contains("sb1") && reloaded.contains("Home");
+            ledger = new LedgerService(dir);
+            ledger.edit("deleteSavedBill", "sb1", null);
+            assert !new LedgerService(dir).list("savedBills").contains("sb1");
+        } finally {
+            deleteTree(dir);
+        }
+    }
+
+    private static void expectCorruptSavedBills(File dir, String content) throws IOException {
+        Files.writeString(new File(dir, "savedbills.txt").toPath(), content, StandardCharsets.UTF_8);
+        try {
+            new LedgerService(dir).list("savedBills");
+            throw new AssertionError("A corrupt saved bill line must be rejected.");
+        } catch (CorruptedDataFileException expected) {
+            assert expected.getMessage().contains("savedbills.txt");
+        }
+    }
+
+    private static void checkSavedBillStoreUpgrade() throws IOException {
+        File dir = Files.createTempDirectory("fop-saved-bill-upgrade-").toFile();
+        try {
+            Files.writeString(new File(dir, ".finance-v2").toPath(), "", StandardCharsets.UTF_8);
+            Files.writeString(new File(dir, ".finance-bills").toPath(), "", StandardCharsets.UTF_8);
+            Files.writeString(new File(dir, "accounts.txt").toPath(), "STUDENT_EWALLET|w|Wallet|100.00|\n", StandardCharsets.UTF_8);
+            Files.writeString(new File(dir, "transactions.txt").toPath(), "", StandardCharsets.UTF_8);
+            Files.writeString(new File(dir, "budgets.txt").toPath(), "", StandardCharsets.UTF_8);
+            Files.writeString(new File(dir, "loans.txt").toPath(), "", StandardCharsets.UTF_8);
+            Files.writeString(new File(dir, "payees.txt").toPath(), "", StandardCharsets.UTF_8);
+            Files.writeString(new File(dir, "bills.txt").toPath(), "", StandardCharsets.UTF_8);
+            Files.writeString(new File(dir, "payments.txt").toPath(), "", StandardCharsets.UTF_8);
+            assert !new File(dir, "savedbills.txt").exists();
+            LedgerService ledger = new LedgerService(dir);
+            assert "[]".equals(ledger.list("savedBills"));
+            ledger.edit("addSavedBill", null, new FinanceInput("{\"biller\":\"ASTRO\",\"accountNo\":\"0812345678\"}"));
+            assert new File(dir, "savedbills.txt").isFile();
+            assert new File(dir, ".finance-savedbills").isFile();
+            assert new LedgerService(dir).list("savedBills").contains("0812345678");
+            Files.writeString(new File(dir, "savedbills.txt").toPath(), "SAVEDBILL|x|TNB|123|\n", StandardCharsets.UTF_8);
+            try {
+                new LedgerService(dir).list("savedBills");
+                throw new AssertionError("A corrupt saved bill line must be rejected.");
+            } catch (CorruptedDataFileException expected) {
+                assert expected.getMessage().contains("savedbills.txt");
+            }
+            expectCorruptSavedBills(dir, "PAYEE|x|TNB|220012345678|\n");
+            expectCorruptSavedBills(dir, "SAVEDBILL|x|TNB|220012345678\n");
+            expectCorruptSavedBills(dir, "SAVEDBILL|x|NOPE|220012345678|\n");
+            expectCorruptSavedBills(dir, "SAVEDBILL|x|TNB|220012345678|\nSAVEDBILL|x|ASTRO|0812345678|\n");
         } finally {
             deleteTree(dir);
         }
@@ -366,7 +489,7 @@ final class FinanceTests {
             account(ledger, "SAVINGS", "a", "100.00");
             Locale.setDefault(Locale.forLanguageTag("tr-TR"));
             String paid = ledger.edit("payBill", null, new FinanceInput(
-                "{\"accountId\":\"a\",\"biller\":\"air_selangor\",\"billAccountNo\":\"123456\",\"amount\":\"10.00\",\"date\":\"2026-11-15\",\"allowOverBudget\":true}"));
+                "{\"accountId\":\"a\",\"biller\":\"air_selangor\",\"billAccountNo\":\"3000123456\",\"amount\":\"10.00\",\"date\":\"2026-11-15\",\"allowOverBudget\":true}"));
             assert paid.contains("AIR_SELANGOR");
         } finally {
             Locale.setDefault(previous);
@@ -551,7 +674,7 @@ final class FinanceTests {
                 "{\"type\":\"SAVINGS\",\"id\":\"s1\",\"name\":\"Demo\",\"balance\":\"500.00\",\"extraField\":\"\"}"));
             ledger.edit("createBudget", null, new FinanceInput(
                 "{\"id\":\"b-bills\",\"category\":\"Bills\",\"monthlyLimit\":\"50.00\",\"alertThresholdPct\":\"80\",\"month\":\"2026-11\"}"));
-            String bill = "{\"accountId\":\"s1\",\"biller\":\"TNB\",\"billAccountNo\":\"123456\",\"amount\":\"80.00\",\"date\":\"2026-11-15\"";
+            String bill = "{\"accountId\":\"s1\",\"biller\":\"TNB\",\"billAccountNo\":\"220012345678\",\"amount\":\"80.00\",\"date\":\"2026-11-15\"";
             try {
                 ledger.edit("payBill", null, new FinanceInput(bill + "}"));
                 throw new AssertionError("A bill over the budget must be rejected without an override.");

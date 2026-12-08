@@ -8,6 +8,7 @@ import my.um.fop.model.Budget;
 import my.um.fop.model.Loan;
 import my.um.fop.model.Payee;
 import my.um.fop.model.Transaction;
+import my.um.fop.service.BillerDirectory;
 import my.um.fop.service.DuitNowDirectory;
 import my.um.fop.service.LedgerService;
 import my.um.fop.util.Json;
@@ -19,7 +20,7 @@ import my.um.fop.util.Json;
  */
 public class CustomerMenu {
     private static final String[] ACCOUNT_TYPES = {"SAVINGS", "STUDENT_EWALLET", "STABLECOIN"};
-    private static final String[] BILLERS = {"TNB", "AIR_SELANGOR", "UNIFI", "MAXIS", "CELCOM", "DIGI", "ASTRO"};
+    private static final String[] BILLERS = BillerDirectory.codes();
     private static final String[] PROXY_TYPES = {"MOBILE", "NRIC", "ACCOUNT"};
     private static final String[] LOAN_TYPES = {"PERSONAL", "STUDY", "CAR"};
     private static final String[] SORT_FIELDS = {"date", "amount"};
@@ -210,11 +211,15 @@ public class CustomerMenu {
         String biller = menu.readChoice("Biller: ", BILLERS);
         String billNo;
         while (true) {
-            billNo = menu.readLine("Bill account number (6-20 digits): ");
-            if (billNo.matches("[0-9]{6,20}")) {
+            String line = menu.readLine(BillerDirectory.label(biller)
+                + ("MOBILE".equals(BillerDirectory.kind(biller)) ? " mobile number (" : " account number (")
+                + BillerDirectory.hint(biller) + "): ");
+            try {
+                billNo = BillerDirectory.validateAccount(biller, line);
                 break;
+            } catch (IllegalArgumentException e) {
+                System.out.println(e.getMessage());
             }
-            System.out.println("The bill account number must be 6 to 20 digits.");
         }
         String amount = menu.readMoney("Amount: ");
         boolean override = askOverride();

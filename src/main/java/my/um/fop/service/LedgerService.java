@@ -20,6 +20,7 @@ import my.um.fop.model.Bill;
 import my.um.fop.model.FinanceFields;
 import my.um.fop.model.Loan;
 import my.um.fop.model.Payee;
+import my.um.fop.model.SavedBill;
 import my.um.fop.model.Transaction;
 import my.um.fop.repository.LedgerState;
 import my.um.fop.repository.LedgerStore;
@@ -195,6 +196,7 @@ public final class LedgerService {
             case "budgets" -> state.budgets.toJson();
             case "loans" -> state.loans.toJson();
             case "payees" -> state.payees.toJson();
+            case "savedBills" -> state.savedBills.toJson();
             case "summary" -> new AnalyticsService(state).summary();
             case "bills" -> new BillSchedule(state).json(YearMonth.from(BillSchedule.today()));
             default -> throw new IllegalArgumentException("Unknown financial table.");
@@ -208,6 +210,7 @@ public final class LedgerService {
             case "transactions" -> state.transactions.require(id).toJson();
             case "loans" -> state.loans.require(id).toJson();
             case "payees" -> state.payees.require(id).toJson();
+            case "savedBills" -> state.savedBills.require(id).toJson();
             default -> throw new IllegalArgumentException("Unknown financial table.");
         };
     }
@@ -592,11 +595,20 @@ public final class LedgerService {
                     reference = description;
                     scheduledDueDate = FinanceFields.required(scheduledDueDate, "scheduledDueDate");
                 } else {
-                    String billerCode = biller(fields.get("biller"));
+                    String savedBillId = fields.get("savedBillId");
+                    String billerCode;
+                    String accountNo;
+                    if (savedBillId != null && !savedBillId.isBlank()) {
+                        SavedBill saved = draft.savedBills.require(FinanceFields.id(savedBillId));
+                        billerCode = saved.biller;
+                        accountNo = saved.accountNo;
+                    } else {
+                        billerCode = BillerDirectory.code(fields.get("biller"));
+                        accountNo = BillerDirectory.validateAccount(billerCode,
+                            FinanceFields.required(fields.get("billAccountNo"), "billAccountNo"));
+                    }
                     description = billerCode + " bill";
-                    reference = FinanceFields.required(fields.get("billAccountNo"), "billAccountNo").trim();
-                    if (!reference.matches("[0-9]{6,20}")) throw new IllegalArgumentException("Bill account number must be 6-20 digits.");
-                    reference = billerLabel(billerCode) + " · " + reference;
+                    reference = BillerDirectory.label(billerCode) + " · " + accountNo;
                 }
                 String paymentDate = fields.get("date");
                 Account account = draft.accounts.require(fields.get("accountId"));
@@ -625,6 +637,17 @@ public final class LedgerService {
             case "deletePayee" -> {
                 draft.payees.require(id);
                 draft.payees.remove(id);
+                result = deleted(id);
+            }
+            case "addSavedBill" -> {
+                SavedBill bill = new SavedBill(idOrNew(fields.get("id")), fields.get("biller"),
+                    fields.get("accountNo"), fields.get("nickname"));
+                draft.addSavedBill(bill);
+                result = bill.toJson();
+            }
+            case "deleteSavedBill" -> {
+                draft.savedBills.require(id);
+                draft.savedBills.remove(id);
                 result = deleted(id);
             }
             case "duitNowTransfer" -> {
@@ -713,19 +736,6 @@ public final class LedgerService {
 
     private static String dateOrToday(String date) { return date == null ? LocalDate.now().toString() : date; }
 
-    /** Display name of a biller code, used as the payment's recipient text. */
-    private static String billerLabel(String code) {
-        return switch (code) {
-            case "AIR_SELANGOR" -> "Air Selangor";
-            case "UNIFI" -> "Unifi";
-            case "MAXIS" -> "Maxis";
-            case "CELCOM" -> "Celcom";
-            case "DIGI" -> "Digi";
-            case "ASTRO" -> "Astro";
-            default -> code; // TNB
-        };
-    }
-
     /** Canonical uppercase proxy type (MOBILE/NRIC/ACCOUNT). */
     private static String proxyUppercase(String type) {
         return type == null ? "" : type.trim().toUpperCase(Locale.ROOT);
@@ -737,15 +747,6 @@ public final class LedgerService {
             case "MOBILE" -> "Mobile";
             case "NRIC" -> "NRIC";
             default -> "Account";
-        };
-    }
-
-    /** The billers the mock bank accepts payments for. */
-    private static String biller(String biller) {
-        String code = biller == null ? "" : biller.trim().toUpperCase(Locale.ROOT);
-        return switch (code) {
-            case "TNB", "AIR_SELANGOR", "UNIFI", "MAXIS", "CELCOM", "DIGI", "ASTRO" -> code;
-            default -> throw new IllegalArgumentException("Unknown biller: " + biller);
         };
     }
 

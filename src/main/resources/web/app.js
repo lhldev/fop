@@ -283,9 +283,12 @@ async function refreshPersistence() {
   const t = $("persistence-status-text");
   try {
     const s = await api("GET", "/api/system/persistence-status");
-    const counts = ["account", "transaction", "budget", "loan", "payee"]
+    const counts = ["account", "transaction", "budget", "loan", "payee", "savedBill"]
       .filter((k) => s[k + "s"] != null)
-      .map((k) => s[k + "s"] + " " + (Number(s[k + "s"]) === 1 ? k : k + "s"));
+      .map((k) => {
+        const one = k === "savedBill" ? "saved bill" : k;
+        return s[k + "s"] + " " + (Number(s[k + "s"]) === 1 ? one : one + "s");
+      });
     const saved = fmtStamp(s.lastSave || s.lastSaveTime);
     const loaded = fmtStamp(s.lastLoad);
     const head = saved ? "Saved " + saved : (loaded ? "Loaded " + loaded : "Not saved yet");
@@ -331,7 +334,7 @@ document.querySelectorAll(".tab-btn").forEach((btn) => {
    leaves no tab selected but keeps Overview reachable in the roving order. */
 function selectTab(name) {
   const page = PAGE_KEYS.includes(name) ? name : "viz";
-  if (page !== "banking") clearScheduledBillPayment();
+  if (page !== "banking") { clearScheduledBillPayment(); closeAddBill(); }
   try { sessionStorage.setItem("campus-tab", page); } catch (_) {}
   document.body.dataset.tab = page;
   const menuPage = !TAB_ORDER.includes(page);
@@ -2210,7 +2213,8 @@ function startScheduledBillPayment(occurrence) {
 
 function setUtilityFieldsVisible(visible) {
   $("utility-bill-fields").hidden = !visible;
-  $("bill-form").querySelectorAll('input[name="biller"]').forEach((r) => { r.disabled = !visible; });
+  $("bill-form").querySelectorAll('input[name="savedBill"]').forEach((r) => { r.disabled = !visible; });
+  if (!visible) closeAddBill();
 }
 
 function clearScheduledBillPayment() {
@@ -2775,7 +2779,7 @@ function setBankingTask(task) {
   sel.dispatchEvent(new Event("change", { bubbles: true }));
 }
 function applyBankingTask(task) {
-  if (task !== "bills") clearScheduledBillPayment();
+  if (task !== "bills") { clearScheduledBillPayment(); closeAddBill(); }
   document.querySelectorAll("[data-banking-task]").forEach((panel) => {
     panel.hidden = panel.dataset.bankingTask !== task;
   });
@@ -2821,6 +2825,206 @@ async function refreshPayees() {
     renderPayees();
   } catch (e) {}
 }
+
+/* ---------- saved bills (utility billers) ---------- */
+let billersCache = null;
+let savedBillsCache = [];
+let pendingSavedBillId = "";
+let savedBillJustAdded = false;
+let billerPickerRendered = false;
+
+async function ensureBillers() {
+  if (billersCache) return billersCache;
+  const data = await api("GET", "/api/payments/billers");
+  billersCache = Array.isArray(data && data.billers) ? data.billers : [];
+  return billersCache;
+}
+
+async function refreshSavedBills() {
+  try {
+    const list = await api("GET", "/api/saved-bills");
+    savedBillsCache = Array.isArray(list) ? list : [];
+  } catch (e) {
+    savedBillsCache = [];
+    renderSavedBills();
+    return;
+  }
+  renderSavedBills();
+}
+
+const billerByCode = (code) => (billersCache || []).find((b) => b.code === code) || null;
+
+/* Biller logo avatar, same markup and 404 fallback as bankAvatar: initials sit under the image. */
+const billerAvatar = (label, logo) => {
+  const parts = String(label || "").trim().split(/\s+/).filter(Boolean);
+  const first = parts.length ? (Array.from(parts[0])[0] || "") : "";
+  const second = parts.length > 1 ? (Array.from(parts[1])[0] || "") : "";
+  const initials = esc(((first + second) || "?").toUpperCase());
+  const src = logo ? String(logo) : "";
+  if (!src) return '<span class="avatar avatar--bank" aria-hidden="true">' + initials + "</span>";
+  return '<span class="avatar avatar--bank" aria-hidden="true">' + initials +
+    '<img class="bank-logo" src="' + esc(src) + '" alt="" loading="lazy"></span>';
+};
+
+function renderSavedBills() {
+  const wrap = $("saved-bills");
+  const empty = $("saved-bills-empty");
+  if (!wrap) return;
+  const prev = wrap.querySelector('input[name="savedBill"]:checked');
+  const prevId = prev ? String(prev.value) : "";
+  const wanted = pendingSavedBillId;
+  pendingSavedBillId = "";
+  wrap.innerHTML = "";
+  if (!savedBillsCache.length) {
+    if (empty) empty.hidden = false;
+    return;
+  }
+  if (empty) empty.hidden = true;
+  let targetId = "";
+  if (wanted && savedBillsCache.some((b) => String(b.id) === wanted)) targetId = wanted;
+  else if (prevId && savedBillsCache.some((b) => String(b.id) === prevId)) targetId = prevId;
+  else targetId = String(savedBillsCache[0].id);
+  const disabled = !!scheduledPaymentContext;
+  savedBillsCache.forEach((b) => {
+    const id = String(b.id);
+    const name = b.nickname || b.billerLabel;
+    const sub = b.billerLabel + " \u00b7 " + b.accountNo;
+    const row = el("div", { class: "payee-row saved-bill-row" });
+    row.innerHTML =
+      '<label class="payee-row__pick">' +
+      '<input type="radio" name="savedBill" value="' + esc(id) + '"' + (id === targetId ? " checked" : "") + (disabled ? " disabled" : "") + '>' +
+      billerAvatar(b.billerLabel, b.logo) +
+      '<span class="payee-row__body">' +
+      '<span class="payee-row__name ellipsis" title="' + esc(name) + '">' + esc(name) + '</span>' +
+      '<span class="payee-row__sub ellipsis" title="' + esc(sub) + '">' + esc(sub) + '</span>' +
+      '</span>' +
+      '<span class="payee-row__check" aria-hidden="true"><svg class="i"><use href="icons.svg#i-check"/></svg></span>' +
+      '</label>';
+    const del = el("button", { class: "icon-btn", type: "button", "aria-label": "Delete " + name, title: "Delete " + name });
+    del.setAttribute("data-delete-saved-bill", id);
+    del.innerHTML = ico("trash");
+    row.appendChild(del);
+    wrap.appendChild(row);
+  });
+}
+
+function renderBillerPicker() {
+  const wrap = $("biller-picker");
+  if (!wrap) return;
+  wrap.innerHTML = "";
+  const seen = [];
+  (billersCache || []).forEach((b) => {
+    if (!seen.includes(b.group)) {
+      seen.push(b.group);
+      wrap.appendChild(el("h3", { class: "biller-group" }, String(b.group || "")));
+    }
+    const row = el("label", { class: "payee-row" });
+    row.innerHTML =
+      '<input type="radio" name="biller" value="' + esc(b.code) + '">' +
+      billerAvatar(b.label, b.logo) +
+      '<span class="payee-row__body"><span class="payee-row__name">' + esc(b.label) + '</span></span>' +
+      '<span class="payee-row__check" aria-hidden="true"><svg class="i"><use href="icons.svg#i-check"/></svg></span>';
+    wrap.appendChild(row);
+  });
+}
+
+function syncSavedBillField() {
+  const form = $("saved-bill-form");
+  if (!form) return;
+  const picked = form.querySelector('input[name="biller"]:checked');
+  const biller = picked ? billerByCode(picked.value) : null;
+  const mobile = !!(biller && String(biller.kind) === "MOBILE");
+  const label = $("saved-bill-account-label");
+  const input = $("saved-bill-account");
+  const hint = $("saved-bill-hint");
+  if (label) label.textContent = mobile ? "Mobile number" : "Account number";
+  if (input) input.setAttribute("inputmode", mobile ? "tel" : "numeric");
+  if (hint) hint.textContent = biller ? String(biller.hint || "") : "";
+}
+
+async function openAddBill() {
+  try { await ensureBillers(); } catch (e) { return; }
+  if (!billerPickerRendered) { renderBillerPicker(); billerPickerRendered = true; }
+  const form = $("saved-bill-form");
+  if (form) form.reset();
+  const first = form ? form.querySelector('input[name="biller"]') : null;
+  if (first) first.checked = true;
+  syncSavedBillField();
+  $("bill-form").hidden = true;
+  $("add-bill").hidden = false;
+  if (first) first.focus();
+}
+
+function closeAddBill(focusAddBtn) {
+  const add = $("add-bill");
+  const form = $("saved-bill-form");
+  if (form) form.reset();
+  if (add) add.hidden = true;
+  const billForm = $("bill-form");
+  if (billForm) billForm.hidden = false;
+  if (focusAddBtn) { const btn = $("btn-add-bill"); if (btn) btn.focus(); }
+}
+
+(() => {
+  const wrap = $("saved-bills");
+  if (wrap) {
+    wrap.addEventListener("click", async (ev) => {
+      const btn = ev.target && ev.target.closest ? ev.target.closest("[data-delete-saved-bill]") : null;
+      if (!btn) return;
+      if (!confirm("Delete this saved bill?")) return;
+      btn.disabled = true;
+      try {
+        await api("DELETE", "/api/saved-bills/" + encodeURIComponent(btn.getAttribute("data-delete-saved-bill")));
+        await refreshAll();
+      } catch (e) {} finally {
+        btn.disabled = false;
+      }
+    });
+  }
+  const addBtn = $("btn-add-bill");
+  if (addBtn) addBtn.addEventListener("click", () => { openAddBill(); });
+  const cancel = $("saved-bill-cancel");
+  if (cancel) cancel.addEventListener("click", () => { closeAddBill(true); });
+  const picker = $("biller-picker");
+  if (picker) {
+    picker.addEventListener("change", () => {
+      const input = $("saved-bill-account");
+      if (input) input.value = "";
+      syncSavedBillField();
+    });
+  }
+  const account = $("saved-bill-account");
+  if (account) {
+    account.addEventListener("input", () => {
+      const form = $("saved-bill-form");
+      const picked = form ? form.querySelector('input[name="biller"]:checked') : null;
+      const biller = picked ? billerByCode(picked.value) : null;
+      if (biller && String(biller.kind) === "MOBILE") {
+        account.value = account.value.replace(/[^0-9+\- ()]/g, "").slice(0, 20);
+      } else {
+        let digits = account.value.replace(/\D/g, "");
+        const len = biller && biller.length ? Number(biller.length) : 0;
+        if (len > 0) digits = digits.slice(0, len);
+        account.value = digits;
+      }
+    });
+  }
+})();
+
+bindBankForm("saved-bill-form", async (d, form) => {
+  const picked = form.querySelector('input[name="biller"]:checked');
+  if (!picked) {
+    showExceptionBanner("BillerMissing", 0, "Pick a biller.");
+    return false;
+  }
+  const created = await api("POST", "/api/saved-bills", {
+    biller: picked.value,
+    accountNo: ($("saved-bill-account").value || "").trim(),
+    nickname: (d.nickname || "").trim()
+  });
+  pendingSavedBillId = created && created.id ? String(created.id) : "";
+  savedBillJustAdded = true;
+}, { afterSubmit: () => { if (savedBillJustAdded) { savedBillJustAdded = false; closeAddBill(false); const checked = document.querySelector('#saved-bills input[name="savedBill"]:checked'); if (checked) { checked.focus(); } else { const addBtn = $("btn-add-bill"); if (addBtn) addBtn.focus(); } } } });
 
 function renderPayees() {
   renderPayeeList();
@@ -3724,7 +3928,7 @@ bindBankForm("cash-form", async (d) => {
   );
 });
 
-/* Each biller radio carries its saved account number in data-account; the submit sends it. */
+/* Paying a utility bill always goes through a saved bill; the submit sends its id. */
 bindBankForm("bill-form", async (d, form) => {
   const paymentAmount = centsOf($("bill-payment-amount")) / 100;
   if (!paymentAmount) {
@@ -3745,9 +3949,12 @@ bindBankForm("bill-form", async (d, form) => {
     body.scheduledBillId = scheduledPaymentContext.billId;
     body.scheduledDueDate = scheduledPaymentContext.dueDate;
   } else {
-    const picked = form.querySelector('input[name="biller"]:checked');
-    body.biller = picked ? picked.value : "";
-    body.billAccountNo = picked ? (picked.dataset.account || "") : "";
+    const picked = form.querySelector('input[name="savedBill"]:checked');
+    if (!picked) {
+      showExceptionBanner("BillMissing", 0, "Pick a saved bill or add one.");
+      return false;
+    }
+    body.savedBillId = picked.value;
   }
   await api("POST", "/api/payments/bill", body);
   clearScheduledBillPayment();
@@ -3915,7 +4122,7 @@ bindBankForm("statement-form", async (d) => {
    Boot & auto-refresh
    ============================================================ */
 async function refreshAll() {
-  await Promise.allSettled([refreshAccounts(), refreshBudgets(), refreshPayees(), refreshLoans(), refreshBills(), refreshAnalytics(), refreshPersistence(), refreshAssistant()]);
+  await Promise.allSettled([refreshAccounts(), refreshBudgets(), refreshPayees(), refreshLoans(), refreshBills(), refreshAnalytics(), refreshPersistence(), refreshAssistant(), refreshSavedBills()]);
   renderBankingViews();
   syncCategoryFilter();
   await Promise.allSettled([refreshTransactions(), refreshRecent()]);
@@ -4010,6 +4217,7 @@ async function refreshPersonas() {
     const data = await api("GET", "/api/system/personas");
     if (personaActive !== data.active) {
       clearScheduledBillPayment();
+      closeAddBill();
       lastSeenDirectorTxId = null;
       lastDirectorTriggersKey = null;
       lastDirectorLogKey = null;
