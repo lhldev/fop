@@ -3848,5 +3848,12 @@ $("btn-budget-shortcut").addEventListener("click", () => {
   $("budget-management-title").scrollIntoView({block:"center"});
 });
 boot();
+/* Installable app (PWA): the service worker caches only the static shell, never /api/*.
+   Browsers allow it only in a secure context (https, localhost or 127.0.0.1). */
+if ("serviceWorker" in navigator && window.isSecureContext) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("sw.js").catch(() => { /* the app works without it */ });
+  });
+}
 setInterval(refreshAnalytics, 30000); // auto-refresh Tab 2 charts
 setInterval(refreshPersistence, 30000);

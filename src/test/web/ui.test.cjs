@@ -434,6 +434,21 @@ async function fillExpense(page, amount, description) {
     await page.locator('#tab-btn-viz').click();
     await page.locator('#btn-view-bills').click();
     await checkText(page, '#bills-unpaid-total', 'RM 0.00');
+    // Installable app: manifest and icons are served with the right types, and the service worker
+    // (static shell only) is active on 127.0.0.1.
+    const manifestResponse = await fetch(url + '/manifest.webmanifest');
+    assert.match(manifestResponse.headers.get('content-type'), /^application\/manifest\+json/);
+    const manifest = await manifestResponse.json();
+    assert.equal(manifest.display,'standalone');
+    assert.equal(manifest.start_url,'/');
+    for (const icon of manifest.icons) {
+      const iconResponse = await fetch(url + '/' + icon.src);
+      assert.equal(iconResponse.status,200);
+      assert.equal(iconResponse.headers.get('content-type'), icon.type);
+    }
+    assert.equal(await page.locator('link[rel=manifest]').getAttribute('href'),'manifest.webmanifest');
+    assert.match(await page.evaluate(async () => (await navigator.serviceWorker.ready).active.scriptURL), /\/sw\.js$/);
+    assert.equal(await page.evaluate(async () => (await caches.keys()).length > 0 && (await (await caches.open((await caches.keys())[0])).keys()).every(r => !new URL(r.url).pathname.startsWith('/api/'))), true);
     assert.deepEqual(errors,[]);
     console.log('PASS: desktop/mobile ledger, AI error handling, restart, scheduled bills and linked payments.');
   } finally {
