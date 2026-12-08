@@ -32,7 +32,8 @@ test("registered finance servers forward their complete HTTP contracts", { timeo
   const withdraw = { accountId: "A1", amount: "5.00" };
   const payee = { id: "P1", name: "Alice", proxyType: "MOBILE", proxyValue: "0123456789", bankName: "Maybank" };
   const duitnow = { accountId: "A1", payeeId: "P1", amount: "1.05", description: "Lunch", date: expense.date };
-  const bill = { accountId: "A1", biller: "TNB", billAccountNo: "123456789", amount: "12.50", date: expense.date };
+  const bill = { accountId: "A1", biller: "TNB", billAccountNo: "220012345678", amount: "12.50", date: expense.date };
+  const mobileBill = { accountId: "A1", biller: "CELCOMDIGI", billAccountNo: "0123456789", amount: "20.00", date: expense.date };
   const loan = { accountId: "A1", loanType: "STUDY", principal: "1000.00", termMonths: 12 };
   const cases = [
     [bank, "list_accounts", {}, "GET", "/api/accounts"],
@@ -48,6 +49,7 @@ test("registered finance servers forward their complete HTTP contracts", { timeo
     [bank, "transfer_funds", transfer, "POST", "/api/transactions", { ...transfer, type: "TRANSFER" }],
     [bank, "sync_duitnow_feed", { accountId: "A1" }, "POST", "/api/transactions/sync-duitnow", { accountId: "A1" }],
     [bank, "pay_bill", bill, "POST", "/api/payments/bill", bill],
+    [bank, "pay_bill", mobileBill, "POST", "/api/payments/bill", mobileBill],
     [bank, "list_scheduled_bills", {}, "GET", "/api/bills"],
     [bank, "list_payees", {}, "GET", "/api/payees"],
     [bank, "add_payee", payee, "POST", "/api/payees", payee],

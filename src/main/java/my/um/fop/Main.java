@@ -59,7 +59,7 @@ public class Main {
         System.out.println("  GET  /api/knowledge/document -> KnowledgeRagService (Java keyword RAG over knowledge/*.md)");
         System.out.println("  GET  /api/health             -> Backend & Pi agent configuration status");
         System.out.println("  /api/accounts, /api/transactions, /api/budgets -> ledger CRUD (accounts also: deposit, withdraw, statement)");
-        System.out.println("  /api/payments, /api/payees, /api/loans       -> bills, DuitNow payees, loan apply/approve/pay");
+        System.out.println("  /api/payments, /api/payees, /api/saved-bills, /api/loans -> bills, DuitNow payees, saved bills, loan apply/approve/pay");
         System.out.println("  POST /api/interest          -> monthly savings interest (officer token)");
         System.out.println("  GET  /api/analytics/summary  -> AnalyticsService aggregation for the visualizer");
         System.out.println("  Config file: " + ConfigService.getConfigFilePath()
@@ -107,7 +107,7 @@ public class Main {
                 "system/persistence-status", "system/reload", "system/personas",
                 "system/personas/director", "system/personas/director/approve",
                 "system/personas/director/reject", "system/personas/director/log",
-                "payments", "bills", "payees", "loans", "interest"}) {
+                "payments", "bills", "payees", "saved-bills", "loans", "interest"}) {
             server.createContext("/api/" + route, finance);
         }
 

@@ -25,7 +25,7 @@ import static my.um.fop.util.Json.quote;
 public final class DemoDirectorService {
     private static final int LOG_LIMIT = 100;
     private static final String AUTO_RECORD_LIMIT = "1,000";
-    private static final long AUTOPLAY_INTERVAL_MS = 12000;
+    private static final long AUTOPLAY_INTERVAL_MS = 5000;
 
     private final LedgerService ledger;
     /** Single shared monitor (the ledger object) for all ledger+director state. */
@@ -43,6 +43,31 @@ public final class DemoDirectorService {
     /** Randomize preview: the index and amount chosen for the next event, or -1/null when unset. */
     private int nextRandomIndex = -1;
     private String nextRandomAmount;
+    /** Event outcome history (drop-oldest, newest last) shown in the Director History zone. */
+    private final DirectorOutcome[] history = new DirectorOutcome[LOG_LIMIT];
+    private int historyCount;
+    /** Last sequence number given to a history entry; never reset, so keys stay unique across personas. */
+    private long outcomeSeq;
+    /** Last outcome and amount of each script event (index = script index) in this demo session. */
+    private final String[] eventOutcome = new String[16];
+    private final String[] eventAmount = new String[16];
+    /** Net balance movement per account caused by Director events, in first-seen order. */
+    private final String[] netIds = new String[16];
+    private final BigDecimal[] netAmounts = new BigDecimal[16];
+    private int netCount;
+
+    /** Checklist beats in display order; ticks come from the Java backend only. */
+    private static final String[][] BEATS = {
+        {"expense", "Add an expense by hand"},
+        {"budget_blocked", "Hit a budget limit (HTTP 422)"},
+        {"budget_override", "Save it with Force Override Budget Limit"},
+        {"director_event", "Record a Director event"},
+        {"approval", "Approve or reject the held transfer"},
+        {"duitnow", "Send a DuitNow transfer by hand"},
+        {"insights", "Open Insights"},
+        {"assistant", "Get an answer from the Assistant"}
+    };
+    private final boolean[] beatDone = new boolean[BEATS.length];
 
     public DemoDirectorService(LedgerService ledger) {
         this(ledger, true);
@@ -82,7 +107,7 @@ public final class DemoDirectorService {
         timer.start();
     }
 
-    /** The fixed six-event script for one persona (ids per DemoTemplateService.PERSONAS). */
+    /** The fixed eight-event script for one persona (ids per DemoTemplateService.PERSONAS). */
     private static DirectorEvent[] scriptFor(String personaId) {
         switch (personaId) {
             case "student" -> {
@@ -92,19 +117,10 @@ public final class DemoDirectorService {
                     new DirectorEvent("grab_ride", "Grab ride", "EXPENSE", "Transport", "10", "35", false, false),
                     new DirectorEvent("ptptn_refund", "PTPTN refund transfer", "INCOME", "Other Income", "3000", "4500", true, false),
                     new DirectorEvent("textbook", "Second-hand textbook", "EXPENSE", "Education", "30", "90", false, false),
+                    new DirectorEvent("duitnow_housemate", "DuitNow to housemate", "DUITNOW", "DuitNow Transfer", "15", "40", false, false),
+                    new DirectorEvent("maxis_bill", "Maxis postpaid bill", "BILL", "Bills", "35", "50", false, false),
                     // Entertainment budget RM100 (current month) -> buster at RM250.
                     new DirectorEvent("gaming_splurge", "Gaming splurge", "EXPENSE", "Entertainment", "250", "250", false, true)
-                };
-            }
-            case "fresh-graduate" -> {
-                return new DirectorEvent[] {
-                    new DirectorEvent("salary_credit", "Salary credited", "INCOME", "Salary", "4200", "4200", false, false),
-                    new DirectorEvent("rent_payment", "Rent payment", "EXPENSE", "Rent", "1200", "1200", false, false),
-                    new DirectorEvent("car_loan_instalment", "Car loan instalment", "EXPENSE", "Car Loan", "780", "780", false, false),
-                    new DirectorEvent("bonus_transfer", "Year-end bonus transfer", "INCOME", "Other Income", "3500", "5000", true, false),
-                    new DirectorEvent("wallet_topup", "Wallet top-up", "EXPENSE", "Transport", "50", "150", false, false),
-                    // Travel budget RM400 (current month) -> buster at RM1400.
-                    new DirectorEvent("langkawi_trip", "Langkawi trip", "EXPENSE", "Travel", "1400", "1400", false, true)
                 };
             }
             case "freelancer" -> {
@@ -114,19 +130,10 @@ public final class DemoDirectorService {
                     new DirectorEvent("coworking_daypass", "Coworking day pass", "EXPENSE", "Rent", "30", "60", false, false),
                     new DirectorEvent("retainer_transfer", "Retainer wire transfer", "INCOME", "Other Income", "3000", "4000", true, false),
                     new DirectorEvent("tax_setaside", "LHDN tax set-aside", "EXPENSE", "Tax Saving", "300", "500", false, false),
+                    new DirectorEvent("duitnow_subcontractor", "DuitNow to subcontractor", "DUITNOW", "DuitNow Transfer", "200", "450", false, false),
+                    new DirectorEvent("unifi_bill", "Unifi home fibre", "BILL", "Bills", "129", "149", false, false),
                     // Equipment budget RM500 (current month) -> buster at RM1300.
                     new DirectorEvent("new_laptop", "New MacBook Pro", "EXPENSE", "Equipment", "1300", "1300", false, true)
-                };
-            }
-            case "family" -> {
-                return new DirectorEvent[] {
-                    new DirectorEvent("spouse_salary", "Spouse salary credited", "INCOME", "Salary", "3600", "5100", false, false),
-                    new DirectorEvent("wet_market_run", "Wet market run", "EXPENSE", "Groceries", "80", "200", false, false),
-                    new DirectorEvent("school_fees", "School fees", "EXPENSE", "School Fees", "300", "800", false, false),
-                    new DirectorEvent("family_duitnow_transfer", "Extended family DuitNow transfer", "INCOME", "Other Income", "3000", "4500", true, false),
-                    new DirectorEvent("utility_bills", "Electricity and water", "EXPENSE", "Bills", "150", "350", false, false),
-                    // Groceries budget RM1200 (current month) -> buster at RM2500.
-                    new DirectorEvent("festive_shopping", "Festive season shopping", "EXPENSE", "Groceries", "2500", "2500", false, true)
                 };
             }
             case "investor" -> {
@@ -136,18 +143,22 @@ public final class DemoDirectorService {
                     new DirectorEvent("dividend_credit", "Dividend credited", "INCOME", "Trading Profit", "60", "200", false, false),
                     new DirectorEvent("bonus_payout_transfer", "Bonus payout transfer", "INCOME", "Other Income", "3500", "5000", true, false),
                     new DirectorEvent("brokerage_topup", "Brokerage top-up", "EXPENSE", "Living Expenses", "100", "400", false, false),
+                    new DirectorEvent("duitnow_brokerage", "DuitNow to brokerage", "DUITNOW", "DuitNow Transfer", "200", "400", false, false),
+                    new DirectorEvent("tnb_bill", "TNB electricity", "BILL", "Bills", "60", "120", false, false),
                     // DCA Investing budget RM800 (current month) -> buster at RM1800.
                     new DirectorEvent("dip_buy_splurge", "Dip-buy splurge", "EXPENSE", "DCA Investing", "1800", "1800", false, true)
                 };
             }
             default -> {
-                // shopee-seller: the original six events, unchanged.
+                // shopee-seller: the eight-event script (six original events plus a DuitNow and a bill event before the budget buster).
                 return new DirectorEvent[] {
                     new DirectorEvent("shopee_payment", "New Shopee payment", "INCOME", "Sales", "120", "480", false, false),
                     new DirectorEvent("customer_refund", "Customer refund", "EXPENSE", "Refunds", "40", "90", false, false),
                     new DirectorEvent("unusual_transfer", "Unusual transfer", "INCOME", "Other Income", "3000", "5000", true, false),
                     new DirectorEvent("pay_supplier", "Pay supplier", "EXPENSE", "Stock", "200", "400", false, false),
                     new DirectorEvent("ads_spend", "Ads spend", "EXPENSE", "Ads", "80", "150", false, false),
+                    new DirectorEvent("duitnow_packaging", "DuitNow to packaging supplier", "DUITNOW", "DuitNow Transfer", "150", "300", false, false),
+                    new DirectorEvent("tnb_shop_bill", "TNB shop electricity", "BILL", "Bills", "120", "220", false, false),
                     // Fires WITHOUT the override flag so the backend rejects it with
                     // BudgetLimitExceededException, demonstrating the live 422 banner.
                     new DirectorEvent("budget_buster", "Over-budget spend", "EXPENSE", "Ads", "2500", "2500", false, true)
@@ -176,9 +187,11 @@ public final class DemoDirectorService {
             scriptPosition = 0;
             clearPending();
             clearLog();
+            clearOutcomeState();
             tickingHoldoff = 0;
             nextRandomIndex = -1;
             nextRandomAmount = null;
+            for (int i = 0; i < beatDone.length; i++) beatDone[i] = false;
         }
     }
 
@@ -197,6 +210,11 @@ public final class DemoDirectorService {
                 .append(",\"nextEvent\":").append(nextEventPreview())
                 .append(",\"pending\":").append(pendingJson())
                 .append(",\"log\":").append(logJson(20))
+                .append(",\"history\":").append(historyJson(20))
+                .append(",\"accountNet\":").append(accountNetJson())
+                .append(",\"checklist\":").append(checklistJson())
+                .append(",\"checklistDone\":").append(checklistDoneCount())
+                .append(",\"budgetHint\":").append(quote(budgetHintFor(activePersona)))
                 .append("}");
             return json.toString();
         }
@@ -238,6 +256,12 @@ public final class DemoDirectorService {
                 case "randomize" -> {
                     if (fields.getBoolean("on") == null) throw new FinanceException(400, "Randomize requires \"on\": true or false.");
                 }
+                case "seen" -> {
+                    String beat = fields.get("beat");
+                    if (!"insights".equals(beat) && !"assistant".equals(beat)) throw new FinanceException(400, "Seen requires \"beat\": insights or assistant.");
+                    markBeatLocked(beat);
+                    return status();
+                }
                 default -> throw new FinanceException(400, "Unknown director action: " + action);
             }
             boolean keepAutoplay = !("stop".equals(action) || ("autoplay".equals(action) && "false".equals(autoplayOn)));
@@ -254,7 +278,11 @@ public final class DemoDirectorService {
                 case "trigger" -> {
                     String event = fields.get("event");
                     if (event == null || event.isBlank()) throw new FinanceException(400, "Trigger requires an \"event\" id.");
-                    return trigger(event.trim(), true);
+                    String eventId = event.trim();
+                    // Only the event the script is waiting on advances it; firing any other tile
+                    // leaves the next event in place so Next event still plays it.
+                    boolean isNext = eventId.equals(eventAt(scriptPosition).id());
+                    return trigger(eventId, isNext);
                 }
                 case "next" -> {
                     DirectorEvent event = eventAt(scriptPosition);
@@ -299,8 +327,17 @@ public final class DemoDirectorService {
             DirectorEvent event = findEvent(pendingEventId);
             String amount = pendingAmount;
             logLocked("approved", "Approved: you accepted the " + event.label().toLowerCase() + " \u2014 recording it now", null, null, null);
+            markBeatLocked("approval");
+            // The held entry is replaced by whatever commit() records (recorded/refused/failed).
+            removeHeldLocked(event.id());
             try {
                 return commit(event, amount);
+            } catch (FinanceException e) {
+                throw e; // commit() already recorded refused/failed for these
+            } catch (java.io.IOException | RuntimeException e) {
+                addHistoryLocked(outcomeFor(event, null, amount, "failed", null, "Could not record: " + e.getMessage()));
+                recordOutcomeLocked(event, amount, "failed");
+                throw e;
             } finally {
                 // A failed commit must never leave the event stuck pending.
                 clearPending();
@@ -314,6 +351,10 @@ public final class DemoDirectorService {
         synchronized (lock) {
             if (pendingEventId == null) throw new FinanceException(422, "Nothing is waiting for approval.");
             logLocked("rejected", "Rejected: discarded \u2014 nothing was recorded, the ledger is unchanged", null, null, null);
+            markBeatLocked("approval");
+            DirectorEvent rejectedEvent = findEvent(pendingEventId);
+            rejectHeldLocked(pendingEventId);
+            recordOutcomeLocked(rejectedEvent, pendingAmount, "rejected");
             clearPending();
             if (autoplay && activePersona != null) ticking = true;
             return status();
@@ -361,29 +402,53 @@ public final class DemoDirectorService {
     private String commit(DirectorEvent event, String amount) throws java.io.IOException {
         String category = event.category();
         String accountId = accountIdFor(event);
-        String description = descriptionFor(event, amount);
         String balanceBefore = balanceOf(accountId);
-        // The budget buster intentionally omits the override flag so the backend rejects it.
-        boolean override = !event.budgetBuster();
-        FinanceInput input = new FinanceInput("{\"accountId\":\"" + accountId + "\",\"type\":\"" + event.type()
-            + "\",\"category\":\"" + category + "\",\"amount\":\"" + amount + "\",\"date\":\"" + java.time.LocalDate.now() + "\""
-            + ",\"description\":" + quote(description) + ",\"allowOverBudget\":" + override + "}");
+        String result;
         try {
-            String result = ledger.directorCommit(input);
+            if ("DUITNOW".equals(event.type()) || "BILL".equals(event.type())) {
+                // Banking events go through the real duitNowTransfer/payBill ledger paths (no
+                // description: Java builds "DuitNow to <payee>" / "<BILLER> bill").
+                FinanceInput input = new FinanceInput("{\"accountId\":\"" + accountId + "\",\"amount\":\"" + amount
+                    + "\",\"date\":\"" + java.time.LocalDate.now() + "\",\"allowOverBudget\":true, " + bankingFieldsFor(event) + "}");
+                result = ledger.directorBanking("DUITNOW".equals(event.type()) ? "duitNowTransfer" : "payBill", input);
+            } else {
+                String description = descriptionFor(event, amount);
+                // The budget buster intentionally omits the override flag so the backend rejects it.
+                boolean override = !event.budgetBuster();
+                FinanceInput input = new FinanceInput("{\"accountId\":\"" + accountId + "\",\"type\":\"" + event.type()
+                    + "\",\"category\":\"" + category + "\",\"amount\":\"" + amount + "\",\"date\":\"" + java.time.LocalDate.now() + "\""
+                    + ",\"description\":" + quote(description) + ",\"allowOverBudget\":" + override + "}");
+                result = ledger.directorCommit(input);
+            }
             String txId = extractJsonString(result, "id");
             String balanceAfter = balanceOf(accountId);
             logLocked("event", "Event: " + event.label() + " RM" + amount, txId, balanceBefore, balanceAfter);
             logLocked("recorded", "Recorded: classified as " + category + " \u2192 entered the demo ledger ("
                 + accountName(accountId) + ", balance RM" + balanceBefore + " \u2192 RM" + balanceAfter + ")", txId, null, null);
+            addHistoryLocked(outcomeFor(event, accountId, amount, "recorded", txId, null));
+            recordOutcomeLocked(event, amount, "recorded");
+            if (balanceBefore != null && balanceAfter != null) {
+                try {
+                    addNetLocked(accountId, new BigDecimal(balanceAfter).subtract(new BigDecimal(balanceBefore)));
+                } catch (NumberFormatException unreadable) {
+                    // A "?" balance (unreadable ledger) simply contributes no net movement.
+                }
+            }
+            markBeatLocked("director_event");
             return result;
         } catch (my.um.fop.exception.BudgetLimitExceededException ex) {
             // The intended outcome for the buster: the live 422 exception is the demo.
             logLocked("event", "Event: " + event.label() + " RM" + amount, null, null, null);
             logLocked("rejected", "Rejected: the backend refused the expense \u2014 monthly limit exceeded for " + category
                 + ". This is the live BudgetLimitExceededException (HTTP 422) shown in the banner above.", null, null, null);
+            addHistoryLocked(outcomeFor(event, accountId, amount, "refused", null,
+                "Over the " + category + " budget (HTTP 422)"));
+            recordOutcomeLocked(event, amount, "refused");
             throw ex;
         } catch (FinanceException ex) {
             logLocked("event", "Event: " + event.label() + " RM" + amount + " \u2014 rejected by backend: " + ex.getMessage(), null, null, null);
+            addHistoryLocked(outcomeFor(event, accountId, amount, "failed", null, ex.getMessage()));
+            recordOutcomeLocked(event, amount, "failed");
             throw ex;
         }
     }
@@ -391,6 +456,14 @@ public final class DemoDirectorService {
     private void stagePending(DirectorEvent event, String amount) {
         pendingEventId = event.id();
         pendingAmount = amount;
+        String heldAccountId;
+        try {
+            heldAccountId = accountIdFor(event);
+        } catch (FinanceException unresolved) {
+            heldAccountId = null;
+        }
+        addHistoryLocked(outcomeFor(event, heldAccountId, amount, "held", null, null));
+        recordOutcomeLocked(event, amount, "held");
         logLocked("event", "Event: " + event.label() + " RM" + amount, null, null, null);
         logLocked("pending", "Pending: the amount exceeds the auto-record limit (RM" + AUTO_RECORD_LIMIT
             + "), so it is paused for approval \u2014 not recorded yet", null, null, null);
@@ -464,7 +537,7 @@ public final class DemoDirectorService {
     }
 
     /**
-     * Test hook: exactly one tick() claim+step without the 12 s wait. Returns false when there
+     * Test hook: exactly one tick() claim+step without the 5 s wait. Returns false when there
      * is no live tick chain to claim (autoplay off, or a re-arm path was deleted), so tests can
      * assert that every re-arm (post-fire, holdoff, approve, reject) really keeps autoplay alive.
      */
@@ -591,6 +664,20 @@ public final class DemoDirectorService {
         return accountId;
     }
 
+    /** Extra JSON fields (payee/biller identity) one banking Director event commits through. */
+    private static String bankingFieldsFor(DirectorEvent event) {
+        return switch (event.id()) {
+            case "duitnow_housemate" -> "\"payeeId\":\"SP02\"";
+            case "duitnow_packaging" -> "\"payeeId\":\"BP02\"";
+            case "duitnow_subcontractor" -> "\"payeeId\":\"FP02\"";
+            case "duitnow_brokerage" -> "\"payeeId\":\"VP01\"";
+            case "maxis_bill" -> "\"biller\":\"MAXIS\",\"billAccountNo\":\"0123456789\"";
+            case "tnb_shop_bill", "tnb_bill" -> "\"biller\":\"TNB\",\"billAccountNo\":\"220012345678\"";
+            case "unifi_bill" -> "\"biller\":\"UNIFI\",\"billAccountNo\":\"1000234567\"";
+            default -> throw new IllegalStateException("No banking fields for " + event.id());
+        };
+    }
+
     private static String descriptionFor(DirectorEvent event, String amount) {
         return switch (event.id()) {
             case "shopee_payment" -> "Shopee customer payment";
@@ -621,17 +708,226 @@ public final class DemoDirectorService {
     /** The active persona script as the GUI trigger-button list (plain labels, no emoji). */
     private String scriptJson() {
         DirectorEvent[] script = scriptFor(activePersona);
-        StringBuilder json = new StringBuilder(256);
+        // Resolve the next event once: with randomize on these calls fill the preview cache.
+        DirectorEvent next = eventAt(scriptPosition);
+        String nextAmount = amountFor(next);
+        StringBuilder json = new StringBuilder(512);
         json.append("[");
         for (int i = 0; i < script.length; i++) {
             if (i > 0) json.append(",");
-            json.append("{\"id\":").append(quote(script[i].id()))
+            String id = script[i].id();
+            String status;
+            if (id.equals(pendingEventId)) {
+                status = "held";
+            } else if (id.equals(next.id())) {
+                status = "next";
+            } else if (i < eventOutcome.length && eventOutcome[i] != null) {
+                status = eventOutcome[i];
+            } else {
+                status = "queued";
+            }
+            String amount;
+            if (i < eventAmount.length && eventAmount[i] != null) {
+                amount = eventAmount[i];
+            } else if (id.equals(next.id())) {
+                amount = nextAmount;
+            } else {
+                amount = script[i].mid().toPlainString();
+            }
+            json.append("{\"id\":").append(quote(id))
                 .append(",\"label\":").append(quote(script[i].label()))
                 .append(",\"needsApproval\":").append(script[i].needsApproval())
                 .append(",\"budgetBuster\":").append(script[i].budgetBuster())
+                .append(",\"type\":").append(quote(script[i].type()))
+                .append(",\"category\":").append(quote(script[i].category()))
+                .append(",\"min\":").append(quote(script[i].min().toPlainString()))
+                .append(",\"max\":").append(quote(script[i].max().toPlainString()))
+                .append(",\"amount\":").append(quote(amount))
+                .append(",\"status\":").append(quote(status))
                 .append("}");
         }
         return json.append("]").toString();
+    }
+
+    // ---------- outcome history ----------
+
+    private static String nowHhMm() {
+        LocalTime t = LocalTime.now();
+        return String.format("%02d:%02d", t.getHour(), t.getMinute());
+    }
+
+    private DirectorOutcome outcomeFor(DirectorEvent event, String accountId, String amount,
+                                       String outcome, String txId, String message) {
+        outcomeSeq++;
+        return new DirectorOutcome(outcomeSeq, event.id(), event.label(), event.type(), event.category(), accountId,
+            amount, outcome, txId, nowHhMm(), message);
+    }
+
+    /** Drop-oldest append, same pattern as logLocked. */
+    private void addHistoryLocked(DirectorOutcome o) {
+        if (historyCount == LOG_LIMIT) {
+            for (int i = 0; i < historyCount - 1; i++) {
+                history[i] = history[i + 1];
+            }
+            historyCount--;
+            history[historyCount] = null;
+        }
+        history[historyCount] = o;
+        historyCount++;
+    }
+
+    /** Index of the newest "held" history entry for the event, or -1. */
+    private int newestHeldIndexLocked(String eventId) {
+        for (int i = historyCount - 1; i >= 0; i--) {
+            if ("held".equals(history[i].outcome()) && history[i].eventId().equals(eventId)) return i;
+        }
+        return -1;
+    }
+
+    /** Removes the newest held entry for the event, shifting later entries left. */
+    private void removeHeldLocked(String eventId) {
+        int idx = newestHeldIndexLocked(eventId);
+        if (idx < 0) return;
+        for (int i = idx; i < historyCount - 1; i++) {
+            history[i] = history[i + 1];
+        }
+        historyCount--;
+        history[historyCount] = null;
+    }
+
+    /** Replaces the newest held entry for the event with an identical "rejected" one. */
+    private void rejectHeldLocked(String eventId) {
+        int idx = newestHeldIndexLocked(eventId);
+        if (idx < 0) return;
+        history[idx] = history[idx].withOutcome("rejected", "Rejected by you, nothing recorded");
+    }
+
+    /** Remembers the last outcome and amount of one script event for the script tiles. */
+    private void recordOutcomeLocked(DirectorEvent e, String amount, String outcome) {
+        DirectorEvent[] script = scriptFor(activePersona);
+        for (int i = 0; i < script.length && i < eventOutcome.length; i++) {
+            if (script[i].id().equals(e.id())) {
+                eventOutcome[i] = outcome;
+                eventAmount[i] = amount;
+                return;
+            }
+        }
+    }
+
+    /** Adds a signed balance movement to the account's slot, creating the slot if needed. */
+    private void addNetLocked(String accountId, BigDecimal delta) {
+        if (accountId == null) return;
+        for (int i = 0; i < netCount; i++) {
+            if (netIds[i].equals(accountId)) {
+                netAmounts[i] = netAmounts[i].add(delta);
+                return;
+            }
+        }
+        if (netCount == netIds.length) return;
+        netIds[netCount] = accountId;
+        netAmounts[netCount] = delta;
+        netCount++;
+    }
+
+    private void clearOutcomeState() {
+        for (int i = 0; i < history.length; i++) history[i] = null;
+        historyCount = 0;
+        for (int i = 0; i < eventOutcome.length; i++) {
+            eventOutcome[i] = null;
+            eventAmount[i] = null;
+        }
+        for (int i = 0; i < netIds.length; i++) {
+            netIds[i] = null;
+            netAmounts[i] = null;
+        }
+        netCount = 0;
+    }
+
+    /** History entries newest first, at most {@code limit}. */
+    private String historyJson(int limit) {
+        StringBuilder json = new StringBuilder(256);
+        json.append("[");
+        int shown = 0;
+        for (int i = historyCount - 1; i >= 0 && shown < limit; i--) {
+            DirectorOutcome o = history[i];
+            if (shown > 0) json.append(",");
+            json.append("{\"seq\":").append(o.seq())
+                .append(",\"eventId\":").append(quote(o.eventId()))
+                .append(",\"label\":").append(quote(o.label()))
+                .append(",\"type\":").append(quote(o.type()))
+                .append(",\"category\":").append(quote(o.category()))
+                .append(",\"accountId\":").append(o.accountId() == null ? "null" : quote(o.accountId()))
+                .append(",\"amount\":").append(quote(o.amount()))
+                .append(",\"outcome\":").append(quote(o.outcome()))
+                .append(",\"txId\":").append(o.txId() == null ? "null" : quote(o.txId()))
+                .append(",\"time\":").append(quote(o.time()))
+                .append(",\"message\":").append(o.message() == null ? "null" : quote(o.message()))
+                .append("}");
+            shown++;
+        }
+        return json.append("]").toString();
+    }
+
+    /** Signed net movement per account caused by Director events, in slot order. */
+    private String accountNetJson() {
+        StringBuilder json = new StringBuilder(64);
+        json.append("[");
+        for (int i = 0; i < netCount; i++) {
+            if (i > 0) json.append(",");
+            json.append("{\"accountId\":").append(quote(netIds[i]))
+                .append(",\"amount\":").append(quote(netAmounts[i].toPlainString()))
+                .append("}");
+        }
+        return json.append("]").toString();
+    }
+
+    /** Marks one checklist beat done; called by LedgerService and the "seen" action. */
+    public void markBeat(String beat) {
+        synchronized (lock) {
+            markBeatLocked(beat);
+        }
+    }
+
+    private void markBeatLocked(String beat) {
+        if (activePersona == null) return;
+        for (int i = 0; i < BEATS.length; i++) {
+            if (BEATS[i][0].equals(beat)) {
+                beatDone[i] = true;
+                return;
+            }
+        }
+        throw new IllegalArgumentException("Unknown checklist step: " + beat);
+    }
+
+    /** Checklist rows in BEATS order with their done flags. */
+    private String checklistJson() {
+        StringBuilder json = new StringBuilder(256);
+        json.append("[");
+        for (int i = 0; i < BEATS.length; i++) {
+            if (i > 0) json.append(",");
+            json.append("{\"id\":").append(quote(BEATS[i][0]))
+                .append(",\"label\":").append(quote(BEATS[i][1]))
+                .append(",\"done\":").append(beatDone[i])
+                .append("}");
+        }
+        return json.append("]").toString();
+    }
+
+    private int checklistDoneCount() {
+        int done = 0;
+        for (int i = 0; i < BEATS.length; i++) if (beatDone[i]) done++;
+        return done;
+    }
+
+    /** Over-budget expense suggestion shown next to the checklist. */
+    private static String budgetHintFor(String personaId) {
+        return switch (personaId) {
+            case "student" -> "Try Entertainment RM150 (budget RM100).";
+            case "shopee-seller" -> "Try Ads RM350 (budget RM300).";
+            case "freelancer" -> "Try Equipment RM600 (budget RM500).";
+            case "investor" -> "Try Trading Fees RM60 (budget RM60, RM18 already spent).";
+            default -> "";
+        };
     }
 
     /** Adds one structured timeline entry; kind drives the GUI styling and icon. */

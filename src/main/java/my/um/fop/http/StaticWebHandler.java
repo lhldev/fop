@@ -159,6 +159,15 @@ public class StaticWebHandler implements HttpHandler {
         if (lower.endsWith(".png")) {
             return "image/png";
         }
+        if (lower.endsWith(".ico")) {
+            return "image/x-icon";
+        }
+        if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) {
+            return "image/jpeg";
+        }
+        if (lower.endsWith(".webp")) {
+            return "image/webp";
+        }
         if (lower.endsWith(".woff2")) {
             return "font/woff2";
         }

@@ -19,14 +19,17 @@ import static my.um.fop.util.Json.quote;
  * persona materialises its data files into an isolated directory (never the operator's own
  * data/ directory), following the same FOP_DATA_DIR isolation as docs/demo/Start-Demo.ps1.
  *
- * All five personas deliberately exercise different subsystems of the harness so a viva
+ * All four personas deliberately exercise different subsystems of the harness so a viva
  * demonstration can pick the persona that best shows the feature under review:
  * student (anomaly badges, all three account polymorphic types), shopee-seller (over-budget
- * red gauges, DuitNow payouts), fresh-graduate (loans, savings interest), freelancer
- * (irregular income cashflow, LHDN tax-saving category) and family (household transfers).
+ * red gauges, DuitNow payouts), freelancer (irregular income cashflow, LHDN tax-saving
+ * category) and investor (stablecoin brokerage funding).
  */
 public final class DemoTemplateService {
     private final File personasRoot;
+
+    /** Template data version; a materialised folder with an older version rebuilds on activation. */
+    public static final String TEMPLATE_VERSION = "2";
 
     public DemoTemplateService(File personasRoot) {
         this.personasRoot = personasRoot;
@@ -35,17 +38,13 @@ public final class DemoTemplateService {
     /** Ids, names and one-line summaries rendered as the persona cards in the GUI. */
     public static final String[][] PERSONAS = {
         {"student", "Student",
-            "Tight student budget with allowance and part-time pay; shows the anomaly badge on a birthday splurge and amber Food burn."},
+            "Allowance and part-time pay, tight Food and Entertainment budgets, and a study loan."},
         {"shopee-seller", "Shopee Seller",
-            "Online business cashflow with sales income, supplier restocks and an over-budget ad spend that turns the Ads gauge red."},
-        {"fresh-graduate", "Fresh Graduate",
-            "First salary after EPF, rent and a car loan; steady cashflow with savings interest and budget headroom."},
+            "Weekly Shopee payouts, supplier restocks and an Ads budget that runs hot."},
         {"freelancer", "Freelancer",
-            "Irregular gig income swinging between RM400 and RM3800 months; emergency fund and LHDN tax-saving categories."},
-        {"family", "Small Family",
-            "Shared household ledger with spouse DuitNow transfers, groceries and school fees on a joint savings account."},
+            "Gig income from RM400 to RM3,800 a month, LHDN tax set-asides and an Equipment budget."},
         {"investor", "Investor",
-            "Retail investor funding a USDT brokerage wallet from savings; DCA buys, a dip-buy splurge and trading-fee budgets."}
+            "Salary funding a USDT brokerage wallet: monthly DCA buys, trading fees and a dip-buy splurge."}
     };
 
     public File directoryFor(String personaId) {
@@ -84,7 +83,8 @@ public final class DemoTemplateService {
     public boolean ensureMaterialised(String personaId) throws IOException {
         File dir = directoryFor(personaId);
         if (dir.isDirectory() && new File(dir, "accounts.txt").isFile()
-            && YearMonth.now().toString().equals(readAnchor(dir))) {
+            && YearMonth.now().toString().equals(readAnchor(dir))
+            && TEMPLATE_VERSION.equals(readFirstLine(new File(dir, ".template")))) {
             return false;
         }
         rebuild(personaId);
@@ -109,10 +109,14 @@ public final class DemoTemplateService {
 
     /** Reads the .anchor month record, or null when it is missing/unreadable. */
     private static String readAnchor(File dir) {
-        File anchor = new File(dir, ".anchor");
-        if (!anchor.isFile()) return null;
+        return readFirstLine(new File(dir, ".anchor"));
+    }
+
+    /** Reads the first line of a small marker file, or null when it is missing/unreadable. */
+    private static String readFirstLine(File file) {
+        if (!file.isFile()) return null;
         try (java.io.BufferedReader in = new java.io.BufferedReader(
-                 new java.io.InputStreamReader(new java.io.FileInputStream(anchor), StandardCharsets.UTF_8))) {
+                 new java.io.InputStreamReader(new java.io.FileInputStream(file), StandardCharsets.UTF_8))) {
             String line = in.readLine();
             return line == null ? null : line.trim();
         } catch (IOException ex) {
@@ -164,6 +168,14 @@ public final class DemoTemplateService {
         try (java.io.FileOutputStream stream = new java.io.FileOutputStream(anchor);
              java.io.OutputStreamWriter out = new java.io.OutputStreamWriter(stream, StandardCharsets.UTF_8)) {
             out.write(YearMonth.now().toString());
+            out.flush();
+            stream.getFD().sync();
+        }
+        // Template version: an older materialised folder rebuilds on the next activation.
+        File templateVersion = new File(dir, ".template");
+        try (java.io.FileOutputStream stream = new java.io.FileOutputStream(templateVersion);
+             java.io.OutputStreamWriter out = new java.io.OutputStreamWriter(stream, StandardCharsets.UTF_8)) {
+            out.write(TEMPLATE_VERSION);
             out.flush();
             stream.getFD().sync();
         }
@@ -241,9 +253,7 @@ public final class DemoTemplateService {
         switch (personaId) {
             case "student" -> { return studentTemplate(); }
             case "shopee-seller" -> { return sellerTemplate(); }
-            case "fresh-graduate" -> { return graduateTemplate(); }
             case "freelancer" -> { return freelancerTemplate(); }
-            case "family" -> { return familyTemplate(); }
             case "investor" -> { return investorTemplate(); }
             default -> throw new IllegalArgumentException("Unknown persona: " + personaId);
         }
@@ -325,6 +335,7 @@ public final class DemoTemplateService {
         addBudget(state, "SB06", "Bills", "80.00", 90, "2026-12");
         state.loans.add(new Loan("SL01", "S001", "STUDY", "3000.00", "36", "3060.00", shiftDate("2026-10-01"), "ACTIVE"));
         state.addPayee(new Payee("SP01", "Makan Partner", "MOBILE", "0123456789", ""));
+        state.addPayee(new Payee("SP02", "Hafiz Housemate", "MOBILE", "0172345678", "Maybank"));
         return state;
     }
 
@@ -354,39 +365,16 @@ public final class DemoTemplateService {
         addBudget(state, "BB03", "Ads", "300.00", 75, "2026-12");
         addBudget(state, "BB04", "Packaging", "250.00", 85, "2026-12");
         addBudget(state, "BB05", "Stock", "2200.00", 85, "2026-11");
+        addTx(state, "INCOME", "BT15", "B001", "Sales", "1100.00", "2026-10-08", "Shopee payout week 1", "");
+        addTx(state, "INCOME", "BT16", "B001", "Sales", "1300.00", "2026-10-22", "Shopee payout week 3", "");
+        addTx(state, "EXPENSE", "BT17", "B001", "Stock", "560.00", "2026-10-06", "Supplier restock phone cases", "");
+        addTx(state, "EXPENSE", "BT18", "B001", "Shipping", "170.00", "2026-10-09", "J&T bulk shipping", "");
+        addTx(state, "EXPENSE", "BT19", "B001", "Ads", "240.00", "2026-10-15", "Shopee ads boost 10.10", "");
+        addBudget(state, "BB07", "Stock", "2200.00", 85, "2026-10");
+        addBudget(state, "BB08", "Ads", "300.00", 75, "2026-10");
         addBudget(state, "BB06", "Ads", "300.00", 75, "2026-11");
         state.addPayee(new Payee("BP01", "Shopee Payout", "ACCOUNT", "123456789012", "ShopeePay"));
         state.addPayee(new Payee("BP02", "Packaging Supplier", "MOBILE", "0198765432", ""));
-        return state;
-    }
-
-    // ---------- fresh-graduate ----------
-
-    private static LedgerState graduateTemplate() {
-        LedgerState state = new LedgerState();
-        addAccount(state, "SAVINGS", "G001", "First Salary Account", "3400.00", "200.00");
-        addAccount(state, "STUDENT_EWALLET", "G002", "Touch n Go eWallet", "240.00", "");
-        addTx(state, "INCOME", "GT01", "G001", "Salary", "4200.00", "2026-10-25", "Net salary after EPF and SOCSO", "");
-        addTx(state, "INCOME", "GT02", "G001", "Salary", "4200.00", "2026-11-25", "Net salary after EPF and SOCSO", "");
-        addTx(state, "INCOME", "GT03", "G001", "Savings Interest", "6.85", "2026-11-30", "Monthly savings interest", "");
-        addTx(state, "EXPENSE", "GT04", "G001", "Rent", "1200.00", "2026-10-28", "Studio rent Damansara", "");
-        addTx(state, "EXPENSE", "GT05", "G001", "Car Loan", "780.00", "2026-10-30", "Car instalment month 3", "");
-        addTx(state, "EXPENSE", "GT06", "G001", "Rent", "1200.00", "2026-11-28", "Studio rent Damansara", "");
-        addTx(state, "EXPENSE", "GT07", "G001", "Car Loan", "780.00", "2026-11-30", "Car instalment month 4", "");
-        addTx(state, "EXPENSE", "GT08", "G001", "Bills", "210.00", "2026-11-05", "Electricity and water", "");
-        addTx(state, "EXPENSE", "GT09", "G001", "Food", "560.00", "2026-11-15", "Groceries and eating out", "");
-        addTx(state, "EXPENSE", "GT10", "G002", "Transport", "180.00", "2026-11-10", "Fuel and parking", "");
-        addTx(state, "TRANSFER", "GT11", "G001", "Transfer", "200.00", "2026-11-25", "Monthly wallet top-up", "G002");
-        addTx(state, "INCOME", "GT12", "G001", "Salary", "4200.00", "2026-12-05", "December advance for year-end", "");
-        addBudget(state, "GB01", "Rent", "1200.00", 100, "2026-12");
-        addBudget(state, "GB02", "Car Loan", "780.00", 100, "2026-12");
-        addBudget(state, "GB03", "Food", "600.00", 80, "2026-12");
-        addBudget(state, "GB04", "Bills", "250.00", 85, "2026-12");
-        addBudget(state, "GB05", "Transport", "200.00", 80, "2026-12");
-        addBudget(state, "GB06", "Savings", "800.00", 70, "2026-12");
-        addBudget(state, "GB07", "Travel", "400.00", 80, "2026-12");
-        state.loans.add(new Loan("GL01", "G001", "CAR", "45000.00", "60", "48600.00", shiftDate("2026-08-01"), "ACTIVE"));
-        state.addPayee(new Payee("GP01", "Landlord Damansara", "MOBILE", "0112233445", ""));
         return state;
     }
 
@@ -413,34 +401,7 @@ public final class DemoTemplateService {
         addBudget(state, "FB05", "Emergency Fund", "800.00", 70, "2026-12");
         addBudget(state, "FB06", "Equipment", "500.00", 80, "2026-12");
         state.addPayee(new Payee("FP01", "LHDN Tax Payment", "ACCOUNT", "888812345678", ""));
-        return state;
-    }
-
-    // ---------- family ----------
-
-    private static LedgerState familyTemplate() {
-        LedgerState state = new LedgerState();
-        addAccount(state, "SAVINGS", "H001", "Joint Household Savings", "5600.00", "200.00");
-        addAccount(state, "STUDENT_EWALLET", "H002", "Household eWallet", "350.00", "");
-        addTx(state, "INCOME", "HT01", "H001", "Salary", "5100.00", "2026-10-25", "Spouse A net salary", "");
-        addTx(state, "INCOME", "HT02", "H001", "Salary", "3600.00", "2026-10-27", "Spouse B net salary", "");
-        addTx(state, "INCOME", "HT03", "H001", "Salary", "5100.00", "2026-11-25", "Spouse A net salary", "");
-        addTx(state, "INCOME", "HT04", "H001", "Salary", "3600.00", "2026-11-27", "Spouse B net salary", "");
-        addTx(state, "INCOME", "HT05", "H001", "Savings Interest", "11.20", "2026-11-30", "Joint savings interest", "");
-        addTx(state, "EXPENSE", "HT06", "H001", "Groceries", "950.00", "2026-11-05", "Monthly wet market run", "");
-        addTx(state, "EXPENSE", "HT07", "H001", "School Fees", "780.00", "2026-11-10", "Primary school fees", "");
-        addTx(state, "EXPENSE", "HT08", "H001", "Bills", "320.00", "2026-11-08", "Electricity water internet", "");
-        addTx(state, "EXPENSE", "HT09", "H001", "Rent", "1800.00", "2026-11-28", "Family apartment rent", "");
-        // Festival groceries spike: nearly triple the usual RM950 monthly run -> anomaly badge.
-        addTx(state, "EXPENSE", "HT10", "H001", "Groceries", "2650.00", "2026-12-03", "Festive season shopping", "");
-        addTx(state, "TRANSFER", "HT11", "H001", "Transfer", "300.00", "2026-12-04", "Spouse DuitNow split", "H002");
-        addTx(state, "EXPENSE", "HT12", "H002", "Groceries", "120.00", "2026-12-05", "Top-up grocery run", "");
-        addBudget(state, "HB01", "Groceries", "1200.00", 80, "2026-12");
-        addBudget(state, "HB02", "School Fees", "800.00", 90, "2026-12");
-        addBudget(state, "HB03", "Bills", "350.00", 85, "2026-12");
-        addBudget(state, "HB04", "Rent", "1800.00", 100, "2026-12");
-        addBudget(state, "HB05", "Groceries", "1000.00", 80, "2026-11");
-        state.addPayee(new Payee("HP01", "School Bursar", "ACCOUNT", "555566667777", ""));
+        state.addPayee(new Payee("FP02", "Studio Assistant", "MOBILE", "0167788990", "CIMB Bank"));
         return state;
     }
 
@@ -466,6 +427,7 @@ public final class DemoTemplateService {
         addBudget(state, "VB02", "Trading Fees", "60.00", 80, "2026-12");
         addBudget(state, "VB03", "Living Expenses", "1500.00", 85, "2026-12");
         state.addPayee(new Payee("VP01", "Brokerage Funding", "ACCOUNT", "777788889999", ""));
+        state.addPayee(new Payee("VP02", "Aina Rahman", "MOBILE", "0193344556", "RHB Bank"));
         return state;
     }
 }
