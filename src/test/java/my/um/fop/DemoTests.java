@@ -26,6 +26,7 @@ final class DemoTests {
         checkDeadlockAndGate();
         checkLoadKeepsWork();
         checkDirectorHistory();
+        checkTileTriggerKeepsNext();
         checkAutoplayRearm();
         checkAutoplaySteps();
         checkPerPersonaScripts();
@@ -194,6 +195,29 @@ final class DemoTests {
         }
     }
 
+    /** Clicking a tile that is not the next event fires it without moving the script position. */
+    private static void checkTileTriggerKeepsNext() throws IOException {
+        File dir = tempDir("fop-demo-tilenext-");
+        try {
+            LedgerService ledger = new LedgerService(dir);
+            DemoDirectorService director = director(ledger);
+            ledger.activatePersona("student");
+            int start = scriptPositionOf(director.status());
+            ignore(director.action(new FinanceInput("{\"action\":\"trigger\",\"event\":\"textbook\"}")));
+            String s = director.status();
+            assert scriptPositionOf(s) == start
+                : "Triggering a non-next tile must not move the script position (" + start + " -> " + scriptPositionOf(s) + ").";
+            assert eventJson(s, "allowance_topup").contains("\"status\":\"next\"")
+                : "allowance_topup must still be next: " + eventJson(s, "allowance_topup");
+            ignore(director.action(new FinanceInput("{\"action\":\"trigger\",\"event\":\"allowance_topup\"}")));
+            s = director.status();
+            assert scriptPositionOf(s) == start + 1
+                : "Triggering the next tile must advance the position (" + start + " -> " + scriptPositionOf(s) + ").";
+        } finally {
+            deleteTree(dir);
+        }
+    }
+
     /** The script object of one event inside status(): from its "id" up to the closing brace. */
     private static String eventJson(String status, String eventId) {
         int idx = status.indexOf("\"id\":\"" + eventId + "\"");
@@ -223,8 +247,8 @@ final class DemoTests {
             assert empty.contains("\"history\":[]") && empty.contains("\"accountNet\":[]")
                 : "A fresh persona must start with empty history and accountNet: " + empty;
 
-            // Trigger does not set the position to the event: it advances by one. A leading
-            // textbook trigger moves "next" off mamak_meal (a "next" tile shows next, not its outcome).
+            // Triggering a tile that is not the next event leaves the position alone, so these
+            // two never occupy the "next" slot (a "next" tile shows next, not its outcome).
             ignore(director.action(new FinanceInput("{\"action\":\"trigger\",\"event\":\"textbook\"}")));
             ignore(director.action(new FinanceInput("{\"action\":\"trigger\",\"event\":\"mamak_meal\"}")));
             String s = director.status();

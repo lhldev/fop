@@ -278,7 +278,11 @@ public final class DemoDirectorService {
                 case "trigger" -> {
                     String event = fields.get("event");
                     if (event == null || event.isBlank()) throw new FinanceException(400, "Trigger requires an \"event\" id.");
-                    return trigger(event.trim(), true);
+                    String eventId = event.trim();
+                    // Only the event the script is waiting on advances it; firing any other tile
+                    // leaves the next event in place so Next event still plays it.
+                    boolean isNext = eventId.equals(eventAt(scriptPosition).id());
+                    return trigger(eventId, isNext);
                 }
                 case "next" -> {
                     DirectorEvent event = eventAt(scriptPosition);
