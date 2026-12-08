@@ -48,6 +48,7 @@ test("registered finance servers forward their complete HTTP contracts", { timeo
     [bank, "transfer_funds", transfer, "POST", "/api/transactions", { ...transfer, type: "TRANSFER" }],
     [bank, "sync_duitnow_feed", { accountId: "A1" }, "POST", "/api/transactions/sync-duitnow", { accountId: "A1" }],
     [bank, "pay_bill", bill, "POST", "/api/payments/bill", bill],
+    [bank, "list_scheduled_bills", {}, "GET", "/api/bills"],
     [bank, "list_payees", {}, "GET", "/api/payees"],
     [bank, "add_payee", payee, "POST", "/api/payees", payee],
     [bank, "delete_payee", { id: "P:1" }, "DELETE", "/api/payees/P%3A1"],

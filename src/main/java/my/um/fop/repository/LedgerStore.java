@@ -6,6 +6,8 @@ import java.time.Instant;
 import my.um.fop.exception.CorruptedDataFileException;
 import my.um.fop.model.Account;
 import my.um.fop.model.Budget;
+import my.um.fop.model.Bill;
+import my.um.fop.model.BillPaymentLink;
 import my.um.fop.model.FinanceRecord;
 import my.um.fop.model.Loan;
 import my.um.fop.model.Payee;
@@ -14,13 +16,16 @@ import static my.um.fop.util.Json.quote;
 
 /** One writer (the running JVM). A commit marker lets startup finish interrupted multi-file saves. */
 public final class LedgerStore {
-    private static final String[] FILES = {"accounts.txt", "transactions.txt", "budgets.txt", "loans.txt", "payees.txt"};
+    private static final String[] FILES = {"accounts.txt", "transactions.txt", "budgets.txt", "loans.txt", "payees.txt",
+        "bills.txt", "payments.txt"};
     private static final int LEGACY_TABLE_COUNT = 3;
+    private static final int BANK_TABLE_COUNT = 5;
     private static final String DEFERRED_COMMIT = "Commit recorded; finishing on next request: ";
     private File directory;
     private File pending;
     private File bankFormat;
     private File stagedBankFormat;
+    private File billFormat;
     private boolean snapshotExpected;
     private String lastLoad, lastSave, lastSaveError;
 
@@ -37,6 +42,7 @@ public final class LedgerStore {
         this.pending = new File(directory, ".finance-pending");
         this.bankFormat = new File(directory, ".finance-v2");
         this.stagedBankFormat = new File(directory, ".finance-v2.tmp");
+        this.billFormat = new File(directory, ".finance-bills");
         lastSave = null;
         lastSaveError = null;
         snapshotExpected = false;
@@ -54,7 +60,7 @@ public final class LedgerStore {
         LedgerState loaded = new LedgerState();
         // A three-table snapshot is valid until the first bank snapshot is saved or adopted.
         int tableCount = requiredTableCount(false);
-        if (tableCount == FILES.length) snapshotExpected = true;
+        if (tableCount >= BANK_TABLE_COUNT) snapshotExpected = true;
         for (String name : FILES) {
             if (new File(directory, name).exists()) snapshotExpected = true;
         }
@@ -78,14 +84,15 @@ public final class LedgerStore {
                 throw new CorruptedDataFileException(file + ": invalid UTF-8.");
             }
         }
-        if (tableCount == FILES.length) markBankFormat();
+        markFormats(tableCount);
         lastLoad = Instant.now().toString();
         return loaded;
     }
 
     private static void parse(LedgerState state, int table, String[] fields) {
-        int expected = switch (table) { case 0 -> 5; case 1 -> 9; case 3 -> 10; case 4 -> 6; default -> 6; };
-        if (fields.length != expected) throw new IllegalArgumentException("Expected " + expected + " columns.");
+        int expected = switch (table) { case 0 -> 5; case 1 -> 9; case 3 -> 10; case 5 -> 8; default -> 6; };
+        if (fields.length != expected)
+            throw new IllegalArgumentException("Expected " + expected + " columns.");
         switch (table) {
             case 0 -> state.addAccount(Account.restore(fields[0], fields[1], fields[2], fields[3], fields[4]));
             case 1 -> {
@@ -106,6 +113,22 @@ public final class LedgerStore {
                 if (!"PAYEE".equals(fields[0])) throw new IllegalArgumentException("Expected PAYEE.");
                 state.addPayee(new Payee(fields[1], fields[2], fields[3], fields[4], fields[5]));
             }
+            case 5 -> {
+                if (!"BILL".equals(fields[0])) throw new IllegalArgumentException("Expected BILL.");
+                if (!"true".equals(fields[3]) && !"false".equals(fields[3])) throw new IllegalArgumentException("Invalid monthly value.");
+                if (state.bills.indexOf(fields[1]) >= 0) throw new IllegalArgumentException("Duplicate bill ID.");
+                state.bills.add(new Bill(fields[1], fields[2], Boolean.parseBoolean(fields[3]), fields[4], fields[5],
+                    Integer.parseInt(fields[6]), fields[7]));
+            }
+            case 6 -> {
+                if (!"PAYMENT".equals(fields[0])) throw new IllegalArgumentException("Expected PAYMENT.");
+                BillPaymentLink link = new BillPaymentLink(fields[1], fields[2], fields[3], fields[4], fields[5]);
+                state.bills.require(link.billId);
+                Transaction transaction = state.transactions.require(link.transactionId);
+                if (!transaction.isExpense() || state.billLinks.indexOf(link.id) >= 0)
+                    throw new IllegalArgumentException("Invalid bill payment link.");
+                state.billLinks.add(link);
+            }
             default -> {
                 if (!"BUDGET".equals(fields[0])) throw new IllegalArgumentException("Expected BUDGET.");
                 state.putBudget(new Budget(fields[1], fields[2], fields[3], fields[4], fields[5]), false);
@@ -122,6 +145,8 @@ public final class LedgerStore {
             stage(FILES[2], state.budgets);
             stage(FILES[3], state.loans);
             stage(FILES[4], state.payees);
+            stage(FILES[5], state.bills);
+            stage(FILES[6], state.billLinks);
             if (!stagedBankFormat.createNewFile() && !stagedBankFormat.isFile()) {
                 throw new IOException("Cannot stage ledger format: " + stagedBankFormat);
             }
@@ -173,23 +198,32 @@ public final class LedgerStore {
             }
             if (!staged.delete()) throw new IOException("Cannot retire staged file: " + staged);
         }
-        if (tableCount == FILES.length) markBankFormat();
+        markFormats(tableCount);
         if (stagedBankFormat.exists() && !stagedBankFormat.delete()) throw new IOException("Cannot retire staged ledger format.");
         if (!pending.delete()) throw new IOException("Cannot finish ledger commit.");
     }
 
     private int requiredTableCount(boolean recovering) {
-        if (bankFormat.exists() || (recovering && stagedBankFormat.exists())) return FILES.length;
-        for (int i = LEGACY_TABLE_COUNT; i < FILES.length; i++) {
+        if (billFormat.exists()) return FILES.length;
+        for (int i = BANK_TABLE_COUNT; i < FILES.length; i++) {
             if (new File(directory, FILES[i]).exists() || (recovering && new File(directory, FILES[i] + ".tmp").exists())) {
                 return FILES.length;
+            }
+        }
+        if (bankFormat.exists() || (recovering && stagedBankFormat.exists())) return BANK_TABLE_COUNT;
+        for (int i = LEGACY_TABLE_COUNT; i < BANK_TABLE_COUNT; i++) {
+            if (new File(directory, FILES[i]).exists() || (recovering && new File(directory, FILES[i] + ".tmp").exists())) {
+                return BANK_TABLE_COUNT;
             }
         }
         return LEGACY_TABLE_COUNT;
     }
 
-    private void markBankFormat() throws IOException {
-        if (!bankFormat.isFile() && !bankFormat.createNewFile()) throw new IOException("Cannot mark ledger format: " + bankFormat);
+    private void markFormats(int tableCount) throws IOException {
+        if (tableCount >= BANK_TABLE_COUNT && !bankFormat.isFile() && !bankFormat.createNewFile())
+            throw new IOException("Cannot mark ledger format: " + bankFormat);
+        if (tableCount == FILES.length && !billFormat.isFile() && !billFormat.createNewFile())
+            throw new IOException("Cannot mark bill storage: " + billFormat);
     }
 
     public String status(LedgerState state, String loadError) {
@@ -201,6 +235,8 @@ public final class LedgerStore {
             + ",\"payeesPath\":" + quote(new File(directory, FILES[4]).getPath())
             + ",\"accounts\":" + state.accounts.size() + ",\"transactions\":" + state.transactions.size()
             + ",\"budgets\":" + state.budgets.size() + ",\"loans\":" + state.loans.size() + ",\"payees\":" + state.payees.size()
+            + ",\"bills\":" + state.bills.size() + ",\"billsPath\":" + quote(new File(directory, FILES[5]).getPath())
+            + ",\"billPayments\":" + state.billLinks.size() + ",\"billPaymentsPath\":" + quote(new File(directory, FILES[6]).getPath())
             + ",\"lastLoad\":" + quote(lastLoad) + ",\"lastSave\":" + quote(lastSave)
             + ",\"lastSaveError\":" + quote(lastSaveError) + ",\"lastLoadError\":" + quote(loadError) + "}";
     }

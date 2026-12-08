@@ -331,6 +331,7 @@ document.querySelectorAll(".tab-btn").forEach((btn) => {
    leaves no tab selected but keeps Overview reachable in the roving order. */
 function selectTab(name) {
   const page = PAGE_KEYS.includes(name) ? name : "viz";
+  if (page !== "banking") clearScheduledBillPayment();
   try { sessionStorage.setItem("campus-tab", page); } catch (_) {}
   document.body.dataset.tab = page;
   const menuPage = !TAB_ORDER.includes(page);
@@ -1923,6 +1924,8 @@ async function refreshAnalytics() {
     // anomaly badges: remember flagged ids so the transaction lists can mark them
     window.__flaggedTxIds = new Set(anoms.map((a) => a.transactionId || a.id).filter(Boolean));
     renderNetWorth(s.netWorth != null ? s.netWorth : s.totalBalance);
+    $("safe-to-spend-per-day").textContent = s.safeToSpendPerDay == null
+      ? "Unavailable" : fmtRM(s.safeToSpendPerDay) + " / day";
     renderComposition(dist);
     renderFlow(cur.income, cur.expense);
     renderFlagged(anoms);
@@ -1943,6 +1946,7 @@ async function refreshAnalytics() {
     $("spending-error").classList.remove("hidden");
     $("gauges").classList.add("hidden");
     renderNetWorth(null);
+    $("safe-to-spend-per-day").textContent = "Unavailable";
     $("comp-bar").innerHTML = "";
     $("comp-legend").innerHTML = "";
     $("stat-income").textContent = "Unavailable";
@@ -1957,6 +1961,285 @@ async function refreshAnalytics() {
     return null;
   }
 }
+
+/* ---------- bills: upcoming occurrences and recurring schedule CRUD ---------- */
+let billsData = { bills: [], occurrences: [], unpaidTotal: 0 };
+let scheduledPaymentContext = null;
+
+function billRecurrenceLabel(value) {
+  if (value === "MONTHLY") return "Monthly";
+  if (value === "ONCE") return "One time";
+  return prettyType(value || "");
+}
+
+function billUnpaidAmount(occurrence) {
+  const value = occurrence && occurrence.unpaidAmount != null ? occurrence.unpaidAmount : occurrence && occurrence.amount;
+  const amount = Number(value);
+  return Number.isFinite(amount) ? amount : 0;
+}
+
+function billCaptionMonth() {
+  const now = new Date();
+  return MONTH_NAMES[now.getMonth()] + " " + now.getFullYear();
+}
+
+function renderBills() {
+  const month = billCaptionMonth();
+  const upcoming = Array.isArray(billsData.occurrences) ? billsData.occurrences : [];
+  const bills = Array.isArray(billsData.bills) ? billsData.bills : [];
+  const count = $("bills-upcoming-count");
+  count.textContent = String(upcoming.length);
+  count.hidden = upcoming.length === 0;
+  $("bills-month-label").textContent = month;
+  $("bills-unpaid-total").textContent = fmtRM(billsData.unpaidTotal || 0);
+  $("bills-total-caption").textContent = "Including overdue bills · " + month;
+
+  const occurrenceList = $("bills-occurrences");
+  occurrenceList.replaceChildren();
+  if (!upcoming.length) {
+    occurrenceList.appendChild(el("p", { class: "bills-empty" }, "No unpaid bills are scheduled yet."));
+  } else {
+    upcoming.forEach((occurrence) => {
+      const name = String(occurrence.name || "Bill");
+      const date = String(occurrence.dueDate || "");
+      const recurrence = occurrence.recurrence;
+      const amount = billUnpaidAmount(occurrence);
+      const row = el("article", { class: "bills-row" });
+      const main = el("div", { class: "bills-row__main" });
+      main.appendChild(el("strong", { class: "bills-row__name" }, name));
+      main.appendChild(el("div", { class: "bills-row__meta" }, fmtDay(date) + " · " + billRecurrenceLabel(recurrence)));
+      const right = el("div", { class: "bills-row__right" });
+      right.appendChild(el("strong", { class: "bills-row__amount num" }, fmtRM(amount)));
+      const actions = el("div", { class: "bills-row__actions" });
+      if (occurrence.billId != null && date) {
+        const pay = el("button", {
+          class: "btn btn--ink btn-small",
+          type: "button",
+          "aria-label": "Pay " + name + " bill, " + fmtRM(amount)
+        }, "Pay a bill");
+        pay.addEventListener("click", () => startScheduledBillPayment({
+          billId: occurrence.billId,
+          name,
+          dueDate: date,
+          unpaidAmount: amount
+        }));
+        actions.appendChild(pay);
+      }
+      right.appendChild(actions);
+      row.appendChild(main);
+      row.appendChild(right);
+      occurrenceList.appendChild(row);
+    });
+  }
+
+  const scheduleList = $("bills-schedules-list");
+  scheduleList.replaceChildren();
+  if (!bills.length) {
+    scheduleList.appendChild(el("p", { class: "bills-empty" }, "No schedules yet. Add a bill to remember its next due date."));
+    return;
+  }
+  bills.forEach((bill) => {
+    const row = el("article", { class: "bills-row bills-row--schedule" });
+    const main = el("div", { class: "bills-row__main" });
+    main.appendChild(el("strong", { class: "bills-row__name" }, bill.name || "Bill"));
+    main.appendChild(el("div", { class: "bills-row__meta" }, fmtRM(bill.amount) + " · " + billRecurrenceLabel(bill.recurrence) + " · First due " + fmtDay(bill.dueDate)));
+    const actions = el("div", { class: "bills-row__actions" });
+    const edit = el("button", {
+      class: "btn btn-small",
+      type: "button",
+      "aria-label": "Edit " + (bill.name || "bill") + " schedule"
+    }, "Edit");
+    edit.addEventListener("click", () => openBillEditor(bill));
+    const remove = el("button", {
+      class: "btn btn-small btn--danger-quiet",
+      type: "button",
+      "aria-label": "Delete " + (bill.name || "bill") + " schedule"
+    }, "Delete");
+    remove.addEventListener("click", () => deleteBillSchedule(bill));
+    actions.appendChild(edit);
+    actions.appendChild(remove);
+    row.appendChild(main);
+    row.appendChild(actions);
+    scheduleList.appendChild(row);
+  });
+}
+
+async function refreshBills() {
+  try {
+    const result = await api("GET", "/api/bills");
+    billsData = {
+      bills: Array.isArray(result && result.bills) ? result.bills : [],
+      occurrences: Array.isArray(result && result.occurrences) ? result.occurrences : [],
+      unpaidTotal: Number(result && result.unpaidTotal) || 0
+    };
+    renderBills();
+    return billsData;
+  } catch (e) {
+    billsData = { bills: [], occurrences: [], unpaidTotal: 0 };
+    $("bills-upcoming-count").textContent = "";
+    $("bills-upcoming-count").hidden = true;
+    $("bills-unpaid-total").textContent = "—";
+    $("bills-total-caption").textContent = "Bills unavailable";
+    $("bills-occurrences").replaceChildren(el("p", { class: "bills-empty" }, "Bills are unavailable. Try again in a moment."));
+    $("bills-schedules-list").replaceChildren(el("p", { class: "bills-empty" }, "Schedules are unavailable."));
+    return null;
+  }
+}
+
+function showBillsList(focus) {
+  $("bills-list-view").hidden = false;
+  $("bills-form-view").hidden = true;
+  $("bills-list-actions").hidden = false;
+  $("bills-dialog-title").textContent = "Upcoming bills";
+  if (focus) $("btn-schedule-bill").focus();
+}
+
+function openBillEditor(bill) {
+  const form = $("bills-form");
+  form.reset();
+  const todayMY = new Date().toLocaleDateString("sv-SE", {timeZone: "Asia/Kuala_Lumpur"});
+  const firstDue = $("bill-due-date");
+  firstDue.min = bill && bill.dueDate < todayMY ? bill.dueDate : todayMY;
+  firstDue.oninput = () => {
+    firstDue.min = bill && firstDue.value === bill.dueDate && bill.dueDate < todayMY ? bill.dueDate : todayMY;
+  };
+  $("bills-form-error").textContent = "";
+  if (bill) {
+    form.dataset.mode = "edit";
+    form.dataset.editId = String(bill.id);
+    $("bill-name").value = bill.name || "";
+    $("bill-amount").value = Number(bill.amount).toFixed(2);
+    $("bill-due-date").value = String(bill.dueDate || "").slice(0, 10);
+    $("bill-recurrence").value = bill.recurrence === "ONCE" ? "ONCE" : "MONTHLY";
+    $("bills-form-title").textContent = "Edit bill schedule";
+    $("bills-dialog-title").textContent = "Edit bill";
+    $("bills-form-submit").textContent = "Save changes";
+  } else {
+    form.dataset.mode = "create";
+    delete form.dataset.editId;
+    firstDue.value = todayMY;
+    $("bills-form-title").textContent = "Schedule a bill";
+    $("bills-dialog-title").textContent = "Schedule a bill";
+    $("bills-form-submit").textContent = "Save schedule";
+  }
+  $("bills-list-view").hidden = true;
+  $("bills-form-view").hidden = false;
+  $("bills-list-actions").hidden = true;
+  $("bill-name").focus();
+}
+
+async function deleteBillSchedule(bill) {
+  const name = String(bill.name || "this bill");
+  if (!confirm("Delete the " + name + " bill schedule?")) return;
+  try {
+    await api("DELETE", "/api/bills/" + encodeURIComponent(bill.id));
+    hideExceptionBanner();
+    await refreshAll();
+  } catch (e) { /* banner already shown by api() */ }
+}
+
+$("btn-view-bills").addEventListener("click", async () => {
+  showBillsList(false);
+  if (!$("bills-dialog").open) $("bills-dialog").showModal();
+  $("bills-close").focus();
+  try { await refreshBills(); } catch (e) { /* refreshBills renders the unavailable state */ }
+});
+$("bills-close").addEventListener("click", () => $("bills-dialog").close());
+$("bills-dialog").addEventListener("click", (event) => {
+  if (event.target === $("bills-dialog")) $("bills-dialog").close();
+});
+$("bills-dialog").addEventListener("close", () => showBillsList(false));
+$("btn-schedule-bill").addEventListener("click", () => openBillEditor(null));
+$("bills-back").addEventListener("click", () => showBillsList(true));
+$("bills-form-cancel").addEventListener("click", () => showBillsList(true));
+$("bills-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const name = $("bill-name").value.trim();
+  const amount = Number($("bill-amount").value);
+  const dueDate = $("bill-due-date").value;
+  const recurrence = $("bill-recurrence").value;
+  if (!name || !Number.isFinite(amount) || amount <= 0 || !dueDate) {
+    $("bills-form-error").textContent = "Enter a bill name, positive amount, and due date.";
+    return;
+  }
+  const editing = form.dataset.mode === "edit" && form.dataset.editId;
+  const button = $("bills-form-submit");
+  button.disabled = true;
+  $("bills-form-error").textContent = "";
+  try {
+    await api(editing ? "PUT" : "POST", editing ? "/api/bills/" + encodeURIComponent(form.dataset.editId) : "/api/bills", {
+      name,
+      amount: amount.toFixed(2),
+      dueDate,
+      recurrence
+    });
+    hideExceptionBanner();
+    await refreshAll();
+    showBillsList(true);
+  } catch (e) {
+    $("bills-form-error").textContent = e && e.message ? e.message : "The schedule could not be saved.";
+  } finally {
+    button.disabled = false;
+  }
+});
+
+function startScheduledBillPayment(occurrence) {
+  const amount = Number(occurrence.unpaidAmount);
+  if (!occurrence.billId || !occurrence.dueDate || !Number.isFinite(amount) || amount <= 0) return;
+  $("bills-dialog").close();
+  selectTab("banking");
+  setBankingTask("bills");
+  scheduledPaymentContext = {
+    billId: String(occurrence.billId),
+    dueDate: String(occurrence.dueDate).slice(0, 10),
+    name: String(occurrence.name || "Bill"),
+    unpaidAmount: amount
+  };
+  $("bill-scheduled-name").textContent = scheduledPaymentContext.name + " · due " + fmtDay(scheduledPaymentContext.dueDate);
+  $("bill-scheduled-remaining").textContent = "Outstanding " + fmtRM(amount) + ". You can pay part or all of this amount.";
+  $("bill-scheduled-context").hidden = false;
+  const amountInput = $("bill-payment-amount");
+  amountInput.value = amount.toFixed(2);
+  amountInput.max = amount.toFixed(2);
+  $("bill-scheduled-amount-help").textContent = "Amount must not exceed the outstanding " + fmtRM(amount) + ".";
+  $("bill-scheduled-amount-help").hidden = false;
+  amountInput.setCustomValidity("");
+  setUtilityFieldsVisible(false);
+  amountInput.focus();
+}
+
+function setUtilityFieldsVisible(visible) {
+  $("utility-bill-fields").hidden = !visible;
+  $("bill-form").querySelectorAll('input[name="biller"]').forEach((r) => { r.disabled = !visible; });
+}
+
+function clearScheduledBillPayment() {
+  if (!scheduledPaymentContext) return;
+  scheduledPaymentContext = null;
+  setUtilityFieldsVisible(true);
+  $("bill-scheduled-context").hidden = true;
+  $("bill-scheduled-name").textContent = "";
+  $("bill-scheduled-remaining").textContent = "";
+  $("bill-scheduled-amount-help").hidden = true;
+  $("bill-payment-amount").removeAttribute("max");
+  $("bill-payment-amount").setCustomValidity("");
+  $("bill-payment-amount").value = "";
+}
+
+function validateScheduledPaymentAmount() {
+  if (!scheduledPaymentContext) return true;
+  const amountInput = $("bill-payment-amount");
+  const value = Number(amountInput.value);
+  const exceeds = Number.isFinite(value) && value > scheduledPaymentContext.unpaidAmount + 0.000001;
+  amountInput.setCustomValidity(exceeds ? "Amount cannot exceed the outstanding bill amount of " + fmtRM(scheduledPaymentContext.unpaidAmount) + "." : "");
+  $("bill-scheduled-amount-help").textContent = exceeds
+    ? "Amount cannot exceed the outstanding " + fmtRM(scheduledPaymentContext.unpaidAmount) + "."
+    : "Amount must not exceed the outstanding " + fmtRM(scheduledPaymentContext.unpaidAmount) + ".";
+  return !exceeds;
+}
+$("bill-payment-amount").addEventListener("input", validateScheduledPaymentAmount);
+$("bill-scheduled-clear").addEventListener("click", clearScheduledBillPayment);
 
 /* ---------- accounts CRUD ---------- */
 let accountsCache = [];
@@ -2481,6 +2764,7 @@ function setBankingTask(task) {
   sel.dispatchEvent(new Event("change", { bubbles: true }));
 }
 function applyBankingTask(task) {
+  if (task !== "bills") clearScheduledBillPayment();
   document.querySelectorAll("[data-banking-task]").forEach((panel) => {
     panel.hidden = panel.dataset.bankingTask !== task;
   });
@@ -3088,16 +3372,28 @@ bindBankForm("cash-form", async (d) => {
 });
 
 /* Each biller radio carries its saved account number in data-account; the submit sends it. */
-
 bindBankForm("bill-form", async (d, form) => {
-  const picked = form.querySelector('input[name="biller"]:checked');
-  await api("POST", "/api/payments/bill", {
+  const paymentAmount = Number(d.amount);
+  if (scheduledPaymentContext && (!Number.isFinite(paymentAmount) || paymentAmount <= 0 || paymentAmount > scheduledPaymentContext.unpaidAmount + 0.000001)) {
+    $("bill-payment-amount").setCustomValidity("Amount cannot exceed the outstanding bill amount of " + fmtRM(scheduledPaymentContext.unpaidAmount) + ".");
+    $("bill-payment-amount").reportValidity();
+    return false;
+  }
+  const body = {
     accountId: d.accountId || "",
-    biller: d.biller,
-    billAccountNo: picked ? (picked.dataset.account || "") : "",
     amount: d.amount,
     allowOverBudget: !!d.allowOverBudget,
-  });
+  };
+  if (scheduledPaymentContext) {
+    body.scheduledBillId = scheduledPaymentContext.billId;
+    body.scheduledDueDate = scheduledPaymentContext.dueDate;
+  } else {
+    const picked = form.querySelector('input[name="biller"]:checked');
+    body.biller = picked ? picked.value : "";
+    body.billAccountNo = picked ? (picked.dataset.account || "") : "";
+  }
+  await api("POST", "/api/payments/bill", body);
+  clearScheduledBillPayment();
 });
 
 bindBankForm("payee-form", async (d) => {
@@ -3237,7 +3533,7 @@ bindBankForm("statement-form", async (d) => {
    Boot & auto-refresh
    ============================================================ */
 async function refreshAll() {
-  await Promise.allSettled([refreshAccounts(), refreshBudgets(), refreshPayees(), refreshLoans(), refreshAnalytics(), refreshPersistence(), refreshAssistant()]);
+  await Promise.allSettled([refreshAccounts(), refreshBudgets(), refreshPayees(), refreshLoans(), refreshBills(), refreshAnalytics(), refreshPersistence(), refreshAssistant()]);
   renderBankingViews();
   syncCategoryFilter();
   await Promise.allSettled([refreshTransactions(), refreshRecent()]);
@@ -3321,6 +3617,7 @@ async function refreshPersonas() {
   try {
     const data = await api("GET", "/api/system/personas");
     if (personaActive !== data.active) {
+      clearScheduledBillPayment();
       lastSeenDirectorTxId = null;
       lastDirectorTriggersKey = null;
       lastDirectorLogKey = null;
