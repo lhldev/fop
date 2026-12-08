@@ -1863,7 +1863,8 @@ function budgetCard(b, info) {
   const near = !over && hasThr && pct >= thr;
   const limitC = Math.round(Number(b.monthlyLimit) * 100) || 0;
   const spentC = Math.round(Number(b.spent) * 100) || 0;
-  const leftText = over ? "\u2212" + fmtRM((spentC - limitC) / 100) : fmtRM((limitC - spentC) / 100);
+  const footText = over ? fmtRM((spentC - limitC) / 100) + " over " + fmtRM(limitC / 100)
+    : fmtRM((limitC - spentC) / 100) + " of " + fmtRM(limitC / 100) + " left";
   let right = "";
   if (over) right = Math.max(1, Math.round(pct - 100)) + "% over";
   else if (info.kind !== "past" && info.days > 0) right = fmtRM((limitC - spentC) / 100 / info.days) + " a day";
@@ -1876,12 +1877,12 @@ function budgetCard(b, info) {
     '<div class="budget-card__top"><div class="budget-card__left"><span class="budget-icon" aria-hidden="true">' + ico(catIcon(key)) + '</span>' +
     '<span class="budget-name ellipsis" title="' + esc(b.category) + '">' + esc(b.category) + '</span>' +
     '<span class="pill ' + pillCls + '">' + stateLabel + '</span></div>' +
-    '<span class="budget-left-amt num' + (over ? " budget-left-amt--over" : "") + '">' + esc(leftText) + '</span></div>' +
+    '<span class="budget-left-amt num' + (over ? " budget-left-amt--over" : "") + '">' + esc(fmtRM(spentC / 100)) + '</span></div>' +
     '<div class="budget-meter" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + Math.round(width) +
     '" aria-label="' + esc(b.category) + ' budget, ' + esc(Math.round(pct)) + ' percent used, alert at ' + esc(b.alertThresholdPct) + ' percent">' +
     '<div class="budget-meter__fill' + (over ? " budget-meter__fill--over" : "") + '" style="width:' + width + '%"></div>' +
     (hasThr ? '<span class="budget-meter__tick" aria-hidden="true" style="left:' + Math.min(100, thr) + '%"></span>' : "") + '</div>' +
-    '<div class="budget-card__foot num"><span>' + esc(fmtRM(b.spent)) + ' of ' + esc(fmtRM(b.monthlyLimit)) + '</span><span>' + esc(right) + '</span></div>';
+    '<div class="budget-card__foot num"><span>' + esc(footText) + '</span><span>' + esc(right) + '</span></div>';
   return card;
 }
 
