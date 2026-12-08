@@ -49,10 +49,13 @@ serve("malaysian-bank", [
     accountId: id, month: { type: "string", description: "Statement month in YYYY-MM format." },
   }, ["accountId", "month"],
     ({ accountId, month }) => ({ method: "GET", path: "/api/accounts/" + encodeURIComponent(accountId) + "/statement", query: { month } })),
-  tool("pay_bill", "Pay a MYR utility or telco bill from the specified ledger account. Use allowOverBudget only for an explicitly requested override.", {
+  tool("list_scheduled_bills", "List schedules and unpaid occurrences with their billId, dueDate and unpaidAmount before paying a scheduled bill.", {}, [],
+    () => ({ method: "GET", path: "/api/bills" })),
+  tool("pay_bill", "For a scheduled bill, use list_scheduled_bills and pass its scheduledBillId and scheduledDueDate to record the payment. For an unscheduled utility bill, supply biller and billAccountNo. Use allowOverBudget only for an explicitly requested override.", {
     accountId: id, biller: choices("TNB", "AIR_SELANGOR", "UNIFI", "MAXIS", "CELCOM", "DIGI", "ASTRO"),
-    billAccountNo: string, amount: money, date, allowOverBudget: { type: "boolean" },
-  }, ["accountId", "biller", "billAccountNo", "amount"],
+    billAccountNo: string, scheduledBillId: id, scheduledDueDate: { type: "string", description: "Occurrence dueDate in YYYY-MM-DD format." },
+    amount: money, date, allowOverBudget: { type: "boolean" },
+  }, ["accountId", "amount"],
     body => ({ method: "POST", path: "/api/payments/bill", body })),
   tool("list_payees", "List the saved payees that can receive DuitNow transfers.", {}, [],
     () => ({ method: "GET", path: "/api/payees" })),

@@ -2,9 +2,12 @@ package my.um.fop.service;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
 import java.time.YearMonth;
 import my.um.fop.model.Account;
 import my.um.fop.model.Budget;
+import my.um.fop.model.SavingsAccount;
+import my.um.fop.model.StudentEWalletAccount;
 import my.um.fop.model.Transaction;
 import my.um.fop.repository.LedgerState;
 import static my.um.fop.util.Json.quote;
@@ -94,6 +97,37 @@ public final class AnalyticsService {
         return budgetSpend[index].multiply(HUNDRED).compareTo(budget.monthlyLimit.multiply(BigDecimal.valueOf(budget.alertThresholdPct))) >= 0;
     }
 
+    private BigDecimal safeToSpendPerDay(LocalDate today) {
+        BigDecimal available = ZERO;
+        for (int i = 0; i < state.accounts.size(); i++) {
+            Account account = state.accounts.at(i);
+            if (account instanceof SavingsAccount || account instanceof StudentEWalletAccount) {
+                available = available.add(account.balance().subtract(account.minimumBalance()).max(ZERO));
+            }
+        }
+        YearMonth currentMonth = YearMonth.from(today);
+        BigDecimal budgetRemaining = ZERO;
+        BigDecimal billsBudgetRemaining = ZERO;
+        boolean hasSpendingBudget = false;
+        for (int i = 0; i < budgetSpend.length; i++) {
+            Budget budget = state.budgets.at(i);
+            if (!budget.month.equals(currentMonth)) continue;
+            BigDecimal remaining = budget.monthlyLimit.subtract(budgetSpend[i]).max(ZERO);
+            if (budget.category.equalsIgnoreCase("Bills")) {
+                billsBudgetRemaining = remaining;
+            } else {
+                budgetRemaining = budgetRemaining.add(remaining);
+                hasSpendingBudget = true;
+            }
+        }
+        BigDecimal billsDue = new BillSchedule(state).unpaidThrough(currentMonth);
+        // The Bills budget and the scheduled amount can cover the same expenses.
+        BigDecimal spendingLimit = available.subtract(billsDue.max(billsBudgetRemaining)).max(ZERO);
+        if (hasSpendingBudget) spendingLimit = spendingLimit.min(budgetRemaining);
+        int daysRemaining = currentMonth.lengthOfMonth() - today.getDayOfMonth() + 1;
+        return spendingLimit.divide(BigDecimal.valueOf(daysRemaining), 2, RoundingMode.DOWN);
+    }
+
     /** Builds the analytics summary JSON, including netWorth (sum of all account balances) computed in Java. */
     public String summary() {
         return summary("");
@@ -157,6 +191,8 @@ public final class AnalyticsService {
         }
         BigDecimal netWorth = ZERO;
         for (int i = 0; i < state.accounts.size(); i++) netWorth = netWorth.add(state.accounts.at(i).balance());
-        return out.append("],\"netWorth\":").append(quote(netWorth.toPlainString())).append('}').toString();
+        BigDecimal safeDaily = safeToSpendPerDay(BillSchedule.today());
+        return out.append("],\"netWorth\":").append(quote(netWorth.toPlainString()))
+            .append(",\"safeToSpendPerDay\":").append(quote(safeDaily.toPlainString())).append('}').toString();
     }
 }
