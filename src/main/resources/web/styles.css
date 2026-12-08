@@ -1311,7 +1311,7 @@ button.payee-row:focus-visible { outline: 2px solid #16233A; outline-offset: 2px
 .dn-type__body { display: flex; flex-direction: column; min-width: 0; }
 .dn-type__title { font-size: 16px; font-weight: 500; line-height: 1.3; }
 .dn-type__sub { font-size: 14px; color: var(--muted); line-height: 1.3; }
-.dn-viewport { display: grid; align-items: start; padding: 8px; margin: -8px; overflow: hidden; }
+.dn-viewport { display: grid; align-items: start; padding: 8px; margin: -8px; overflow: hidden; overflow: clip; }
 .dn-viewport > .dn-step { grid-area: 1 / 1; }
 .dn-step { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .dn-banks { display: flex; flex-direction: column; gap: 6px; max-height: 320px; overflow-y: auto; padding: 6px 10px 6px 6px; margin: -6px; }
