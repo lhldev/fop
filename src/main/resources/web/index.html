@@ -5,7 +5,7 @@
 <meta name="page-type" content="software">
 <meta name="site-kind" content="software">
 <meta name="description" content="Track monthly spending, category budgets and account balances in Malaysian ringgit.">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#16233A">
 <title>Campus Ledger · Student finances</title>
 <link rel="icon" type="image/svg+xml" href="campus-ledger.svg">
@@ -24,13 +24,18 @@
   </span>
   <nav class="appbar__navwrap" aria-label="Pages">
     <div class="appbar__nav" role="tablist" aria-label="Your finances">
-      <button id="tab-btn-viz" class="tab-btn active" data-tab="viz" role="tab" aria-controls="tab-viz" aria-selected="true" type="button">Overview</button>
-      <button id="tab-btn-banking" class="tab-btn" data-tab="banking" role="tab" aria-controls="tab-banking" aria-selected="false" tabindex="-1" type="button">Transfer</button>
-      <button id="tab-btn-history" class="tab-btn" data-tab="history" role="tab" aria-controls="tab-history" aria-selected="false" tabindex="-1" type="button">History</button>
+      <button id="tab-btn-viz" class="tab-btn active" data-tab="viz" role="tab" aria-controls="tab-viz" aria-selected="true" type="button"><svg class="i tab-btn__ico" aria-hidden="true"><use href="icons.svg#i-home"/></svg><span>Overview</span></button>
+      <button id="tab-btn-banking" class="tab-btn" data-tab="banking" role="tab" aria-controls="tab-banking" aria-selected="false" tabindex="-1" type="button"><svg class="i tab-btn__ico" aria-hidden="true"><use href="icons.svg#i-arrows-left-right"/></svg><span>Transfer</span></button>
+      <button id="tab-btn-history" class="tab-btn" data-tab="history" role="tab" aria-controls="tab-history" aria-selected="false" tabindex="-1" type="button"><svg class="i tab-btn__ico" aria-hidden="true"><use href="icons.svg#i-receipt"/></svg><span>History</span></button>
     </div>
+    <!-- Phone only: the bottom bar's Assistant item. It mirrors #btn-assistant (same open/close, same unread count). -->
+    <button id="nav-assistant" class="nav-assistant" type="button" aria-controls="assistant-window" aria-expanded="false">
+      <svg class="i tab-btn__ico" aria-hidden="true"><use href="icons.svg#i-sparkle"/></svg><span>Assistant</span>
+      <span id="nav-assistant-badge" class="unread-badge nav-assistant__badge hidden" aria-hidden="true">0</span>
+    </button>
     <div class="appbar__more">
       <button id="btn-more" class="more-btn" type="button" aria-label="More pages" aria-haspopup="menu" aria-expanded="false" aria-controls="more-menu">
-        <svg class="i i-20" aria-hidden="true"><use href="icons.svg#i-dots"/></svg>
+        <svg class="i i-20" aria-hidden="true"><use href="icons.svg#i-dots"/></svg><span class="more-btn__label" aria-hidden="true">More</span>
       </button>
       <div id="more-menu" class="more-menu" role="menu" aria-label="More pages" hidden>
         <button id="menu-accounts" class="more-menu__item" type="button" role="menuitem" data-tab="accounts">
