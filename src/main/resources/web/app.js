@@ -354,6 +354,11 @@ function selectTab(name) {
     p.classList.toggle("active", p.id === "tab-" + page);
     p.hidden = p.id !== "tab-" + page;
   });
+  // Deferred so the persona code's `let personaActive` is initialised when selectTab runs early.
+  setTimeout(() => {
+    if (page === "insights") reportDemoSeen("insights");
+    if (page === "demos" && personaActive) refreshDirector();
+  }, 0);
 }
 
 /* ---------- three-dot more menu ---------- */
@@ -819,6 +824,7 @@ async function sendChat(prompt) {
   $("btn-new-chat").disabled = true;
   $("btn-chat-history").disabled = true;
   closeChatHistoryMenu();
+  const askedPersona = personaActive;
   const pageLabel = currentPageLabel();
   const userMsg = pushMsg("user", esc(prompt), pageLabel);
   userMsg.dataset.prompt = prompt;
@@ -977,6 +983,7 @@ async function sendChat(prompt) {
     renderToolActions(finalTools);
     hideExceptionBanner();
     hideAiErrorPanel();
+    if (askedPersona && askedPersona === personaActive) reportDemoSeen("assistant");
     chatHistory.push({ role: "user", content: prompt, page: pageLabel });
     chatHistory.push({ role: "assistant", content: finalAnswer });
     while (chatHistory.length > MAX_CHAT_HISTORY) {
@@ -1859,7 +1866,8 @@ function budgetCard(b, info) {
   const near = !over && hasThr && pct >= thr;
   const limitC = Math.round(Number(b.monthlyLimit) * 100) || 0;
   const spentC = Math.round(Number(b.spent) * 100) || 0;
-  const leftText = over ? "\u2212" + fmtRM((spentC - limitC) / 100) : fmtRM((limitC - spentC) / 100);
+  const footText = over ? fmtRM((spentC - limitC) / 100) + " over " + fmtRM(limitC / 100)
+    : fmtRM((limitC - spentC) / 100) + " of " + fmtRM(limitC / 100) + " left";
   let right = "";
   if (over) right = Math.max(1, Math.round(pct - 100)) + "% over";
   else if (info.kind !== "past" && info.days > 0) right = fmtRM((limitC - spentC) / 100 / info.days) + " a day";
@@ -1872,12 +1880,12 @@ function budgetCard(b, info) {
     '<div class="budget-card__top"><div class="budget-card__left"><span class="budget-icon" aria-hidden="true">' + ico(catIcon(key)) + '</span>' +
     '<span class="budget-name ellipsis" title="' + esc(b.category) + '">' + esc(b.category) + '</span>' +
     '<span class="pill ' + pillCls + '">' + stateLabel + '</span></div>' +
-    '<span class="budget-left-amt num' + (over ? " budget-left-amt--over" : "") + '">' + esc(leftText) + '</span></div>' +
+    '<span class="budget-left-amt num' + (over ? " budget-left-amt--over" : "") + '">' + esc(fmtRM(spentC / 100)) + '</span></div>' +
     '<div class="budget-meter" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + Math.round(width) +
     '" aria-label="' + esc(b.category) + ' budget, ' + esc(Math.round(pct)) + ' percent used, alert at ' + esc(b.alertThresholdPct) + ' percent">' +
     '<div class="budget-meter__fill' + (over ? " budget-meter__fill--over" : "") + '" style="width:' + width + '%"></div>' +
     (hasThr ? '<span class="budget-meter__tick" aria-hidden="true" style="left:' + Math.min(100, thr) + '%"></span>' : "") + '</div>' +
-    '<div class="budget-card__foot num"><span>' + esc(fmtRM(b.spent)) + ' of ' + esc(fmtRM(b.monthlyLimit)) + '</span><span>' + esc(right) + '</span></div>';
+    '<div class="budget-card__foot num"><span>' + esc(footText) + '</span><span>' + esc(right) + '</span></div>';
   return card;
 }
 
@@ -2274,21 +2282,26 @@ function accountRule(a) {
   return a.extraField ? String(a.extraField) : "";
 }
 
+/* One bank card; shared by the Overview grid and the Demos Director panel. */
+function bankCardElement(a, ruleText) {
+  const st = ACCOUNT_STYLE[a.type] || { label: prettyType(a.type), cls: "usdt" };
+  const rule = ruleText;
+  const card = el("article", { class: "bank-card bank-card--" + st.cls });
+  card.innerHTML =
+    '<div class="bank-card__top"><span class="bank-card__type">' + esc(st.label) + '</span><span class="bank-card__id" title="' + esc(a.id) + '">' + esc(a.id) + '</span></div>' +
+    '<div class="bank-card__mid"><span class="bank-card__chip" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span></span>' +
+    '<span class="bank-card__balance num" title="' + esc(fmtSigned(a.balance)) + '">' + esc(fmtSigned(a.balance)) + '</span></div>' +
+    '<div class="bank-card__bottom"><div class="bank-card__name" title="' + esc(a.name) + '">' + esc(a.name) + '</div>' +
+    '<div class="bank-card__rule" title="' + esc(rule) + '">' + esc(rule) + '</div></div>';
+  return card;
+}
+
 function renderAccountCards() {
   const grid = $("accounts-grid");
   grid.innerHTML = "";
   grid.classList.toggle("hidden", !accountsCache.length);
   accountsCache.forEach((a) => {
-    const st = ACCOUNT_STYLE[a.type] || { label: prettyType(a.type), cls: "usdt" };
-    const rule = accountRule(a);
-    const card = el("article", { class: "bank-card bank-card--" + st.cls });
-    card.innerHTML =
-      '<div class="bank-card__top"><span class="bank-card__type">' + esc(st.label) + '</span><span class="bank-card__id" title="' + esc(a.id) + '">' + esc(a.id) + '</span></div>' +
-      '<div class="bank-card__mid"><span class="bank-card__chip" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span></span>' +
-      '<span class="bank-card__balance num" title="' + esc(fmtSigned(a.balance)) + '">' + esc(fmtSigned(a.balance)) + '</span></div>' +
-      '<div class="bank-card__bottom"><div class="bank-card__name" title="' + esc(a.name) + '">' + esc(a.name) + '</div>' +
-      '<div class="bank-card__rule" title="' + esc(rule) + '">' + esc(rule) + '</div></div>';
-    grid.appendChild(card);
+    grid.appendChild(bankCardElement(a, accountRule(a)));
   });
 }
 
@@ -4211,6 +4224,63 @@ let directorPlaying = false;
 let personaList = [];
 let personaConfirmFor = null;
 let personaConfirmTrigger = null;
+let lastChecklistKey = null;
+let directorSeq = 0;
+let directorApplied = 0;
+
+/* ---------- demo checklist ---------- */
+
+function renderDemoChecklist(s) {
+  const empty = $("demo-checklist-empty");
+  const list = $("demo-checklist-list");
+  const count = $("demo-checklist-count");
+  if (!s || !s.active) {
+    empty.hidden = false;
+    list.hidden = true;
+    count.textContent = "";
+    lastChecklistKey = null;
+    return;
+  }
+  if (!Array.isArray(s.checklist)) {
+    empty.hidden = true;
+    list.hidden = true;
+    count.textContent = "";
+    lastChecklistKey = null;
+    return;
+  }
+  const items = s.checklist;
+  empty.hidden = true;
+  list.hidden = false;
+  count.textContent = `${s.checklistDone} of ${s.checklist.length} done`;
+  const key = items.map(i => i.id + ":" + (i.done ? 1 : 0)).join(",") + "|" + (s.budgetHint || "");
+  if (key === lastChecklistKey) return;
+  lastChecklistKey = key;
+  list.textContent = "";
+  for (const item of items) {
+    const li = document.createElement("li");
+    li.className = "demo-check" + (item.done ? " is-done" : "");
+    const mark = document.createElement("span");
+    mark.className = "demo-check__mark";
+    mark.setAttribute("aria-hidden", "true");
+    if (item.done) mark.innerHTML = ico("check");
+    const text = document.createElement("span");
+    text.className = "demo-check__text";
+    text.textContent = item.label;
+    const sr = document.createElement("span");
+    sr.className = "sr-only";
+    sr.textContent = item.done ? " (done)" : " (to do)";
+    text.append(sr);
+    li.append(mark, text);
+    if (item.id === "budget_blocked" && s.budgetHint) {
+      const hint = document.createElement("small");
+      hint.className = "demo-check__hint";
+      hint.textContent = s.budgetHint;
+      li.append(hint);
+    }
+    list.append(li);
+  }
+}
+
 
 async function refreshPersonas() {
   try {
@@ -4218,13 +4288,19 @@ async function refreshPersonas() {
     if (personaActive !== data.active) {
       clearScheduledBillPayment();
       closeAddBill();
-      lastSeenDirectorTxId = null;
       lastDirectorTriggersKey = null;
-      lastDirectorLogKey = null;
-      lastLogLength = 0;
+      lastDirectorHistoryKey = null;
+      lastDirectorAccountsKey = null;
+      lastDirectorNewestKey = null;
+      directorHistoryKeys = [];
+      directorHistoryRendered = false;
+      directorBudgetsFor = null;
       hidePersonaConfirm(false);
     }
     personaActive = data.active;
+    // Boot does not await refreshPersonas, so an Insights tab restored on page load is
+    // reported as soon as the active persona is known.
+    if (personaActive && document.body.dataset.tab === "insights") reportDemoSeen("insights");
     personaList = data.personas || [];
     renderPersonaChip(data);
     renderPersonaCards(data);
@@ -4262,70 +4338,94 @@ function renderPersonaCards(data) {
   grid.textContent = "";
   for (const p of data.personas || []) {
     const active = p.id === data.active;
-    const row = document.createElement("article");
-    row.className = "persona-row persona-row--" + String(p.id).replace(/[^a-z0-9-]/gi, "") + (active ? " is-active" : "");
+    const safeId = String(p.id).replace(/[^a-z0-9-]/gi, "");
+    const card = document.createElement("article");
+    card.className = "persona-card persona-card--" + safeId + (active ? " is-active" : "");
 
-    const swatch = document.createElement("span");
-    swatch.className = "persona-row__swatch";
-    swatch.setAttribute("aria-hidden", "true");
-    swatch.textContent = personaInitials(p.name);
-
-    const text = document.createElement("div");
-    text.className = "persona-row__text";
-    const name = document.createElement("h3");
-    name.className = "persona-row__name";
-    const nameLabel = document.createElement("span");
-    nameLabel.className = "persona-row__label";
-    nameLabel.textContent = p.name;
-    name.append(nameLabel);
-    name.title = p.description ? `${p.name}: ${p.description}` : p.name;
-    text.append(name);
+    const top = document.createElement("div");
+    top.className = "persona-card__top";
+    const type = document.createElement("span");
+    type.className = "persona-card__type";
+    type.textContent = "Demo persona";
+    top.append(type);
     if (active) {
       const pill = document.createElement("span");
-      pill.className = "persona-row__loaded";
-      pill.textContent = "loaded";
-      name.append(pill);
+      pill.className = "persona-card__loaded";
+      pill.textContent = "Loaded";
+      top.append(pill);
     }
-    if (p.description) {
-      const desc = document.createElement("p");
-      desc.className = "persona-row__desc";
-      desc.textContent = p.description;
-      desc.title = p.description;
-      text.append(desc);
-    }
-    const stats = document.createElement("p");
-    stats.className = "persona-row__stats";
+
+    const mid = document.createElement("div");
+    mid.className = "persona-card__mid";
+    const initials = document.createElement("span");
+    initials.className = "persona-card__initials";
+    initials.setAttribute("aria-hidden", "true");
+    initials.textContent = personaInitials(p.name);
+    const name = document.createElement("h3");
+    name.className = "persona-card__name";
+    name.textContent = p.name;
+    name.title = p.name;
+    mid.append(initials, name);
+
+    const desc = document.createElement("p");
+    desc.className = "persona-card__desc";
+    desc.textContent = p.description || "";
+    if (p.description) desc.title = p.description;
+
+    const bottom = document.createElement("div");
+    bottom.className = "persona-card__bottom";
+    const stats = document.createElement("span");
+    stats.className = "persona-card__stats";
     const parts = [];
     // Counts are read from the persona's files, so a persona that is not materialised yet reports 0: omit them then.
     if (p.materialised !== false || p.accounts > 0) {
       if (Number.isFinite(p.accounts)) parts.push(plural(p.accounts, "account"));
       if (Number.isFinite(p.budgets)) parts.push(plural(p.budgets, "budget"));
     }
-    if (parts.length) {
-      stats.textContent = parts.join(" \u00b7 ");
-      text.append(stats);
-    }
+    stats.textContent = parts.join(" \u00b7 ");
 
     const btn = document.createElement("button");
     btn.type = "button";
     btn.dataset.personaBtn = p.id;
     if (active) {
-      btn.className = "persona-row__btn persona-row__btn--reset";
+      btn.className = "persona-card__btn";
       btn.textContent = "Reset";
       btn.setAttribute("aria-label", `Reset ${p.name}`);
       btn.title = "Rebuild this demo from its factory template";
       btn.addEventListener("click", () => showPersonaConfirm(p, btn));
     } else {
-      btn.className = "persona-row__btn";
+      btn.className = "persona-card__btn";
       btn.textContent = "Load";
       btn.setAttribute("aria-label", `Load ${p.name}`);
       btn.addEventListener("click", () => activatePersona(p));
     }
 
-    row.append(swatch, text, btn);
-    grid.append(row);
+    if (parts.length) bottom.append(stats);
+    bottom.append(btn);
+    card.append(top, mid, desc, bottom);
+    grid.append(card);
   }
 }
+
+
+/* Reports a UI beat (opening Insights, a successful Assistant answer) to the demo director
+   checklist. Uses fetch, not api(), so a failure never shows the red exception banner. */
+function reportDemoSeen(beat) {
+  if (!personaActive) return;
+  const seq = ++directorSeq;
+  fetch(API_BASE + "/api/system/personas/director", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "seen", beat })
+  }).then(r => r.ok ? r.json() : null)
+    .then(s => {
+      if (!s || !s.active || s.persona !== personaActive) return;
+      if (seq < directorApplied) return;
+      directorApplied = seq;
+      renderDemoChecklist(s);
+    })
+    .catch(() => {});
+}
+
 
 function focusPersonaButton(id) {
   const btn = Array.from(document.querySelectorAll("[data-persona-btn]")).find(b => b.dataset.personaBtn === id);
@@ -4362,12 +4462,6 @@ $("btn-persona-confirm-yes").addEventListener("click", async () => {
 $("persona-confirm").addEventListener("keydown", (event) => {
   if (event.key === "Escape") { event.preventDefault(); hidePersonaConfirm(true); }
 });
-$("btn-walkthrough").addEventListener("click", () => {
-  const list = $("demo-walkthrough");
-  list.hidden = !list.hidden;
-  $("btn-walkthrough").setAttribute("aria-expanded", list.hidden ? "false" : "true");
-});
-
 async function activatePersona(p) {
   try {
     await api("POST", "/api/system/personas", {action: "activate", persona: p.id, confirm: true});
@@ -4399,25 +4493,35 @@ async function restoreOwnData() {
 $("btn-persona-restore").addEventListener("click", restoreOwnData);
 $("btn-chip-restore").addEventListener("click", restoreOwnData);
 
-/* ---------- director mode: script tiles + event log + approval gate ---------- */
+/* ---------- director mode: script tiles, budgets, history rows, demo accounts ---------- */
 
 let lastDirectorTriggersKey = null;
-let lastDirectorLogKey = null;
-let lastLogLength = 0;
-let freshTxId = null;
-let lastSeenDirectorTxId = null;
+let lastDirectorHistoryKey = null;
+let lastDirectorAccountsKey = null;
+let lastDirectorNewestKey = null;
+let directorJustRefreshed = false;
+let directorHistoryKeys = [];
+let directorHistoryRendered = false;
+let directorPersonaId = null;
+let directorBudgetsFor = null;
 
 /* No persona loaded: only the title bar and a hint are shown. */
 function renderDirectorIdle() {
   directorPlaying = false;
   lastDirectorTriggersKey = null;
-  lastDirectorLogKey = null;
+  lastDirectorHistoryKey = null;
+  lastDirectorAccountsKey = null;
+  lastDirectorNewestKey = null;
+  directorHistoryKeys = [];
+  directorHistoryRendered = false;
+  directorPersonaId = null;
+  directorBudgetsFor = null;
   $("director-title").textContent = "Director mode";
   $("director-progress").textContent = "";
   $("director-body").classList.add("is-empty");
   $("director-empty").hidden = false;
-  $("director-left").hidden = true;
-  $("director-right").hidden = true;
+  $("director-grid").hidden = true;
+  renderDemoChecklist(null);
 }
 
 function setToggleButton(btn, on, iconName, label) {
@@ -4425,179 +4529,300 @@ function setToggleButton(btn, on, iconName, label) {
   btn.innerHTML = ico(iconName) + "<span>" + label + "</span>";
 }
 
+/* "+RM 400.00" for income, "\u2212RM 14.00" for everything else. */
+function signedRM(type, amount) {
+  const n = Number(amount);
+  return (type === "INCOME" ? "+" : "\u2212") + (Number.isFinite(n) ? fmtRM(n) : "RM " + amount);
+}
+
+/* Palette key for an event or history entry (same colours as the Ledger rows). */
+function directorCatKey(ev) {
+  if (ev.type === "INCOME") return "income";
+  if (ev.type === "DUITNOW") return "transfer";
+  if (ev.type === "BILL") return "bills";
+  return catKey(ev.category, "EXPENSE");
+}
+
+function accountLabel(id) {
+  if (!id) return "";
+  const a = accountsCache.find((x) => x.id === id);
+  if (!a) return id;
+  const st = ACCOUNT_STYLE[a.type];
+  return st ? st.label : id;
+}
+
+async function directorApprove() {
+  try {
+    await api("POST", "/api/system/personas/director/approve", {});
+    hideExceptionBanner();
+    await refreshAll();
+    directorJustRefreshed = true;
+    await refreshDirector();
+  } catch (e) { /* banner already shown by api() */ }
+  $("btn-director-next").focus();
+}
+
+async function directorReject() {
+  try {
+    await api("POST", "/api/system/personas/director/reject", {});
+    hideExceptionBanner();
+    await refreshDirector();
+  } catch (e) { /* banner already shown by api() */ }
+  $("btn-director-next").focus();
+}
+
+function directorTileState(ev) {
+  switch (ev.status) {
+    case "next": return {text: "Next", html: "Next"};
+    case "held": return {text: "Waiting for approval", html: "Waiting for approval"};
+    case "recorded": return {text: "Recorded", html: ico("check") + " Recorded"};
+    case "refused": return {text: "Refused \u00b7 over budget (422)", html: "Refused \u00b7 over budget (422)"};
+    case "rejected": return {text: "Rejected", html: "Rejected"};
+    case "failed": return {text: "Failed", html: "Failed"};
+    default: {
+      let t = "Queued";
+      if (ev.budgetBuster) t = "Over budget \u00b7 expect 422";
+      else if (ev.needsApproval) t = "Needs approval over RM 1,000";
+      return {text: t, html: esc(t)};
+    }
+  }
+}
+
 function renderDirectorTriggers(s) {
   const events = s.events;
   if (!Array.isArray(events) || !events.length) return; // old server or no data yet: render nothing
-  const pendingId = s.pending ? s.pending.id : "";
-  const nextId = s.nextEvent ? s.nextEvent.id : "";
-  const pos = Number(s.scriptPosition) || 0;
-  const key = [events.map((e) => e.id).join(","), pos, pendingId, nextId, !!s.randomize].join("|");
-  if (key === lastDirectorTriggersKey) return; // avoid tile flicker on the 5 s poll
+  const random = !!s.randomize;
+  const key = events.map((e) => [e.id, e.status, e.amount].join(":")).join(",") + "|" + random;
+  if (key === lastDirectorTriggersKey) return; // avoid tile flicker on the poll
   const wrap = $("director-triggers");
   const focusedId = wrap.contains(document.activeElement) ? document.activeElement.dataset.event : null;
   wrap.textContent = "";
-  events.forEach((ev, i) => {
+  events.forEach((ev) => {
     const label = ev.label || ev.id;
-    // Position-based "done" is only meaningful while the script plays in order.
-    const done = !s.randomize && i < pos && ev.id !== pendingId;
-    const current = pendingId ? ev.id === pendingId : ev.id === nextId;
-    let state = "";
-    if (ev.budgetBuster) state = "over budget";
-    else if (done) state = "done";
-    else if (ev.needsApproval) state = "needs approval";
-    let iconName = "tag";
-    if (done) iconName = "check";
-    else if (ev.needsApproval) iconName = "lock";
-    else if (ev.budgetBuster) iconName = "alert-triangle";
-
+    const status = ev.status || "queued";
+    const state = directorTileState(ev);
+    let amount;
+    if (random && status === "queued") {
+      amount = (ev.type === "INCOME" ? "+" : "\u2212") + fmtRM(ev.min) + "\u2013" + fmtRM(ev.max);
+    } else {
+      amount = signedRM(ev.type, ev.amount);
+    }
     const btn = document.createElement("button");
     btn.type = "button";
     btn.dataset.event = ev.id;
-    btn.className = "director-tile" + (done ? " is-done" : "") + (current ? " is-current" : "") + (ev.budgetBuster ? " is-buster" : "");
-    btn.title = state ? `${label} (${state})` : label;
-    const circle = document.createElement("span");
-    circle.className = "icon-circle icon-circle--28 cat-other";
-    circle.setAttribute("aria-hidden", "true");
-    circle.innerHTML = ico(iconName);
-    const name = document.createElement("span");
-    name.className = "director-tile__name ellipsis";
-    name.textContent = label;
-    btn.append(circle, name);
-    if (state) {
-      const st = document.createElement("span");
-      st.className = "director-tile__state";
-      st.textContent = state;
-      btn.append(st);
-    }
+    btn.className = "director-tile is-" + status;
+    btn.title = label + ", " + state.text + ", " + amount;
+    btn.innerHTML =
+      '<span class="director-tile__main"><span class="director-tile__name">' + esc(label) + '</span>' +
+      '<span class="director-tile__state">' + state.html + '</span></span>' +
+      '<span class="director-tile__amt num">' + esc(amount) + '</span>';
     btn.addEventListener("click", () => directorAction({action: "trigger", event: ev.id}));
     wrap.append(btn);
   });
   if (focusedId) {
-    const again = Array.from(wrap.children).find(b => b.dataset.event === focusedId);
+    const again = Array.from(wrap.children).find((b) => b.dataset.event === focusedId);
     if (again) again.focus();
   }
   lastDirectorTriggersKey = key;
 }
 
+function historyEntryKey(e) {
+  return String(e.seq != null ? e.seq : [e.time, e.eventId, e.outcome].join("|")) + "|" + e.outcome;
+}
+
+function renderDirectorHistory(entries) {
+  const key = entries.map((e) => [historyEntryKey(e), e.txId || "", e.amount, e.accountId || "", accountLabel(e.accountId), e.message || ""].join("|")).join("\n");
+  if (key === lastDirectorHistoryKey) return; // unchanged: keep focus on the row the user is on
+  lastDirectorHistoryKey = key;
+  const wrap = $("director-history");
+  wrap.textContent = "";
+  if (!entries.length) {
+    const hint = document.createElement("p");
+    hint.className = "demo-muted-line";
+    hint.textContent = "No events yet. Press Next event to start.";
+    wrap.append(hint);
+    directorHistoryKeys = [];
+    directorHistoryRendered = true;
+    return;
+  }
+  const previous = directorHistoryKeys;
+  const keys = [];
+  entries.forEach((entry) => {
+    const ek = historyEntryKey(entry);
+    keys.push(ek);
+    const outcome = entry.outcome || "recorded";
+    const catKeyName = directorCatKey(entry);
+    const clickable = outcome === "recorded" && !!entry.txId;
+    const row = document.createElement(clickable ? "button" : "div");
+    if (clickable) row.type = "button";
+    row.className = "director-hrow is-" + outcome;
+    if (directorHistoryRendered && previous.indexOf(ek) < 0) row.classList.add("director-fresh");
+
+    const circle = document.createElement("span");
+    circle.className = "icon-circle cat-" + catKeyName;
+    circle.setAttribute("aria-hidden", "true");
+    circle.innerHTML = ico(catIcon(catKeyName));
+
+    let sub;
+    if (outcome === "recorded") {
+      sub = [entry.category, accountLabel(entry.accountId), entry.time].filter(Boolean).join(" \u00b7 ");
+    } else if (outcome === "held") {
+      sub = "Held \u00b7 needs your approval";
+    } else {
+      sub = entry.message || (outcome.charAt(0).toUpperCase() + outcome.slice(1));
+    }
+    const body = document.createElement("span");
+    body.className = "director-hrow__body";
+    const title = document.createElement("span");
+    title.className = "tx-title";
+    title.textContent = entry.label || entry.eventId;
+    title.title = title.textContent;
+    const subEl = document.createElement("span");
+    subEl.className = "tx-sub";
+    subEl.textContent = sub;
+    subEl.title = sub;
+    body.append(title, subEl);
+
+    const amtCol = document.createElement("span");
+    amtCol.className = "tx-amt-col";
+    const amt = document.createElement("span");
+    amt.className = "tx-amt" + (entry.type === "INCOME" && outcome === "recorded" ? " tx-amt--income" : "");
+    amt.textContent = signedRM(entry.type, entry.amount);
+    amtCol.append(amt);
+
+    row.append(circle, body, amtCol);
+    if (clickable) {
+      row.title = "View this transaction in the Ledger tab";
+      row.addEventListener("click", () => jumpToTransaction(entry.txId).catch(() => {}));
+    }
+    if (outcome === "held") {
+      const actions = document.createElement("div");
+      actions.className = "director-hrow__actions";
+      const approve = document.createElement("button");
+      approve.type = "button";
+      approve.className = "btn btn--ink btn--sm";
+      approve.textContent = "Approve";
+      approve.addEventListener("click", directorApprove);
+      const reject = document.createElement("button");
+      reject.type = "button";
+      reject.className = "btn btn--ghost btn--sm";
+      reject.textContent = "Reject";
+      reject.addEventListener("click", directorReject);
+      actions.append(approve, reject);
+      row.append(actions);
+    }
+    wrap.append(row);
+  });
+  directorHistoryKeys = keys;
+  directorHistoryRendered = true;
+}
+
+/* Budget cards: the Overview budget card, fed from the same summary endpoint. */
+async function refreshDirectorBudgets(force) {
+  const persona = directorPersonaId;
+  if (!force && directorBudgetsFor === persona) return;
+  const ym = currentMonthYM();
+  try {
+    const s = await api("GET", "/api/analytics/summary?month=" + encodeURIComponent(ym));
+    if (persona !== directorPersonaId) return; // persona changed while loading
+    const budgets = s.budgetBurnRates || s.budgets || [];
+    const rank = (b) => (b.overBudget ? 0 : Number(b.burnRatePct) >= Number(b.alertThresholdPct) ? 1 : 2);
+    const info = monthInfo(ym);
+    const wrap = $("director-budgets");
+    wrap.textContent = "";
+    if (!budgets.length) {
+      const none = document.createElement("p");
+      none.className = "demo-muted-line";
+      none.textContent = "No budgets this month.";
+      wrap.append(none);
+    } else {
+      budgets.slice().sort((a, b) => rank(a) - rank(b) || (Number(b.burnRatePct) - Number(a.burnRatePct)))
+        .forEach((b) => wrap.appendChild(budgetCard(b, info)));
+    }
+    $("director-budget-count").textContent = budgets.length + (budgets.length === 1 ? " budget" : " budgets");
+    directorBudgetsFor = persona;
+  } catch (e) { /* banner already shown by api(); keep the old cards */ }
+}
+
+/* Demo accounts: the Overview bank card plus how far this demo has moved each balance. */
+function renderDirectorAccounts(net) {
+  const key = JSON.stringify([accountsCache.map((a) => [a.id, a.balance, a.name, a.type]), net]);
+  if (key === lastDirectorAccountsKey) return;
+  lastDirectorAccountsKey = key;
+  const wrap = $("director-accounts");
+  wrap.textContent = "";
+  accountsCache.forEach((a) => {
+    const entry = net.find((n) => n.accountId === a.id);
+    const delta = entry ? Number(entry.amount) : 0;
+    const rule = Number.isFinite(delta) && delta !== 0
+      ? (delta > 0 ? "+" : "\u2212") + fmtRM(Math.abs(delta)) + " in this demo"
+      : "No change in this demo";
+    wrap.appendChild(bankCardElement(a, rule));
+  });
+}
+
 async function refreshDirector() {
   try {
+    const seq = ++directorSeq;
     const s = await api("GET", "/api/system/personas/director");
+    if (seq < directorApplied) return;
+    directorApplied = seq;
     if (!s.active) { renderDirectorIdle(); return; }
     directorPlaying = !!s.autoplay;
+    directorPersonaId = s.persona || "";
     const total = Array.isArray(s.events) ? s.events.length : 0;
     const pos = Number(s.scriptPosition) || 0;
     $("director-title").textContent = `Director mode · ${personaName(s.persona)}`;
     $("director-progress").textContent = total ? (pos > 0 ? `event ${pos} of ${total}` : `${total} events in the script`) : "";
     $("director-body").classList.remove("is-empty");
     $("director-empty").hidden = true;
-    $("director-left").hidden = false;
-    $("director-right").hidden = false;
+    $("director-grid").hidden = false;
     setToggleButton($("btn-director-autoplay"), directorPlaying, directorPlaying ? "player-pause" : "player-play", directorPlaying ? "Pause" : "Autoplay");
     setToggleButton($("btn-director-random"), !!s.randomize, "dice", "Randomize");
-    renderDirectorLog(s.log || [], !!s.pending);
-    renderDirectorPending(s.pending);
-    // Refresh the Ledger/visualizer tab while autoplay records new transactions.
-    const entries = s.log || [];
-    let newestTxId = null;
-    for (let i = entries.length - 1; i >= 0; i--) {
-      if (entries[i] && entries[i].txId) { newestTxId = entries[i].txId; break; }
-    }
-    if (newestTxId !== null) {
-      if (lastSeenDirectorTxId !== null && newestTxId !== lastSeenDirectorTxId) {
-        refreshAll().catch(() => {});
+    const history = Array.isArray(s.history) ? s.history : [];
+    const net = Array.isArray(s.accountNet) ? s.accountNet : [];
+    renderDirectorTriggers(s);
+    renderDirectorHistory(history);
+    renderDirectorAccounts(net);
+    refreshDirectorBudgets(false);
+    // A new outcome means the ledger, balances and budgets moved: refresh them with the director.
+    const newest = history.length ? historyEntryKey(history[0]) : "";
+    if (lastDirectorNewestKey !== null && newest !== "" && newest !== lastDirectorNewestKey) {
+      lastDirectorNewestKey = newest;
+      if (directorJustRefreshed) {
+        renderDirectorAccounts(net);
+        refreshDirectorBudgets(true);
+      } else {
+        await refreshAll().catch(() => {});
+        if (seq < directorApplied || seq !== directorSeq) return;
+        renderDirectorAccounts(net);
+        refreshDirectorBudgets(true);
       }
-      lastSeenDirectorTxId = newestTxId;
     }
+    directorJustRefreshed = false;
+    lastDirectorNewestKey = newest;
     const preview = s.nextEvent ? `${s.nextEvent.label} ${s.nextEvent.about}` : "";
     $("btn-director-next").title = preview ? `Next event: ${preview}` : "Next event";
     let hint = "";
     if (directorPlaying) hint = s.pending ? "Autoplay is paused until you decide." : "Autoplay is running.";
     if (preview && !s.pending) hint += (hint ? " " : "") + `Up next: ${preview}`;
+    // The month-rollover rebuild notice comes from the newest director log line.
+    const logLines = Array.isArray(s.log) ? s.log : [];
+    for (let i = logLines.length - 1; i >= 0; i--) {
+      if (logLines[i] && logLines[i].kind === "director") {
+        const text = String(logLines[i].text || "").replace(/^\d\d:\d\d(?::\d\d)? · /, "");
+        if (text.indexOf("new month") >= 0) hint += (hint ? " " : "") + text;
+        break;
+      }
+    }
     $("director-hint").textContent = hint;
-    renderDirectorTriggers(s);
     // Rebuild the chip text from scratch each poll so the playing indicator never stacks.
     const chipLabel = $("persona-chip-text").textContent.split(" · Director:")[0];
     const fullChip = directorPlaying ? chipLabel + " · Director: playing" : chipLabel;
     $("persona-chip-text").textContent = fullChip;
     $("persona-chip-text").title = fullChip;
+    renderDemoChecklist(s);
   } catch (e) { /* banner already shown by api() */ }
-}
-
-const DIRECTOR_LOG_KINDS = {
-  event: {icon: "tag", label: "event"},
-  recorded: {icon: "check", label: "recorded"},
-  pending: {icon: "lock", label: "held for approval"},
-  approved: {icon: "circle-check", label: "approved"},
-  rejected: {icon: "x", label: "rejected"},
-  director: {icon: "player-play", label: "director"}
-};
-
-/* The server prefixes each entry with "HH:MM:SS · "; show it as HH:MM in the muted line. */
-function splitLogTime(text) {
-  const m = /^(\d\d:\d\d)(?::\d\d)? · ([\s\S]*)$/.exec(text || "");
-  return m ? {time: m[1], body: m[2]} : {time: "", body: text || ""};
-}
-
-function renderDirectorLog(entries, pendingNow) {
-  const key = entries.map((e) => (e.kind || "") + "|" + (e.text || "") + "|" + (e.txId || "")).join("\n") + "#" + pendingNow;
-  if (key === lastDirectorLogKey) return; // unchanged: keep focus on the row the user is on
-  lastDirectorLogKey = key;
-  const log = $("director-log");
-  log.textContent = "";
-  if (!entries.length) {
-    const hint = document.createElement("p");
-    hint.className = "demo-muted-line";
-    hint.textContent = "No events yet. Press Next event to start.";
-    log.append(hint);
-    lastLogLength = 0;
-    lastSeenDirectorTxId = null;
-    return;
-  }
-  let newestPending = -1;
-  entries.forEach((entry, i) => { if (entry && entry.kind === "pending") newestPending = i; });
-  for (let i = entries.length - 1; i >= 0; i--) { // newest first
-    const entry = entries[i];
-    const kind = DIRECTOR_LOG_KINDS[entry.kind] || DIRECTOR_LOG_KINDS.event;
-    const waiting = pendingNow && i === newestPending;
-    const {time, body} = splitLogTime(entry.text);
-    const row = document.createElement(entry.txId ? "button" : "div");
-    if (entry.txId) row.type = "button";
-    row.className = "log-row log-row--" + (entry.kind || "event") + (waiting ? " is-waiting" : "");
-    // Fresh entries flash so the user can spot what just changed.
-    if ((lastLogLength > 0 && i >= lastLogLength) || (freshTxId && entry.txId === freshTxId)) {
-      row.classList.add("director-fresh");
-    }
-    const circle = document.createElement("span");
-    circle.className = "icon-circle icon-circle--28 cat-other";
-    circle.setAttribute("aria-hidden", "true");
-    circle.innerHTML = ico(kind.icon);
-    const main = document.createElement("span");
-    main.className = "log-row__main";
-    const name = document.createElement("span");
-    name.className = "log-row__name ellipsis";
-    name.textContent = body;
-    name.title = body;
-    const meta = document.createElement("span");
-    meta.className = "log-row__meta ellipsis";
-    let metaText = (time ? time + " · " : "") + (waiting ? "waiting for you" : kind.label);
-    if (entry.balanceBefore && entry.balanceAfter) metaText += ` · RM ${entry.balanceBefore} → RM ${entry.balanceAfter}`;
-    meta.textContent = metaText;
-    main.append(name, meta);
-    row.append(circle, main);
-    // Recorded entries deep-link to the matching transaction row in the Ledger tab.
-    if (entry.txId) {
-      row.title = "View this transaction in the Ledger tab";
-      const chev = document.createElement("span");
-      chev.className = "log-row__chev";
-      chev.setAttribute("aria-hidden", "true");
-      chev.innerHTML = ico("chevron-right");
-      row.append(chev);
-      row.addEventListener("click", () => jumpToTransaction(entry.txId).catch(() => {}));
-    }
-    log.append(row);
-  }
-  lastLogLength = entries.length;
-  freshTxId = null;
 }
 
 /** Deep-link: reuse the app's own transaction reveal; a 404 means the entry belongs to another persona. */
@@ -4609,7 +4834,7 @@ async function jumpToTransaction(txId) {
     if (e.status !== 404) throw e; // real failure: let the normal error banner speak
     // A 404 means the transaction lives in a different demo persona's directory.
     hideExceptionBanner();
-    const log = $("director-log");
+    const log = $("director-history");
     const note = document.createElement("p");
     note.className = "demo-muted-line";
     note.textContent = "That transaction belongs to another persona's demo. Switch back to that persona to view it.";
@@ -4620,31 +4845,15 @@ async function jumpToTransaction(txId) {
   await revealTransaction(txId);
 }
 
-function renderDirectorPending(pending) {
-  const box = $("director-pending");
-  box.classList.toggle("hidden", !pending);
-  if (!pending) return;
-  const text = $("director-pending-text");
-  text.textContent = "";
-  const lead = document.createElement("strong");
-  lead.className = "director-pending__lead";
-  lead.textContent = "Waiting for you";
-  const amount = Number.isFinite(Number(pending.amount)) ? fmtRM(pending.amount) : `RM${pending.amount}`;
-  text.append(lead, ` · ${pending.label} ${amount}`);
-  const note = document.createElement("span");
-  note.className = "muted";
-  note.textContent = " · not recorded yet";
-  text.append(note);
-}
-
 async function directorAction(body) {
   try {
     await api("POST", "/api/system/personas/director", body);
     hideExceptionBanner();
     await refreshAll();
+    directorJustRefreshed = true;
     await refreshDirector();
   } catch (e) {
-    refreshDirector(); // a rejected event (422) still appears in the log; the banner stays as api() set it
+    refreshDirector(); // a refused event (422) still appears in History; the banner stays as api() set it
   }
 }
 
@@ -4655,25 +4864,16 @@ $("btn-director-autoplay").addEventListener("click", () => {
 $("btn-director-random").addEventListener("click", () => {
   directorAction({action: "randomize", on: $("btn-director-random").getAttribute("aria-pressed") !== "true"});
 });
-$("btn-director-approve").addEventListener("click", async () => {
-  try {
-    await api("POST", "/api/system/personas/director/approve", {});
-    hideExceptionBanner();
-    await refreshAll();
-    await refreshDirector();
-  } catch (e) { /* banner already shown by api() */ }
-  $("btn-director-next").focus();
-});
-$("btn-director-reject").addEventListener("click", async () => {
-  try {
-    await api("POST", "/api/system/personas/director/reject", {});
-    hideExceptionBanner();
-    await refreshDirector();
-  } catch (e) { /* banner already shown by api() */ }
-  $("btn-director-next").focus();
-});
 
-setInterval(() => { if (personaActive) refreshDirector(); }, 5000);
+function scheduleDirectorPoll() {
+  setTimeout(async () => {
+    if (personaActive) {
+      try { await Promise.race([refreshDirector(), new Promise(r => setTimeout(r, 10000))]); } catch (_) {}
+    }
+    scheduleDirectorPoll();
+  }, directorPlaying ? 2000 : 5000);
+}
+scheduleDirectorPoll();
 refreshPersonas();
 
 $("btn-first-account").addEventListener("click", () => {

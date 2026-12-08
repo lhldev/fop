@@ -41,6 +41,8 @@ public final class LedgerService {
     private DemoDirectorService director;
     private final File ownDataDirectory;
     private String activePersonaId;
+    /** True only while the Director commits an event, so its commits never tick user beats. */
+    private boolean directorCommitting;
 
     public LedgerService(File directory) throws IOException {
         store = new LedgerStore(directory);
@@ -152,7 +154,29 @@ public final class LedgerService {
      * budget enforcement, assistant alerts and persistence behave exactly like user input.
      */
     public synchronized String directorCommit(FinanceInput fields) throws IOException {
-        return edit("createTransaction", null, fields);
+        directorCommitting = true;
+        try {
+            return edit("createTransaction", null, fields);
+        } finally {
+            directorCommitting = false;
+        }
+    }
+
+    /**
+     * Commits one director banking event (DuitNow transfer or bill payment) through the real
+     * ledger paths, so validation, budget enforcement, alerts and persistence behave exactly
+     * like user input. Only the two supported operations are accepted.
+     */
+    public synchronized String directorBanking(String operation, FinanceInput fields) throws IOException {
+        if (!"duitNowTransfer".equals(operation) && !"payBill".equals(operation)) {
+            throw new IllegalArgumentException("Unsupported director banking operation.");
+        }
+        directorCommitting = true;
+        try {
+            return edit(operation, null, fields);
+        } finally {
+            directorCommitting = false;
+        }
     }
 
     /** Persists the assistant feed before leaving a persona directory so no alerts are lost. */
@@ -423,11 +447,24 @@ public final class LedgerService {
     }
 
     public synchronized String edit(String operation, String id, FinanceInput fields) throws IOException {
+        try {
+            return editInner(operation, id, fields);
+        } catch (BudgetLimitExceededException ex) {
+            // Budget.java:24-30 also throws this for an invalid limit/threshold: not a 422 demo beat.
+            if (!"createBudget".equals(operation) && !"updateBudget".equals(operation)) noteBeat("budget_blocked");
+            throw ex;
+        }
+    }
+
+    private String editInner(String operation, String id, FinanceInput fields) throws IOException {
         ready();
         LedgerState draft = state.copy();
         // Pre-mutation category spend for alert transitions; computed from the committed state.
         BigDecimal alertBefore = BigDecimal.ZERO;
         Transaction alertTx = null;
+        boolean beatExpense = false;
+        boolean beatOverride = false;
+        boolean beatDuitNow = false;
         String result;
         switch (operation) {
             case "createBill", "updateBill" -> {
@@ -498,8 +535,9 @@ public final class LedgerService {
                 if (tx.isExpense()) {
                     alertTx = tx;
                     alertBefore = categoryMonthSpend(state, tx.category, YearMonth.from(tx.date));
+                    beatExpense = true;
                 }
-                post(draft, tx, fields.allowOverBudget());
+                beatOverride = post(draft, tx, fields.allowOverBudget());
                 result = tx.toJson(new AnalyticsService(draft).flagged(tx));
             }
             case "deleteTransaction" -> {
@@ -554,7 +592,7 @@ public final class LedgerService {
                     alertTx = tx;
                     alertBefore = categoryMonthSpend(state, tx.category, YearMonth.from(tx.date));
                 }
-                post(draft, tx, "withdraw".equals(operation) && fields.allowOverBudget());
+                beatOverride = post(draft, tx, "withdraw".equals(operation) && fields.allowOverBudget());
                 result = pair(tx, account);
             }
             case "monthlyInterest" -> {
@@ -616,7 +654,7 @@ public final class LedgerService {
                     paymentDate == null ? BillSchedule.today().toString() : paymentDate, description, false, reference);
                 alertTx = tx;
                 alertBefore = categoryMonthSpend(state, tx.category, YearMonth.from(tx.date));
-                post(draft, tx, fields.allowOverBudget());
+                beatOverride = post(draft, tx, fields.allowOverBudget());
                 if (scheduled) {
                     new BillSchedule(draft).linkPayment(scheduledBillId.trim(), scheduledDueDate, tx.id, tx.amount);
                 }
@@ -673,7 +711,8 @@ public final class LedgerService {
                     dateOrToday(fields.get("date")), description, false, recipient);
                 alertTx = tx;
                 alertBefore = categoryMonthSpend(state, tx.category, YearMonth.from(tx.date));
-                post(draft, tx, fields.allowOverBudget());
+                beatDuitNow = true;
+                beatOverride = post(draft, tx, fields.allowOverBudget());
                 result = pair(tx, account, payee);
             }
             case "applyLoan" -> {
@@ -722,6 +761,12 @@ public final class LedgerService {
         }
         store.save(draft);
         state = draft;
+        // Checklist beats tick only for user-facing commits, never Director commits.
+        if (!directorCommitting) {
+            if (beatExpense) noteBeat("expense");
+            if (beatOverride) noteBeat("budget_override");
+            if (beatDuitNow) noteBeat("duitnow");
+        }
         // Post-commit: evaluate assistant alerts against real before/after spending.
         // alertTx/alertBefore are set by the expense-producing cases above.
         if (assistant != null && alertTx != null) {
@@ -764,11 +809,16 @@ public final class LedgerService {
         return tx.targetAccountId() == null ? null : draft.accounts.require(tx.targetAccountId());
     }
 
-    private static void post(LedgerState draft, Transaction tx, boolean override) {
-        if (tx.isExpense() && !override && new AnalyticsService(draft).exceedsBudget(tx)) {
-            throw new BudgetLimitExceededException("Monthly limit exceeded for " + tx.category);
-        }
+    private boolean post(LedgerState draft, Transaction tx, boolean override) {
+        boolean over = tx.isExpense() && new AnalyticsService(draft).exceedsBudget(tx);
+        if (over && !override) throw new BudgetLimitExceededException("Monthly limit exceeded for " + tx.category);
         draft.addTransaction(tx);
         tx.applyToAccount(draft.accounts.require(tx.accountId), destination(draft, tx));
+        return over;
+    }
+
+    /** Ticks a director checklist beat when a demo persona is active. */
+    private void noteBeat(String beat) {
+        if (director != null && activePersonaId != null) director.markBeat(beat);
     }
 }

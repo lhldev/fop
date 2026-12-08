@@ -25,6 +25,8 @@ final class DemoTests {
     static void run() throws IOException {
         checkDeadlockAndGate();
         checkLoadKeepsWork();
+        checkDirectorHistory();
+        checkTileTriggerKeepsNext();
         checkAutoplayRearm();
         checkAutoplaySteps();
         checkPerPersonaScripts();
@@ -34,6 +36,13 @@ final class DemoTests {
         checkRandomizePreview();
         checkAnchorReshift();
         checkMonthRolloverWhileActive();
+        checkScriptsShape();
+        checkBankingEvents();
+        checkChecklist();
+        checkRejectApproval();
+        checkDirectorOnlyTicks();
+        checkSeenWithoutPersona();
+        checkTemplateVersionRebuild();
         System.out.println("Demo director tests OK");
     }
 
@@ -47,7 +56,7 @@ final class DemoTests {
 
     /** Every fixture persona id, straight from the template catalogue. */
     private static final String[] PERSONA_IDS =
-        {"student", "shopee-seller", "fresh-graduate", "freelancer", "family", "investor"};
+        {"student", "shopee-seller", "freelancer", "investor"};
 
     private static File tempDir(String prefix) throws IOException {
         return Files.createTempDirectory(prefix).toFile();
@@ -186,6 +195,124 @@ final class DemoTests {
         }
     }
 
+    /** Clicking a tile that is not the next event fires it without moving the script position. */
+    private static void checkTileTriggerKeepsNext() throws IOException {
+        File dir = tempDir("fop-demo-tilenext-");
+        try {
+            LedgerService ledger = new LedgerService(dir);
+            DemoDirectorService director = director(ledger);
+            ledger.activatePersona("student");
+            int start = scriptPositionOf(director.status());
+            ignore(director.action(new FinanceInput("{\"action\":\"trigger\",\"event\":\"textbook\"}")));
+            String s = director.status();
+            assert scriptPositionOf(s) == start
+                : "Triggering a non-next tile must not move the script position (" + start + " -> " + scriptPositionOf(s) + ").";
+            assert eventJson(s, "allowance_topup").contains("\"status\":\"next\"")
+                : "allowance_topup must still be next: " + eventJson(s, "allowance_topup");
+            ignore(director.action(new FinanceInput("{\"action\":\"trigger\",\"event\":\"allowance_topup\"}")));
+            s = director.status();
+            assert scriptPositionOf(s) == start + 1
+                : "Triggering the next tile must advance the position (" + start + " -> " + scriptPositionOf(s) + ").";
+        } finally {
+            deleteTree(dir);
+        }
+    }
+
+    /** The script object of one event inside status(): from its "id" up to the closing brace. */
+    private static String eventJson(String status, String eventId) {
+        int idx = status.indexOf("\"id\":\"" + eventId + "\"");
+        assert idx >= 0 : "status() events must include " + eventId + ": " + status;
+        int end = status.indexOf('}', idx);
+        return status.substring(idx, end);
+    }
+
+    private static int countOf(String text, String needle) {
+        int count = 0;
+        int from = 0;
+        while (true) {
+            int at = text.indexOf(needle, from);
+            if (at < 0) return count;
+            count++;
+            from = at + needle.length();
+        }
+    }
+
+    private static void checkDirectorHistory() throws IOException {
+        File dir = tempDir("fop-demo-history-");
+        try {
+            LedgerService ledger = new LedgerService(dir);
+            DemoDirectorService director = director(ledger);
+            ledger.activatePersona("student");
+            String empty = director.status();
+            assert empty.contains("\"history\":[]") && empty.contains("\"accountNet\":[]")
+                : "A fresh persona must start with empty history and accountNet: " + empty;
+
+            // Triggering a tile that is not the next event leaves the position alone, so these
+            // two never occupy the "next" slot (a "next" tile shows next, not its outcome).
+            ignore(director.action(new FinanceInput("{\"action\":\"trigger\",\"event\":\"textbook\"}")));
+            ignore(director.action(new FinanceInput("{\"action\":\"trigger\",\"event\":\"mamak_meal\"}")));
+            String s = director.status();
+            assert s.contains("\"outcome\":\"recorded\"") && s.contains("\"eventId\":\"mamak_meal\"")
+                : "A recorded event must appear in history: " + s;
+            assert eventJson(s, "mamak_meal").contains("\"status\":\"recorded\"")
+                : "mamak_meal tile must be recorded: " + eventJson(s, "mamak_meal");
+            int netAt = s.indexOf("\"accountNet\":[");
+            assert netAt >= 0 : "status() must include accountNet.";
+            String net = s.substring(netAt, s.indexOf(']', netAt));
+            assert countOf(net, "\"accountId\"") == 1 && net.contains("\"amount\":\"-")
+                : "A recorded expense must leave one negative account net entry: " + net;
+
+            ignore(director.action(new FinanceInput("{\"action\":\"trigger\",\"event\":\"ptptn_refund\"}")));
+            s = director.status();
+            assert s.contains("\"outcome\":\"held\"") : "A held transfer must appear in history: " + s;
+            assert eventJson(s, "ptptn_refund").contains("\"status\":\"held\"")
+                : "ptptn_refund tile must be held: " + eventJson(s, "ptptn_refund");
+
+            s = director.reject();
+            assert !s.contains("\"outcome\":\"held\"") : "reject() must remove the held entry: " + s;
+            assert countOf(s, "\"outcome\":\"rejected\"") == 1 : "reject() must leave one rejected entry: " + s;
+
+            // Two other events first, so the script position is not parked on ptptn_refund.
+            ignore(director.action(new FinanceInput("{\"action\":\"trigger\",\"event\":\"grab_ride\"}")));
+            ignore(director.action(new FinanceInput("{\"action\":\"trigger\",\"event\":\"ptptn_refund\"}")));
+            ignore(director.approve());
+            s = director.status();
+            assert !s.contains("\"outcome\":\"held\"") : "approve() must remove the held entry: " + s;
+            assert eventJson(s, "ptptn_refund").contains("\"status\":\"recorded\"")
+                : "ptptn_refund tile must be recorded after approve: " + eventJson(s, "ptptn_refund");
+
+            boolean refused = false;
+            try {
+                ignore(director.action(new FinanceInput("{\"action\":\"trigger\",\"event\":\"gaming_splurge\"}")));
+            } catch (BudgetLimitExceededException expected) {
+                refused = true;
+            }
+            assert refused : "gaming_splurge must throw BudgetLimitExceededException.";
+            s = director.status();
+            assert s.contains("\"outcome\":\"refused\"") : "A refused event must appear in history: " + s;
+            assert eventJson(s, "gaming_splurge").contains("\"status\":\"refused\"")
+                : "gaming_splurge tile must be refused: " + eventJson(s, "gaming_splurge");
+
+            // Two consecutive triggers of the same event must give two entries with different seq keys.
+            ignore(director.action(new FinanceInput("{\"action\":\"trigger\",\"event\":\"mamak_meal\"}")));
+            ignore(director.action(new FinanceInput("{\"action\":\"trigger\",\"event\":\"mamak_meal\"}")));
+            s = director.status();
+            int seqAt1 = s.indexOf("\"seq\":");
+            int seqAt2 = seqAt1 < 0 ? -1 : s.indexOf("\"seq\":", seqAt1 + 1);
+            assert seqAt2 > 0 : "History must carry a seq on each entry: " + s;
+            String seq1 = s.substring(seqAt1, s.indexOf(',', seqAt1));
+            String seq2 = s.substring(seqAt2, s.indexOf(',', seqAt2));
+            assert !seq1.equals(seq2) : "Two history entries must have different seq values: " + seq1 + " / " + seq2;
+
+            ledger.resetPersona("student");
+            s = director.status();
+            assert s.contains("\"history\":[]") && s.contains("\"accountNet\":[]")
+                : "A persona reset must clear history and accountNet: " + s;
+        } finally {
+            deleteTree(dir);
+        }
+    }
+
     private static void checkAutoplayRearm() throws IOException {
         File dir = tempDir("fop-demo-autoplay-");
         try {
@@ -209,11 +336,11 @@ final class DemoTests {
     }
 
     /**
-     * Drives the real autoplay claim+step chain (stepForTest: tick() minus the 12 s wait) against
+     * Drives the real autoplay claim+step chain (stepForTest: tick() minus the 5 s wait) against
      * the exact student script order [allowance, mamak, grab, ptptn(needsApproval), textbook,
-     * gaming(buster)]: two consecutive steps must both record (post-fire re-arm), a step while a
-     * transfer is pending must re-arm without recording (holdoff), and the step after
-     * approve()/reject() must record again (decision re-arms).
+     * duitnow, maxis(bill), gaming(buster)]: two consecutive steps must both record (post-fire
+     * re-arm), a step while a transfer is pending must re-arm without recording (holdoff), and
+     * the step after approve()/reject() must record again (decision re-arms).
      */
     private static void checkAutoplaySteps() throws IOException {
         File dir = tempDir("fop-demo-steps-");
@@ -560,6 +687,292 @@ final class DemoTests {
             ledger.activatePersona("student");
             assert countTransactions(ledger) == templateCount
                 : "Stale .anchor must re-shift/rebuild the persona to the template count " + templateCount;
+        } finally {
+            deleteTree(dir);
+        }
+    }
+
+    /** Every persona script has exactly eight events, one approval, one DuitNow, one bill, buster last. */
+    private static void checkScriptsShape() throws IOException {
+        File dir = tempDir("fop-demo-shape-");
+        try {
+            LedgerService ledger = new LedgerService(dir);
+            DemoDirectorService director = noTimerDirector(ledger);
+            for (int i = 0; i < PERSONA_IDS.length; i++) {
+                my.um.fop.service.DirectorEvent[] script = director.scriptForTest(PERSONA_IDS[i]);
+                assert script.length == 8 : PERSONA_IDS[i] + " script must have 8 events, has " + script.length;
+                assert script[script.length - 1].budgetBuster()
+                    : PERSONA_IDS[i] + " last event must be the budget buster";
+                int approvals = 0, duitnow = 0, bills = 0, busters = 0;
+                for (int e = 0; e < script.length; e++) {
+                    if (script[e].needsApproval()) approvals++;
+                    if ("DUITNOW".equals(script[e].type())) duitnow++;
+                    if ("BILL".equals(script[e].type())) bills++;
+                    if (script[e].budgetBuster()) busters++;
+                }
+                assert approvals == 1 : PERSONA_IDS[i] + " must have exactly one approval event, has " + approvals;
+                assert duitnow == 1 : PERSONA_IDS[i] + " must have exactly one DuitNow event, has " + duitnow;
+                assert bills == 1 : PERSONA_IDS[i] + " must have exactly one BILL event, has " + bills;
+                assert busters == 1 : PERSONA_IDS[i] + " must have exactly one budget buster, has " + busters;
+            }
+        } finally {
+            deleteTree(dir);
+        }
+    }
+
+    /** Director DuitNow/bill events commit through the real ledger paths with payee/biller text. */
+    private static void checkBankingEvents() throws IOException {
+        File dir = tempDir("fop-demo-banking-");
+        try {
+            LedgerService ledger = new LedgerService(dir);
+            DemoDirectorService director = director(ledger);
+            ledger.activatePersona("student");
+            String duitnow = director.action(new FinanceInput("{\"action\":\"trigger\",\"event\":\"duitnow_housemate\"}"));
+            assert duitnow != null && duitnow.contains("Hafiz Housemate")
+                : "DuitNow event must commit to the SP02 payee: " + duitnow;
+            assert duitnow.contains("\"category\":\"DuitNow Transfer\"")
+                : "DuitNow event must record under DuitNow Transfer: " + duitnow;
+            String bill = director.action(new FinanceInput("{\"action\":\"trigger\",\"event\":\"maxis_bill\"}"));
+            assert bill != null && bill.contains("Maxis \u00b7 0123456789")
+                : "Bill event must carry the Maxis biller reference: " + bill;
+            // Every persona: every DUITNOW and BILL event in its script must commit through
+            // the real ledger path (a "\"transaction\":" row), not silently no-op.
+            for (int i = 0; i < PERSONA_IDS.length; i++) {
+                String id = PERSONA_IDS[i];
+                ledger.activatePersona(id);
+                my.um.fop.service.DirectorEvent[] script = director.scriptForTest(id);
+                for (int e = 0; e < script.length; e++) {
+                    if (!"DUITNOW".equals(script[e].type()) && !"BILL".equals(script[e].type())) continue;
+                    String result = director.action(new FinanceInput(
+                        "{\"action\":\"trigger\",\"event\":\"" + script[e].id() + "\"}"));
+                    assert result != null && result.contains("\"transaction\":")
+                        : id + " event " + script[e].id() + " must commit a transaction: " + result;
+                }
+            }
+            ledger.activateOwnData();
+        } finally {
+            deleteTree(dir);
+        }
+    }
+
+    /** Checklist beats tick from backend state, clear on persona change, reject unknown beats. */
+    private static void checkChecklist() throws IOException {
+        File dir = tempDir("fop-demo-checklist-");
+        try {
+            LedgerService ledger = new LedgerService(dir);
+            DemoDirectorService director = noTimerDirector(ledger);
+            ledger.activatePersona("student");
+            String status = director.status();
+            assert status.contains("\"checklistDone\":0") : "Fresh persona checklist must start at 0: " + status;
+            // Manual expense ticks "expense".
+            String expense = ledger.edit("createTransaction", null, new FinanceInput(
+                "{\"type\":\"EXPENSE\",\"accountId\":\"S002\",\"category\":\"Food\",\"amount\":\"5.00\"," +
+                "\"date\":\"" + LocalDate.now() + "\",\"description\":\"Manual lunch\"}"));
+            assert expense != null;
+            assert director.status().contains("\"id\":\"expense\",\"label\":\"Add an expense by hand\",\"done\":true")
+                : "A manual expense must tick the expense beat: " + director.status();
+            // An in-budget expense with the override flag must NOT tick budget_override:
+            // post() returns true only when the saved expense really exceeds the limit.
+            ignore(ledger.edit("createTransaction", null, new FinanceInput(
+                "{\"type\":\"EXPENSE\",\"accountId\":\"S001\",\"category\":\"Entertainment\",\"amount\":\"60.00\"," +
+                "\"date\":\"" + LocalDate.now() + "\",\"description\":\"Streaming subscription\",\"allowOverBudget\":true}")));
+            assert director.status().contains("\"id\":\"budget_override\",\"label\":\"Save it with Force Override Budget Limit\",\"done\":false")
+                : "An in-budget override save must not tick budget_override (counted the expense twice?): " + director.status();
+            // createBudget with monthlyLimit 0 must throw BudgetLimitExceededException (Budget
+            // validation) without ticking budget_blocked.
+            boolean badBudget = false;
+            try {
+                ignore(ledger.edit("createBudget", null, new FinanceInput(
+                    "{\"category\":\"Waste\",\"monthlyLimit\":\"0\",\"alertThresholdPct\":\"80\",\"month\":\"" + YearMonth.now() + "\"}")));
+            } catch (BudgetLimitExceededException expected) {
+                badBudget = true;
+            }
+            assert badBudget : "createBudget with monthlyLimit 0 must throw BudgetLimitExceededException.";
+            assert director.status().contains("\"id\":\"budget_blocked\",\"label\":\"Hit a budget limit (HTTP 422)\",\"done\":false")
+                : "An invalid budget create must not tick budget_blocked: " + director.status();
+            // Over-budget without override throws and ticks budget_blocked.
+            boolean blocked = false;
+            try {
+                ignore(ledger.edit("createTransaction", null, new FinanceInput(
+                    "{\"type\":\"EXPENSE\",\"accountId\":\"S002\",\"category\":\"Entertainment\",\"amount\":\"150.00\"," +
+                    "\"date\":\"" + LocalDate.now() + "\",\"description\":\"Splurge\"}")));
+            } catch (BudgetLimitExceededException expected) {
+                blocked = true;
+            }
+            assert blocked : "Entertainment RM150 over a RM100 budget must throw BudgetLimitExceededException.";
+            assert director.status().contains("\"id\":\"budget_blocked\",\"label\":\"Hit a budget limit (HTTP 422)\",\"done\":true")
+                : "The blocked expense must tick budget_blocked: " + director.status();
+            // Same expense with the override flag ticks budget_override.
+            ignore(ledger.edit("createTransaction", null, new FinanceInput(
+                "{\"type\":\"EXPENSE\",\"accountId\":\"S002\",\"category\":\"Entertainment\",\"amount\":\"150.00\"," +
+                "\"date\":\"" + LocalDate.now() + "\",\"description\":\"Splurge\",\"allowOverBudget\":true}")));
+            assert director.status().contains("\"id\":\"budget_override\",\"label\":\"Save it with Force Override Budget Limit\",\"done\":true")
+                : "The override save must tick budget_override: " + director.status();
+            // "seen" ticks insights; an unknown beat 400s.
+            ignore(director.action(new FinanceInput("{\"action\":\"seen\",\"beat\":\"insights\"}")));
+            assert director.status().contains("\"id\":\"insights\",\"label\":\"Open Insights\",\"done\":true")
+                : "seen insights must tick the insights beat: " + director.status();
+            boolean badBeat = false;
+            try {
+                ignore(director.action(new FinanceInput("{\"action\":\"seen\",\"beat\":\"bogus\"}")));
+            } catch (FinanceException expected) {
+                badBeat = expected.status == 400;
+            }
+            assert badBeat : "seen with a bogus beat must throw FinanceException 400.";
+            // Manual DuitNow transfer ticks duitnow.
+            ignore(ledger.edit("duitNowTransfer", null, new FinanceInput(
+                "{\"accountId\":\"S001\",\"payeeId\":\"SP01\",\"amount\":\"5.00\"," +
+                "\"date\":\"" + LocalDate.now() + "\"}")));
+            assert director.status().contains("\"id\":\"duitnow\",\"label\":\"Send a DuitNow transfer by hand\",\"done\":true")
+                : "A manual DuitNow transfer must tick the duitnow beat: " + director.status();
+            // Approving the held transfer ticks approval.
+            ignore(director.action(new FinanceInput("{\"action\":\"trigger\",\"event\":\"ptptn_refund\"}")));
+            ignore(director.approve());
+            assert director.status().contains("\"id\":\"approval\",\"label\":\"Approve or reject the held transfer\",\"done\":true")
+                : "Approving the held transfer must tick the approval beat: " + director.status();
+            ignore(director.action(new FinanceInput("{\"action\":\"seen\",\"beat\":\"assistant\"}")));
+            assert director.status().contains("\"id\":\"assistant\",\"label\":\"Get an answer from the Assistant\",\"done\":true")
+                : "seen assistant must tick the assistant beat: " + director.status();
+            // Switching personas clears the checklist.
+            ledger.activatePersona("shopee-seller");
+            assert director.status().contains("\"checklistDone\":0")
+                : "A persona switch must clear the checklist: " + director.status();
+        } finally {
+            deleteTree(dir);
+        }
+    }
+
+    /** seen/insights without an active persona is a 422 FinanceException. */
+    private static void checkSeenWithoutPersona() throws IOException {
+        File dir = tempDir("fop-demo-seen-");
+        try {
+            LedgerService ledger = new LedgerService(dir);
+            DemoDirectorService director = director(ledger);
+            boolean rejectedSeen = false;
+            try {
+                ignore(director.action(new FinanceInput("{\"action\":\"seen\",\"beat\":\"insights\"}")));
+            } catch (FinanceException ex) {
+                rejectedSeen = ex.status == 422;
+            }
+            assert rejectedSeen : "seen without an active persona must throw FinanceException 422.";
+            boolean rejectedStatus = false;
+            try {
+                ignore(director.status());
+            } catch (FinanceException expected) {
+                rejectedStatus = true;
+            }
+            assert !rejectedStatus : "status() must work without an active persona (it reports none).";
+        } finally {
+            deleteTree(dir);
+        }
+    }
+
+    /** Rejecting the held transfer also ticks the approval beat. */
+    private static void checkRejectApproval() throws IOException {
+        File dir = tempDir("fop-demo-reject-");
+        try {
+            LedgerService ledger = new LedgerService(dir);
+            DemoDirectorService director = noTimerDirector(ledger);
+            ledger.activatePersona("freelancer");
+            ignore(director.action(new FinanceInput("{\"action\":\"trigger\",\"event\":\"retainer_transfer\"}")));
+            ignore(director.reject());
+            assert director.status().contains("\"id\":\"approval\",\"label\":\"Approve or reject the held transfer\",\"done\":true")
+                : "Rejecting the held transfer must tick the approval beat: " + director.status();
+        } finally {
+            deleteTree(dir);
+        }
+    }
+
+    /** Director commits tick director_event and budget_blocked but never the user beats. */
+    private static void checkDirectorOnlyTicks() throws IOException {
+        File dir = tempDir("fop-demo-ticks-");
+        try {
+            LedgerService ledger = new LedgerService(dir);
+            DemoDirectorService director = noTimerDirector(ledger);
+            // Reset clears the checklist (it reactivates the active persona), then
+            // Director-only activity fills it.
+            ledger.activatePersona("student");
+            ledger.resetPersona("student");
+            // A persona budget the Director script will overrun: the textbook event (Education,
+            // RM30-90) commits with the override flag, so budget_override must stay unticked
+            // (Director commits never tick user beats) — the assert below is only meaningful
+            // when the commit really was over budget.
+            ignore(ledger.edit("createBudget", null, new FinanceInput(
+                "{\"category\":\"Education\",\"monthlyLimit\":\"10.00\",\"alertThresholdPct\":\"80\",\"month\":\"" + YearMonth.now() + "\"}")));
+            ignore(director.action(new FinanceInput("{\"action\":\"trigger\",\"event\":\"textbook\"}")));
+            ignore(director.action(new FinanceInput("{\"action\":\"trigger\",\"event\":\"mamak_meal\"}")));
+            ignore(director.action(new FinanceInput("{\"action\":\"trigger\",\"event\":\"duitnow_housemate\"}")));
+            boolean buster = false;
+            try {
+                ignore(director.action(new FinanceInput("{\"action\":\"trigger\",\"event\":\"gaming_splurge\"}")));
+            } catch (BudgetLimitExceededException expected) {
+                buster = true;
+            }
+            assert buster : "The Director buster must still throw BudgetLimitExceededException.";
+            String status = director.status();
+            assert status.contains("\"id\":\"director_event\",\"label\":\"Record a Director event\",\"done\":true")
+                : "A Director commit must tick director_event: " + status;
+            assert status.contains("\"id\":\"budget_blocked\",\"label\":\"Hit a budget limit (HTTP 422)\",\"done\":true")
+                : "The Director buster must tick budget_blocked: " + status;
+            assert status.contains("\"id\":\"expense\",\"label\":\"Add an expense by hand\",\"done\":false")
+                : "A Director commit must never tick the user expense beat: " + status;
+            assert status.contains("\"id\":\"duitnow\",\"label\":\"Send a DuitNow transfer by hand\",\"done\":false")
+                : "A Director commit must never tick the user duitnow beat: " + status;
+            assert status.contains("\"id\":\"budget_override\",\"label\":\"Save it with Force Override Budget Limit\",\"done\":false")
+                : "A Director commit must never tick budget_override: " + status;
+        } finally {
+            deleteTree(dir);
+        }
+    }
+
+    /** A stale .template (missing or old version) rebuilds on activation; current keeps work. */
+    private static void checkTemplateVersionRebuild() throws IOException {
+        File dir = tempDir("fop-demo-version-");
+        try {
+            // Case (a): .template overwritten with "1".
+            {
+                LedgerService ledger = new LedgerService(dir);
+                ledger.activatePersona("student");
+                int templateCount = countTransactions(ledger);
+                ignore(ledger.edit("createTransaction", null, new FinanceInput(
+                    "{\"type\":\"EXPENSE\",\"accountId\":\"S002\",\"category\":\"Food\",\"amount\":\"4.50\"," +
+                    "\"date\":\"" + LocalDate.now() + "\",\"description\":\"Extra tx\"}")));
+                assert countTransactions(ledger) == templateCount + 1 : "Extra transaction must be recorded.";
+                ledger.activateOwnData();
+                File template = new File(new File(dir, "personas"), "student/.template");
+                assert template.isFile() : "activation must write personas/student/.template";
+                Files.write(template.toPath(), "1".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                ledger.activatePersona("student");
+                assert countTransactions(ledger) == templateCount
+                    : "Old .template must rebuild the persona to the template count " + templateCount;
+                assert ledger.list("payees").contains("SP02") : "Rebuild must include the new SP02 payee.";
+                assert DemoTemplateService.TEMPLATE_VERSION.equals(new String(Files.readAllBytes(template.toPath()), java.nio.charset.StandardCharsets.UTF_8).trim())
+                    : "Rebuild must rewrite .template to TEMPLATE_VERSION: " + new String(Files.readAllBytes(template.toPath()));
+            }
+            // Case (b): .template deleted.
+            {
+                LedgerService ledger = new LedgerService(dir);
+                ledger.activatePersona("student");
+                int templateCount = countTransactions(ledger);
+                ignore(ledger.edit("createTransaction", null, new FinanceInput(
+                    "{\"type\":\"EXPENSE\",\"accountId\":\"S002\",\"category\":\"Food\",\"amount\":\"3.50\"," +
+                    "\"date\":\"" + LocalDate.now() + "\",\"description\":\"Extra tx\"}")));
+                ledger.activateOwnData();
+                File template = new File(new File(dir, "personas"), "student/.template");
+                assert template.delete() : "Case (b) needs .template deleted";
+                ledger.activatePersona("student");
+                assert countTransactions(ledger) == templateCount
+                    : "Missing .template must rebuild the persona to the template count " + templateCount;
+                assert ledger.list("payees").contains("SP02") : "Rebuild must include the new SP02 payee.";
+                // A current .template keeps demo work (no rebuild).
+                ignore(ledger.edit("createTransaction", null, new FinanceInput(
+                    "{\"type\":\"EXPENSE\",\"accountId\":\"S002\",\"category\":\"Food\",\"amount\":\"2.50\"," +
+                    "\"date\":\"" + LocalDate.now() + "\",\"description\":\"Extra tx\"}")));
+                ledger.activateOwnData();
+                ledger.activatePersona("student");
+                assert countTransactions(ledger) == templateCount + 1
+                    : "A current .template must keep the extra transaction (no rebuild)";
+            }
         } finally {
             deleteTree(dir);
         }
