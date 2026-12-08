@@ -1117,7 +1117,7 @@ input[type="checkbox"].switch:checked::after { transform: translateX(16px); back
 
 /* ---------- Banking: task list / open task / Loans column ---------- */
 .bank-layout {
-  position: relative; display: grid; grid-template-columns: 150px minmax(0, 1fr) 200px; gap: 24px;
+  position: relative; display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 24px;
   max-width: 1240px; margin: 0 auto; align-items: start;
 }
 .bank-layout > * { min-width: 0; }
@@ -1130,6 +1130,9 @@ input[type="checkbox"].switch:checked::after { transform: translateX(16px); back
 }
 
 .bank-nav { display: flex; flex-direction: column; gap: 4px; }
+.bank-nav__group { display: flex; flex-direction: column; gap: 4px; }
+.bank-nav__group + .bank-nav__group { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--hairline); }
+.bank-nav__heading { margin: 0 0 2px 10px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
 .bank-nav__btn {
   display: flex; align-items: center; gap: 6px; width: 100%; height: var(--control-height); min-height: var(--control-height);
   padding: 0 8px; border: 0; border-radius: 999px; background: transparent; color: var(--ink);
@@ -1140,7 +1143,6 @@ input[type="checkbox"].switch:checked::after { transform: translateX(16px); back
 .bank-nav__btn:hover { background: #E4E0D6; }
 .bank-nav__btn.active, .bank-nav__btn[aria-current="true"] { background: var(--header-band); color: #FFFFFF; }
 .bank-nav__btn.active:hover { background: var(--header-band); }
-.bank-nav__rule { width: 100%; margin: 8px 0; border: 0; border-top: 1px solid var(--hairline); }
 
 .bank-panel {
   background: var(--panel); border: .5px solid var(--hairline); border-radius: var(--panel-radius); padding: 24px; min-width: 0;
@@ -1294,7 +1296,6 @@ button.payee-row:focus-visible { outline: 2px solid #16233A; outline-offset: 2px
 .dn-steps li.is-current { color: var(--ink); }
 .dn-steps li.is-current::before { background: var(--header-band); border-color: var(--header-band); color: #FFFFFF; }
 .dn-steps li.is-done::before { background: var(--brass-accent); border-color: var(--brass-accent); color: var(--header-band); }
-.dn-step { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .dn-types { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .dn-type {
   display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; padding: 14px; text-align: left;
@@ -1306,7 +1307,51 @@ button.payee-row:focus-visible { outline: 2px solid #16233A; outline-offset: 2px
 .dn-type__body { display: flex; flex-direction: column; min-width: 0; }
 .dn-type__title { font-size: 16px; font-weight: 500; line-height: 1.3; }
 .dn-type__sub { font-size: 14px; color: var(--muted); line-height: 1.3; }
+.dn-viewport { display: grid; padding: 8px; margin: -8px; overflow: hidden; }
+.dn-viewport > .dn-step { grid-area: 1 / 1; }
+.dn-step { display: flex; flex-direction: column; gap: 16px; min-width: 0; will-change: transform, filter, opacity; }
 .dn-banks { display: flex; flex-direction: column; gap: 6px; max-height: 320px; overflow-y: auto; padding: 6px 10px 6px 6px; margin: -6px; }
+.dn-bank-chip { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border: 1px solid var(--hairline); border-radius: 12px; }
+
+/* Masked input: fixed prefix plus a ghost template that lines up with the typed text */
+.mask-field { display: flex; align-items: stretch; }
+.mask-field__prefix {
+  display: flex; align-items: center; padding: 0 10px; border: 1px solid var(--control-border); border-right: 0;
+  border-radius: var(--control-radius) 0 0 var(--control-radius); background: #F7F4EC; color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.mask-field__box { position: relative; flex: 1; min-width: 0; background: #FFFFFF; border-radius: var(--control-radius); }
+.mask-field__box > input { position: relative; z-index: 1; width: 100%; background: transparent; font-variant-numeric: tabular-nums; letter-spacing: .04em; }
+.mask-field__prefix:not([hidden]) + .mask-field__box > input { border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.mask-field__ghost {
+  position: absolute; inset: 0; z-index: 0; display: flex; align-items: center; padding: 0 13px; white-space: pre; pointer-events: none;
+  color: var(--muted); font-family: var(--font-serif); font-size: var(--control-text); line-height: 1.2;
+  font-variant-numeric: tabular-nums; letter-spacing: .04em;
+}
+.mask-field__ghost .typed { color: transparent; }
+
+/* Loan payment picker */
+.loan-pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
+.loan-pick__card {
+  position: relative; display: flex; flex-direction: column; gap: 2px; padding: 12px 14px;
+  border: 1px solid var(--hairline); border-left-width: 3px; border-radius: 12px; background: #FFFFFF; cursor: pointer;
+}
+.loan-pick__card input { position: absolute; opacity: 0; pointer-events: none; }
+.loan-pick__card:has(input:checked) { border-left-color: var(--brass-accent); }
+.loan-pick__card:has(input:focus-visible) { outline: 2px solid var(--brass-accent); outline-offset: 2px; }
+.loan-pick__card.is-disabled { opacity: .6; cursor: default; }
+
+/* Statement dialog */
+#statement-dialog {
+  margin: auto; padding: 0; width: min(720px, calc(100vw - 32px)); max-height: calc(100dvh - 32px);
+  border: 1px solid var(--hairline); border-radius: 14px; background: var(--panel); color: var(--ink);
+  box-shadow: 0 18px 60px rgba(22, 35, 58, .28); overflow: hidden; padding: 20px; gap: 12px;
+}
+#statement-dialog[open] { display: flex; flex-direction: column; }
+#statement-dialog::backdrop { background: rgba(22, 35, 58, .5); }
+#statement-dialog > .exc-banner { position: static; flex-shrink: 0; padding-inline: 16px; font-size: 14px; }
+#statement-result { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.statement-dialog__head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .dn-bank-search { flex: none; }
 .dn-recipient {
   display: flex; align-items: center; gap: 12px; min-width: 0; min-height: 52px; padding: 12px 14px;
@@ -1330,10 +1375,9 @@ button.payee-row:focus-visible { outline: 2px solid #16233A; outline-offset: 2px
   .month-field__btn { min-width: 0; }
 }
 
-/* Loans column */
-.bank-loans { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-.bank-loans__title { margin: 0; font-size: 18px; font-weight: 500; }
-.loan-list { display: flex; flex-direction: column; gap: 12px; }
+/* Loans */
+.loan-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+.loan-list > p { grid-column: 1 / -1; }
 .loan-card {
   display: flex; flex-direction: column; gap: 6px; padding: 14px; min-width: 0;
   background: var(--panel); border: .5px solid var(--hairline); border-radius: var(--panel-radius);
@@ -1358,12 +1402,6 @@ button.payee-row:focus-visible { outline: 2px solid #16233A; outline-offset: 2px
 .loan-card__btn svg.i { width: 15px; height: 15px; }
 .loan-card__note { margin: 0; font-size: 13px; }
 
-@media (max-width: 1024px) {
-  .bank-layout { grid-template-columns: 150px minmax(0, 1fr); }
-  .bank-loans { grid-column: 2; }
-  .loan-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
-  .loan-list > p { grid-column: 1 / -1; }
-}
 @media (max-width: 760px) {
   .bank-layout { grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .bank-nav {
@@ -1372,11 +1410,12 @@ button.payee-row:focus-visible { outline: 2px solid #16233A; outline-offset: 2px
   }
   .bank-nav__btn { width: auto; flex: 0 0 auto; padding: 0 16px; white-space: nowrap; border: 1px solid var(--control-border); background: var(--panel); }
   .bank-nav__btn.active, .bank-nav__btn[aria-current="true"] { border-color: var(--header-band); }
-  .bank-nav__rule { width: 0; height: 24px; margin: 0 4px; border-top: 0; border-left: 1px solid var(--hairline); flex: 0 0 auto; }
+  .bank-nav__group { flex-direction: row; }
+  .bank-nav__heading { display: none; }
+  .bank-nav__group + .bank-nav__group { margin: 0 0 0 8px; padding: 0 0 0 8px; border-top: 0; border-left: 1px solid var(--hairline); }
   .bank-panel { padding: 16px; }
   .bank-pair { grid-template-columns: minmax(0, 1fr); }
   .from-cards { grid-auto-columns: 78%; scroll-snap-type: x mandatory; }
-  .bank-loans { grid-column: 1; }
   .loan-list { grid-template-columns: minmax(0, 1fr); }
   .bank-actions .btn { width: 100%; }
 }
@@ -1595,7 +1634,7 @@ button.log-row:hover { background: #F1EFEA; }
   .bills-sheet__foot { padding: 13px 18px max(13px, env(safe-area-inset-bottom)); }
   .bills-row { padding: 12px; }
   .bills-form__row { grid-template-columns: minmax(0, 1fr); }
-  #receipt { inset: 0; margin: 0; width: 100%; max-width: 100%; height: 100dvh; max-height: 100dvh; border-radius: 0; border: 0; }
+  #receipt, #statement-dialog { inset: 0; margin: 0; width: 100%; max-width: 100%; height: 100dvh; max-height: 100dvh; border-radius: 0; border: 0; }
   .receipt-fields { grid-template-columns: minmax(0, 1fr); }
   .receipt-header { padding: 16px 16px 8px; }
   .receipt-body { padding: 0 16px 16px; }

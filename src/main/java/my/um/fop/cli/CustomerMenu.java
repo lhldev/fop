@@ -8,6 +8,7 @@ import my.um.fop.model.Budget;
 import my.um.fop.model.Loan;
 import my.um.fop.model.Payee;
 import my.um.fop.model.Transaction;
+import my.um.fop.service.DuitNowDirectory;
 import my.um.fop.service.LedgerService;
 import my.um.fop.util.Json;
 
@@ -234,7 +235,15 @@ public class CustomerMenu {
             String name = menu.readLine("Payee name: ");
             String proxyType = menu.readChoice("Proxy type: ", PROXY_TYPES);
             String proxyValue = menu.readLine("Proxy value (phone, NRIC or account number): ");
-            String bank = menu.readLine("Bank name: ");
+            String bank = "";
+            if ("ACCOUNT".equals(proxyType)) {
+                int bankCount = DuitNowDirectory.bankCount();
+                for (int i = 0; i < bankCount; i++) {
+                    System.out.println((i + 1) + ". " + DuitNowDirectory.bankName(i));
+                }
+                int bankNumber = menu.readInt("Bank number: ", 1, bankCount);
+                bank = DuitNowDirectory.bankName(bankNumber - 1);
+            }
             String result = ledger.edit("addPayee", null,
                 menu.fields("name", name, "proxyType", proxyType, "proxyValue", proxyValue, "bankName", bank));
             System.out.println("Payee added: " + Json.extractTopLevelString(result, "id"));

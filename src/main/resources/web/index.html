@@ -230,7 +230,7 @@
       <section id="all-transactions" class="panel" aria-labelledby="all-tx-heading">
         <div class="panel-head">
           <h2 id="all-tx-heading" class="h2">All entries</h2>
-          <button class="btn btn--ghost" id="btn-add-tx" type="button">Add income or transfer</button>
+          <button class="btn btn--ghost" id="btn-statement" type="button"><svg class="i" aria-hidden="true"><use href="icons.svg#i-file-text"/></svg>Bank statement</button>
         </div>
         <div class="tx-toolbar">
           <div class="search-box">
@@ -296,7 +296,7 @@
                   </select>
                 </label>
                 <label>Name <input name="name" required placeholder="Maybank Savings"></label>
-                <label>Opening Balance (RM) <input name="balance" type="number" step="0.01" min="0" required placeholder="500.00"></label>
+                <label>Opening Balance (RM) <input name="balance" type="number" step="0.01" min="0" required placeholder="0.00"></label>
                 <label class="extra-field-label">Extra <input name="extra" placeholder="min-balance / note"></label>
               </div>
               <div class="form-actions">
@@ -323,7 +323,7 @@
               <div class="form-grid">
                 <label>ID <input name="id" required placeholder="B005" id="budget-form-id"></label>
                 <label>Category <input name="category" required placeholder="Food"></label>
-                <label>Monthly Limit (RM) <input name="monthlyLimit" type="number" step="0.01" min="0.01" required placeholder="400.00"></label>
+                <label>Monthly Limit (RM) <input name="monthlyLimit" type="number" step="0.01" min="0.01" required placeholder="0.00"></label>
                 <label>Alert Threshold (%) <input name="alertThresholdPct" type="number" step="1" min="1" max="100" required placeholder="80"></label>
                 <label>Month (YYYY-MM) <input name="month" required pattern="\d{4}-\d{2}" placeholder="2026-12"></label>
               </div>
@@ -372,19 +372,25 @@
   <section id="tab-banking" class="tab-panel" hidden role="tabpanel" aria-labelledby="banking-page-title">
     <div class="page-head">
       <h1 class="page-title" id="banking-page-title" tabindex="-1">Transfer</h1>
-      <p class="page-sub">Send, pay bills, deposit, loans and statements.</p>
+      <p class="page-sub">Send money, pay bills and manage loans.</p>
     </div>
     <div class="bank-layout" id="banking-card">
       <nav class="bank-nav" id="bank-nav" aria-label="Banking tasks">
-        <button type="button" class="bank-nav__btn" data-task="cash" title="Deposit / withdraw" aria-label="Deposit / withdraw"><svg class="i" aria-hidden="true"><use href="icons.svg#i-cash"/></svg><span>Deposit/withdraw</span></button>
-        <button type="button" class="bank-nav__btn" data-task="bills"><svg class="i" aria-hidden="true"><use href="icons.svg#i-receipt"/></svg><span>Pay a bill</span></button>
-        <button type="button" class="bank-nav__btn" data-task="duitnow"><svg class="i" aria-hidden="true"><use href="icons.svg#i-send"/></svg><span>DuitNow</span></button>
-        <button type="button" class="bank-nav__btn" data-task="payees"><svg class="i" aria-hidden="true"><use href="icons.svg#i-users"/></svg><span>Payees</span></button>
-        <button type="button" class="bank-nav__btn" data-task="loans"><svg class="i" aria-hidden="true"><use href="icons.svg#i-building-bank"/></svg><span>Loans</span></button>
-        <button type="button" class="bank-nav__btn" data-task="loanpay"><svg class="i" aria-hidden="true"><use href="icons.svg#i-coin"/></svg><span>Pay instalment</span></button>
-        <button type="button" class="bank-nav__btn" data-task="statement"><svg class="i" aria-hidden="true"><use href="icons.svg#i-file-text"/></svg><span>Statement</span></button>
-        <hr class="bank-nav__rule">
-        <button type="button" class="bank-nav__btn" data-task="officer"><svg class="i" aria-hidden="true"><use href="icons.svg#i-lock"/></svg><span>Bank officer</span></button>
+        <div class="bank-nav__group" role="group" aria-labelledby="bank-nav-send">
+          <p class="bank-nav__heading" id="bank-nav-send">Send &amp; pay</p>
+          <button type="button" class="bank-nav__btn" data-task="cash" title="Deposit / withdraw" aria-label="Deposit / withdraw"><svg class="i" aria-hidden="true"><use href="icons.svg#i-cash"/></svg><span>Deposit/withdraw</span></button>
+          <button type="button" class="bank-nav__btn" data-task="bills"><svg class="i" aria-hidden="true"><use href="icons.svg#i-receipt"/></svg><span>Pay a bill</span></button>
+          <button type="button" class="bank-nav__btn" data-task="duitnow"><svg class="i" aria-hidden="true"><use href="icons.svg#i-send"/></svg><span>DuitNow</span></button>
+        </div>
+        <div class="bank-nav__group" role="group" aria-labelledby="bank-nav-loans">
+          <p class="bank-nav__heading" id="bank-nav-loans">Loans</p>
+          <button type="button" class="bank-nav__btn" data-task="loans"><svg class="i" aria-hidden="true"><use href="icons.svg#i-building-bank"/></svg><span>My loans</span></button>
+          <button type="button" class="bank-nav__btn" data-task="loanpay"><svg class="i" aria-hidden="true"><use href="icons.svg#i-coin"/></svg><span>Pay instalment</span></button>
+        </div>
+        <div class="bank-nav__group" role="group" aria-labelledby="bank-nav-officer">
+          <p class="bank-nav__heading" id="bank-nav-officer">Bank officer</p>
+          <button type="button" class="bank-nav__btn" data-task="officer"><svg class="i" aria-hidden="true"><use href="icons.svg#i-lock"/></svg><span>Approvals &amp; interest</span></button>
+        </div>
       </nav>
 
       <!-- Single source of truth for the open task; the task list above drives it. Kept operable for assistive tech and tests. -->
@@ -396,7 +402,6 @@
         <option value="loans">Loans</option>
         <option value="loanpay">Pay instalment</option>
         <option value="officer">Bank officer</option>
-        <option value="statement">Statement</option>
       </select>
 
       <div class="bank-main">
@@ -411,7 +416,7 @@
             </div>
             <label class="bank-field">Account <select name="accountId" class="account-select"><option value="">(no accounts)</option></select></label>
             <div class="bank-pair">
-              <label class="bank-field">Amount <span class="field-prefix"><span aria-hidden="true">RM</span><input name="amount" class="amount-input" type="number" step="0.01" min="0.01" required placeholder="50.00"></span></label>
+              <label class="bank-field">Amount <span class="field-prefix"><span aria-hidden="true">RM</span><input name="amount" id="cash-amount" class="amount-input" type="text" inputmode="numeric" autocomplete="off" value="0.00" data-cents></span></label>
               <label class="bank-field">Note <input name="description" placeholder="ATM cash / reload"></label>
             </div>
             <label class="checkbox-row"><input type="checkbox" name="allowOverBudget"> Force Override Budget Limit</label>
@@ -440,7 +445,7 @@
               </fieldset>
             </div>
             <div class="bank-pair">
-              <label class="bank-field">Amount <span class="field-prefix"><span aria-hidden="true">RM</span><input name="amount" id="bill-payment-amount" class="amount-input" type="number" step="0.01" min="0.01" required placeholder="85.40" aria-describedby="bill-scheduled-amount-help"></span></label>
+              <label class="bank-field">Amount <span class="field-prefix"><span aria-hidden="true">RM</span><input name="amount" id="bill-payment-amount" class="amount-input" type="text" inputmode="numeric" autocomplete="off" value="0.00" data-cents aria-describedby="bill-scheduled-amount-help"></span></label>
               <label class="bank-field">Pay from <select name="accountId" class="account-select"><option value="">(no accounts)</option></select></label>
             </div>
             <p id="bill-scheduled-amount-help" class="bill-scheduled-amount-help" hidden></p>
@@ -454,36 +459,44 @@
           <h2 class="bank-title" id="bank-title-duitnow">DuitNow transfer</h2>
           <p class="bank-sub">Send to a mobile number or account. Simulated, no real money moves.</p>
           <form id="duitnow-form" class="bank-form" novalidate>
-            <ol class="dn-steps" aria-label="DuitNow steps"><li data-dn-dot="1" class="is-current">Type</li><li data-dn-dot="2">Recipient</li><li data-dn-dot="3">Amount</li></ol>
-            <div class="dn-step" data-dn-step="1">
+            <ol class="dn-steps" aria-label="DuitNow steps"><li data-dn-dot="type" class="is-current">Type</li><li data-dn-dot="recipient">Recipient</li><li data-dn-dot="amount">Amount</li></ol>
+            <div class="dn-viewport">
+            <div class="dn-step" data-dn-step="type">
               <fieldset class="bank-set">
                 <legend>Send to</legend>
                 <div class="dn-types">
-                  <button type="button" class="dn-type" data-dn-type="MOBILE"><span class="icon-circle icon-circle--36" aria-hidden="true"><svg class="i"><use href="icons.svg#i-send"/></svg></span><span class="dn-type__body"><span class="dn-type__title">Mobile number</span><span class="dn-type__sub">01X-XXX XXXX</span></span></button>
-                  <button type="button" class="dn-type" data-dn-type="NRIC"><span class="icon-circle icon-circle--36" aria-hidden="true"><svg class="i"><use href="icons.svg#i-user"/></svg></span><span class="dn-type__body"><span class="dn-type__title">NRIC</span><span class="dn-type__sub">12 digits, no dashes</span></span></button>
-                  <button type="button" class="dn-type" data-dn-type="ACCOUNT"><span class="icon-circle icon-circle--36" aria-hidden="true"><svg class="i"><use href="icons.svg#i-building-bank"/></svg></span><span class="dn-type__body"><span class="dn-type__title">Account number</span><span class="dn-type__sub">8 to 16 digits</span></span></button>
+                  <button type="button" class="dn-type" data-dn-type="MOBILE"><span class="icon-circle icon-circle--36" aria-hidden="true"><svg class="i"><use href="icons.svg#i-send"/></svg></span><span class="dn-type__body"><span class="dn-type__title">Mobile number</span><span class="dn-type__sub">+(60)xx-xxx-xxxx</span></span></button>
+                  <button type="button" class="dn-type" data-dn-type="NRIC"><span class="icon-circle icon-circle--36" aria-hidden="true"><svg class="i"><use href="icons.svg#i-user"/></svg></span><span class="dn-type__body"><span class="dn-type__title">NRIC</span><span class="dn-type__sub">XXXXXX-XX-XXXX</span></span></button>
+                  <button type="button" class="dn-type" data-dn-type="ACCOUNT"><span class="icon-circle icon-circle--36" aria-hidden="true"><svg class="i"><use href="icons.svg#i-building-bank"/></svg></span><span class="dn-type__body"><span class="dn-type__title">Account number</span><span class="dn-type__sub">Pick the bank first</span></span></button>
                 </div>
               </fieldset>
               <fieldset class="bank-set">
                 <legend>Or a saved payee</legend>
-                <div class="payee-rows" id="duitnow-payees"><p class="muted">Loading payees…</p></div>
+                <div class="payee-rows" id="duitnow-payees"><p class="muted">Loading…</p></div>
                 <button type="button" class="bank-link" data-goto="payees"><svg class="i" aria-hidden="true"><use href="icons.svg#i-plus"/></svg>Add payee</button>
               </fieldset>
             </div>
-            <div class="dn-step" data-dn-step="2" hidden>
-              <button type="button" class="bank-link dn-back" data-dn-back="1">← Back</button>
-              <label class="bank-field" id="dn-number-label"><span id="dn-number-label-text">Mobile number</span><input id="dn-number" inputmode="numeric" autocomplete="off" placeholder="0123456789"></label>
-              <label class="bank-field">Recipient name <input id="dn-name" autocomplete="off" maxlength="60" placeholder="Name as on their account"></label>
+            <div class="dn-step" data-dn-step="bank" hidden>
+              <button type="button" class="bank-link dn-back" data-dn-back="type">← Back</button>
               <fieldset class="bank-set">
-                <legend>Bank or e-wallet</legend>
+                <legend>Recipient’s bank</legend>
                 <label class="search-box dn-bank-search"><svg class="i" aria-hidden="true"><use href="icons.svg#i-search"/></svg><input id="dn-bank-q" type="search" placeholder="Search banks"></label>
                 <div class="dn-banks" id="dn-banks" role="radiogroup" aria-label="Bank or e-wallet"></div>
+                <p class="muted" id="dn-bank-empty" hidden>No matching bank.</p>
               </fieldset>
+            </div>
+            <div class="dn-step" data-dn-step="recipient" hidden>
+              <button type="button" class="bank-link dn-back" data-dn-back="type">← Back</button>
+              <div class="dn-bank-chip" id="dn-bank-chip" hidden><span id="dn-bank-chip-name"></span><span class="muted" id="dn-bank-chip-hint"></span><button type="button" class="bank-link" data-dn-change-bank>Change</button></div>
+              <label class="bank-field" id="dn-number-label"><span id="dn-number-label-text">Mobile number</span>
+                <span class="mask-field"><span class="mask-field__prefix" id="dn-number-prefix">+(60)</span><span class="mask-field__box"><span class="mask-field__ghost" id="dn-number-ghost" aria-hidden="true"></span><input id="dn-number" inputmode="numeric" autocomplete="off" spellcheck="false"></span></span>
+                <span class="bank-help" id="dn-number-hint"></span></label>
+              <label class="bank-field">Recipient name <input id="dn-name" autocomplete="off" maxlength="60" placeholder="Name as on their account"></label>
               <p class="bank-help bank-help--error" id="dn-step2-error" role="alert" hidden></p>
               <div class="bank-actions"><button type="button" class="btn btn--brass" id="dn-next">Continue</button></div>
             </div>
-            <div class="dn-step" data-dn-step="3" hidden>
-              <button type="button" class="bank-link dn-back" id="dn-back-3" data-dn-back="2">← Back</button>
+            <div class="dn-step" data-dn-step="amount" hidden>
+              <button type="button" class="bank-link dn-back" data-dn-back="recipient">← Back</button>
               <div class="dn-recipient" id="dn-recipient"></div>
               <div class="dn-amount">
                 <span class="dn-amount__label">Amount</span>
@@ -497,13 +510,15 @@
               <label class="checkbox-row"><input type="checkbox" name="allowOverBudget"> Force Override Budget Limit</label>
               <div class="bank-actions"><button type="submit" class="btn btn--brass" id="duitnow-submit" disabled><svg class="i" aria-hidden="true"><use href="icons.svg#i-send"/></svg><span id="duitnow-submit-label">Send DuitNow</span></button></div>
             </div>
-          </form>
+            </div>
+                    </form>
         </section>
 
         <!-- d. Payees -->
         <section class="bank-panel" data-banking-task="payees" hidden aria-labelledby="bank-title-payees">
           <h2 class="bank-title" id="bank-title-payees">Payees</h2>
           <p class="bank-sub">Payees can be added and deleted, not edited.</p>
+          <button type="button" class="bank-link" data-goto="duitnow">← Back to DuitNow</button>
           <ul class="payee-list" id="payees-list"><li class="muted">Loading…</li></ul>
           <form id="payee-form" class="bank-form bank-form--ruled">
             <div class="bank-pair">
@@ -517,8 +532,8 @@
               </label>
             </div>
             <div class="bank-pair">
-              <label class="bank-field">Number <input name="proxyValue" required inputmode="numeric" placeholder="0123456789"></label>
-              <label class="bank-field">Bank <input name="bankName" required placeholder="Maybank"></label>
+              <label class="bank-field">Number <input name="proxyValue" id="payee-number" required inputmode="numeric" placeholder="+(60) 12-345-6789"></label>
+              <label class="bank-field" id="payee-bank-field" hidden>Bank <select name="bankName" id="payee-bank" disabled><option value="">Choose bank</option></select></label>
             </div>
             <div class="bank-actions"><button type="submit" class="btn btn--brass">Save payee</button></div>
           </form>
@@ -526,8 +541,10 @@
 
         <!-- e. Loans -->
         <section class="bank-panel" data-banking-task="loans" hidden aria-labelledby="bank-title-loans">
-          <h2 class="bank-title" id="bank-title-loans">Apply for a loan</h2>
+          <h2 class="bank-title" id="bank-title-loans">My loans</h2>
           <p class="bank-sub">The bank officer approves or rejects each application.</p>
+          <div class="loan-list" id="loans-list"><p class="muted">Loading…</p></div>
+          <h3 class="bank-subtitle">Apply for a loan</h3>
           <form id="loan-form" class="bank-form">
             <div class="bank-pair">
               <label class="bank-field">Account <select name="accountId" class="account-select"><option value="">(no accounts)</option></select></label>
@@ -540,7 +557,7 @@
               </label>
             </div>
             <div class="bank-pair">
-              <label class="bank-field">Principal <span class="field-prefix"><span aria-hidden="true">RM</span><input name="principal" class="amount-input" type="number" step="0.01" min="0.01" required placeholder="5000.00"></span><span class="bank-help">RM 500 to RM 100,000</span></label>
+              <label class="bank-field">Principal <span class="field-prefix"><span aria-hidden="true">RM</span><input name="principal" id="loan-principal" class="amount-input" type="text" inputmode="numeric" autocomplete="off" value="0.00" data-cents></span><span class="bank-help">RM 500 to RM 100,000</span></label>
               <label class="bank-field">Term in months <input name="termMonths" type="number" step="1" min="1" required placeholder="24"><span class="bank-help">6 to 120</span></label>
             </div>
             <div class="bank-actions"><button type="submit" class="btn btn--brass">Apply</button></div>
@@ -550,12 +567,13 @@
         <!-- e2. Pay instalment (split from the Loans apply task) -->
         <section class="bank-panel" data-banking-task="loanpay" hidden aria-labelledby="bank-title-loanpay">
           <h2 class="bank-title" id="bank-title-loanpay">Pay instalment</h2>
-          <p class="bank-sub">Pay an active loan from its account. The amount starts at the monthly instalment.</p>
+          <p class="bank-sub">Pick a loan, then enter how much to pay.</p>
           <form id="loan-pay-form" class="bank-form">
-            <div class="bank-pair">
-              <label class="bank-field">Loan <select name="loanId" id="loan-pay-select"><option value="">(no active loans)</option></select></label>
-              <label class="bank-field">Amount <span class="field-prefix"><span aria-hidden="true">RM</span><input name="amount" id="loan-pay-amount" class="amount-input" type="number" step="0.01" min="0.01" required placeholder="127.50"></span></label>
-            </div>
+            <fieldset class="bank-set">
+              <legend>Loan</legend>
+              <div class="loan-pick" id="loan-pay-cards"><p class="muted">Loading…</p></div>
+            </fieldset>
+            <label class="bank-field">Amount <span class="field-prefix"><span aria-hidden="true">RM</span><input name="amount" id="loan-pay-amount" class="amount-input" type="text" inputmode="numeric" autocomplete="off" value="0.00" data-cents></span></label>
             <div class="bank-actions"><button type="submit" class="btn btn--brass">Pay</button></div>
           </form>
         </section>
@@ -589,35 +607,8 @@
           </form>
         </section>
 
-        <!-- g. Statement -->
-        <section class="bank-panel" data-banking-task="statement" hidden aria-labelledby="bank-title-statement">
-          <h2 class="bank-title" id="bank-title-statement">Statement</h2>
-          <p class="bank-sub">One account, one month, as the bank recorded it.</p>
-          <form id="statement-form" class="bank-form">
-            <div class="bank-row">
-              <label class="bank-field bank-field--grow">Account <select name="accountId" class="account-select"><option value="">(no accounts)</option></select></label>
-              <div class="bank-field month-field" data-month-field>
-                <span class="month-field__label" id="statement-month-label">Month</span>
-                <input type="hidden" name="month">
-                <button type="button" class="month-field__btn" aria-haspopup="dialog" aria-expanded="false" aria-labelledby="statement-month-label statement-month-value"><span id="statement-month-value" class="month-field__value"></span><svg class="i" aria-hidden="true"><use href="icons.svg#i-chevron-down"/></svg></button>
-                <div class="month-pop" role="dialog" aria-label="Choose month" hidden>
-                  <div class="month-pop__head"><button type="button" class="month-switch__btn" data-mp-year="-1" aria-label="Previous year"><svg class="i" aria-hidden="true"><use href="icons.svg#i-chevron-left"/></svg></button><span class="month-pop__year"></span><button type="button" class="month-switch__btn" data-mp-year="1" aria-label="Next year"><svg class="i" aria-hidden="true"><use href="icons.svg#i-chevron-right"/></svg></button></div>
-                  <div class="month-pop__grid"></div>
-                  <div class="month-pop__foot"><button type="button" class="bank-link" data-mp-this>This month</button></div>
-                </div>
-              </div>
-              <button type="submit" class="btn btn--brass">Show</button>
-            </div>
-          </form>
-          <div id="statement-result"></div>
-        </section>
       </div>
 
-      <aside class="bank-loans" aria-labelledby="bank-loans-title">
-        <h2 class="bank-loans__title" id="bank-loans-title">Loans</h2>
-        <div class="loan-list" id="loans-list"><p class="muted">Loading…</p></div>
-        <button type="button" class="bank-link" data-goto="loans"><svg class="i" aria-hidden="true"><use href="icons.svg#i-plus"/></svg>Apply for a loan</button>
-      </aside>
     </div>
   </section>
 
@@ -723,7 +714,7 @@
         <form id="bills-form" class="bills-form" data-mode="create">
           <label>Biller or service<input id="bill-name" name="name" required maxlength="100" placeholder="Internet"></label>
           <div class="bills-form__row">
-            <label>Amount<input id="bill-amount" name="amount" type="number" inputmode="decimal" min="0.01" step="0.01" required placeholder="69.00"></label>
+            <label>Amount<input id="bill-amount" name="amount" type="number" inputmode="decimal" min="0.01" step="0.01" required placeholder="0.00"></label>
             <label>First due date<input id="bill-due-date" name="dueDate" type="date" required></label>
           </div>
           <label>Recurrence<select id="bill-recurrence" name="recurrence"><option value="MONTHLY">Monthly</option><option value="ONCE">One time</option></select></label>
@@ -784,6 +775,27 @@
   </button>
 </div>
 
+<dialog id="statement-dialog" class="statement-dialog" aria-labelledby="statement-title">
+  <div class="statement-dialog__head"><h2 id="statement-title" class="h2">Bank statement</h2><button type="button" class="icon-action" id="statement-close" aria-label="Close"><svg class="i" aria-hidden="true"><use href="icons.svg#i-x"/></svg></button></div>
+  <p class="bank-sub">One account, one month, as the bank recorded it.</p>
+          <form id="statement-form" class="bank-form">
+              <div class="bank-row">
+                <label class="bank-field bank-field--grow">Account <select name="accountId" class="account-select"><option value="">(no accounts)</option></select></label>
+                <div class="bank-field month-field" data-month-field>
+                  <span class="month-field__label" id="statement-month-label">Month</span>
+                  <input type="hidden" name="month">
+                  <button type="button" class="month-field__btn" aria-haspopup="dialog" aria-expanded="false" aria-labelledby="statement-month-label statement-month-value"><span id="statement-month-value" class="month-field__value"></span><svg class="i" aria-hidden="true"><use href="icons.svg#i-chevron-down"/></svg></button>
+                  <div class="month-pop" role="dialog" aria-label="Choose month" hidden>
+                    <div class="month-pop__head"><button type="button" class="month-switch__btn" data-mp-year="-1" aria-label="Previous year"><svg class="i" aria-hidden="true"><use href="icons.svg#i-chevron-left"/></svg></button><span class="month-pop__year"></span><button type="button" class="month-switch__btn" data-mp-year="1" aria-label="Next year"><svg class="i" aria-hidden="true"><use href="icons.svg#i-chevron-right"/></svg></button></div>
+                    <div class="month-pop__grid"></div>
+                    <div class="month-pop__foot"><button type="button" class="bank-link" data-mp-this>This month</button></div>
+                  </div>
+                </div>
+                <button type="submit" class="btn btn--brass">Show</button>
+              </div>
+            </form>
+  <div id="statement-result"></div>
+</dialog>
 <script src="app.js"></script>
 </body>
 </html>

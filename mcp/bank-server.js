@@ -59,8 +59,9 @@ serve("malaysian-bank", [
     body => ({ method: "POST", path: "/api/payments/bill", body })),
   tool("list_payees", "List the saved payees that can receive DuitNow transfers.", {}, [],
     () => ({ method: "GET", path: "/api/payees" })),
-  tool("add_payee", "Save a new payee so it can receive DuitNow transfers later.", {
-    id, name: string, proxyType: choices("MOBILE", "NRIC", "ACCOUNT"), proxyValue: string, bankName: string,
+  tool("add_payee", "Save a new payee so it can receive DuitNow transfers later. proxyValue: mobile (e.g. 0123456789), 12-digit NRIC, or account number. bankName is required only for ACCOUNT and must be a bank name exactly as the app's DuitNow bank list shows it (GET /api/payments/duitnow-banks), e.g. Maybank, CIMB Bank, Public Bank.", {
+    id, name: string, proxyType: choices("MOBILE", "NRIC", "ACCOUNT"), proxyValue: string,
+    bankName: { ...string, description: "Required only for ACCOUNT. A bank name exactly as the app's DuitNow bank list shows it (GET /api/payments/duitnow-banks), e.g. Maybank, CIMB Bank, Public Bank." },
   }, ["name", "proxyType", "proxyValue"], body => ({ method: "POST", path: "/api/payees", body })),
   tool("delete_payee", "Delete the specified saved payee.", { id }, ["id"],
     ({ id }) => ({ method: "DELETE", path: "/api/payees/" + encodeURIComponent(id) })),

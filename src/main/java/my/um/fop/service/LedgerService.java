@@ -611,8 +611,14 @@ public final class LedgerService {
                 result = pair(tx, account);
             }
             case "addPayee" -> {
-                Payee payee = new Payee(idOrNew(fields.get("id")), fields.get("name"), fields.get("proxyType"),
-                    fields.get("proxyValue"), fields.get("bankName"));
+                // A4: stored payees get the same canonical digits and bank as one-off transfers.
+                String storedType = proxyUppercase(fields.get("proxyType"));
+                String storedDigits = DuitNowDirectory.normalize(storedType, fields.get("proxyValue"),
+                    fields.get("bankName"));
+                String storedBank = "ACCOUNT".equals(storedType)
+                    ? DuitNowDirectory.canonicalBank(fields.get("bankName")) : "";
+                Payee payee = new Payee(idOrNew(fields.get("id")), fields.get("name"), storedType,
+                    storedDigits, storedBank);
                 draft.addPayee(payee);
                 result = payee.toJson();
             }
@@ -628,13 +634,17 @@ public final class LedgerService {
                     payee = draft.payees.require(payeeId.trim());
                 } else {
                     // One-off recipient typed in the DuitNow flow: validated like a payee, never stored.
-                    payee = new Payee("ONE-OFF", fields.get("recipientName"), fields.get("proxyType"),
-                        fields.get("proxyValue"), FinanceFields.required(fields.get("bankName"), "bankName"));
+                    String type = proxyUppercase(fields.get("proxyType"));
+                    String digits = DuitNowDirectory.normalize(type, fields.get("proxyValue"),
+                        fields.get("bankName"));
+                    String bank = "ACCOUNT".equals(type) ? DuitNowDirectory.canonicalBank(fields.get("bankName")) : "";
+                    payee = new Payee("ONE-OFF", fields.get("recipientName"), type, digits, bank);
                 }
                 Account account = draft.accounts.require(fields.get("accountId"));
                 String d = fields.get("description");
                 String description = d == null || d.trim().isEmpty() ? "DuitNow to " + payee.name : d;
-                String recipient = payee.name + " · " + proxyLabel(payee.proxyType) + " " + payee.proxyValue
+                String recipient = payee.name + " · " + proxyLabel(payee.proxyType) + " "
+                    + DuitNowDirectory.display(payee.proxyType, payee.proxyValue)
                     + (payee.bankName.isEmpty() ? "" : " · " + payee.bankName);
                 Transaction tx = Transaction.create("EXPENSE", idOrNew(fields.get("id")), account, "DuitNow Transfer", fields.get("amount"),
                     dateOrToday(fields.get("date")), description, false, recipient);
@@ -714,6 +724,11 @@ public final class LedgerService {
             case "ASTRO" -> "Astro";
             default -> code; // TNB
         };
+    }
+
+    /** Canonical uppercase proxy type (MOBILE/NRIC/ACCOUNT). */
+    private static String proxyUppercase(String type) {
+        return type == null ? "" : type.trim().toUpperCase(Locale.ROOT);
     }
 
     /** Display name of a DuitNow proxy type. */

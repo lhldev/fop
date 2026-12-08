@@ -9,6 +9,7 @@ import java.security.MessageDigest;
 import java.time.Instant;
 import java.time.DateTimeException;
 import my.um.fop.exception.FinanceException;
+import my.um.fop.service.DuitNowDirectory;
 import my.um.fop.service.LedgerService;
 import my.um.fop.util.FinanceInput;
 import static my.um.fop.util.Json.quote;
@@ -100,6 +101,11 @@ public final class FinanceHandler implements HttpHandler {
             case "payments" -> {
                 if ("bill".equals(id) && method.equals("POST")) return ledger.edit("payBill", null, input(exchange));
                 if ("duitnow".equals(id) && method.equals("POST")) return ledger.edit("duitNowTransfer", null, input(exchange));
+                if ("duitnow-banks".equals(id) && method.equals("GET")) return DuitNowDirectory.banksJson();
+                if ("duitnow-check".equals(id) && method.equals("POST")) {
+                    FinanceInput f = input(exchange);
+                    return DuitNowDirectory.checkJson(f.get("proxyType"), f.get("proxyValue"), f.get("bankName"));
+                }
             }
             case "payees" -> {
                 if (id == null && method.equals("GET")) return ledger.list("payees");
