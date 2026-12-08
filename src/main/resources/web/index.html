@@ -487,7 +487,7 @@
             </div>
             <div class="dn-step" data-dn-step="recipient" hidden>
               <button type="button" class="bank-link dn-back" data-dn-back="type">← Back</button>
-              <div class="dn-bank-chip" id="dn-bank-chip" hidden><span id="dn-bank-chip-name"></span><span class="muted" id="dn-bank-chip-hint"></span><button type="button" class="bank-link" data-dn-change-bank>Change</button></div>
+              <div class="dn-bank-chip" id="dn-bank-chip" hidden><span id="dn-bank-chip-avatar" class="dn-bank-chip__avatar"></span><span id="dn-bank-chip-name" class="ellipsis"></span><span class="muted" id="dn-bank-chip-hint"></span><button type="button" class="bank-link" data-dn-change-bank>Change</button></div>
               <label class="bank-field" id="dn-number-label"><span id="dn-number-label-text">Mobile number</span>
                 <span class="mask-field"><span class="mask-field__prefix" id="dn-number-prefix">+(60)</span><span class="mask-field__box"><span class="mask-field__ghost" id="dn-number-ghost" aria-hidden="true"></span><input id="dn-number" inputmode="numeric" autocomplete="off" spellcheck="false"></span></span>
                 <span class="bank-help" id="dn-number-hint"></span></label>
@@ -543,8 +543,7 @@
         <section class="bank-panel" data-banking-task="loans" hidden aria-labelledby="bank-title-loans">
           <h2 class="bank-title" id="bank-title-loans">My loans</h2>
           <p class="bank-sub">The bank officer approves or rejects each application.</p>
-          <div class="loan-list" id="loans-list"><p class="muted">Loading…</p></div>
-          <h3 class="bank-subtitle">Apply for a loan</h3>
+          <h3 class="bank-subtitle bank-subtitle--first">Apply for a loan</h3>
           <form id="loan-form" class="bank-form">
             <div class="bank-pair">
               <label class="bank-field">Account <select name="accountId" class="account-select"><option value="">(no accounts)</option></select></label>
@@ -558,23 +557,33 @@
             </div>
             <div class="bank-pair">
               <label class="bank-field">Principal <span class="field-prefix"><span aria-hidden="true">RM</span><input name="principal" id="loan-principal" class="amount-input" type="text" inputmode="numeric" autocomplete="off" value="0.00" data-cents></span><span class="bank-help">RM 500 to RM 100,000</span></label>
-              <label class="bank-field">Term in months <input name="termMonths" type="number" step="1" min="1" required placeholder="24"><span class="bank-help">6 to 120</span></label>
+              <label class="bank-field">Term in months <input name="termMonths" type="number" step="1" min="1" required placeholder="Eg. 24"><span class="bank-help">6 to 120</span></label>
             </div>
             <div class="bank-actions"><button type="submit" class="btn btn--brass">Apply</button></div>
           </form>
+          <h3 class="bank-subtitle">Your loans</h3>
+          <div class="loan-list" id="loans-list"><p class="muted">Loading…</p></div>
         </section>
 
         <!-- e2. Pay instalment (split from the Loans apply task) -->
         <section class="bank-panel" data-banking-task="loanpay" hidden aria-labelledby="bank-title-loanpay">
           <h2 class="bank-title" id="bank-title-loanpay">Pay instalment</h2>
-          <p class="bank-sub">Pick a loan, then enter how much to pay.</p>
+          <p class="bank-sub">Pick a loan and how much to pay.</p>
           <form id="loan-pay-form" class="bank-form">
             <fieldset class="bank-set">
               <legend>Loan</legend>
               <div class="loan-pick" id="loan-pay-cards"><p class="muted">Loading…</p></div>
             </fieldset>
+            <fieldset class="bank-set">
+              <legend>How much</legend>
+              <div class="pay-opts" id="loan-pay-opts">
+                <label class="pay-opt"><input type="radio" name="payOpt" value="monthly" checked><span class="pay-opt__name">Monthly instalment</span><span class="pay-opt__amt num" id="loan-pay-opt-monthly">RM 0.00</span></label>
+                <label class="pay-opt"><input type="radio" name="payOpt" value="full"><span class="pay-opt__name">Full settlement</span><span class="pay-opt__amt num" id="loan-pay-opt-full">RM 0.00</span></label>
+                <label class="pay-opt"><input type="radio" name="payOpt" value="other"><span class="pay-opt__name">Other amount</span></label>
+              </div>
+            </fieldset>
             <label class="bank-field">Amount <span class="field-prefix"><span aria-hidden="true">RM</span><input name="amount" id="loan-pay-amount" class="amount-input" type="text" inputmode="numeric" autocomplete="off" value="0.00" data-cents></span></label>
-            <div class="bank-actions"><button type="submit" class="btn btn--brass">Pay</button></div>
+            <div class="bank-actions"><button type="submit" class="btn btn--brass" id="loan-pay-submit">Pay</button></div>
           </form>
         </section>
 

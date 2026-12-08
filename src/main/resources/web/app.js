@@ -2796,6 +2796,24 @@ const payeeInitials = (name) => {
 };
 const payeeSub = (p) => PROXY_LABEL[p.proxyType] + " " + dnDisplay(p.proxyType, p.proxyValue || "") + (p.bankName ? " \u00b7 " + p.bankName : "");
 
+/* Bank logo avatar: logos are bundled files under web/banks/. The two-letter initials sit
+   underneath the image, so a missing file (404) or a bank with no logo just shows the initials. */
+const bankAvatar = (bankName) => {
+  const initials = esc(payeeInitials(bankName));
+  const bank = (dnBanks || []).find((b) => b.name === bankName);
+  const logo = bank && bank.logo ? String(bank.logo) : "";
+  if (!logo) return '<span class="avatar avatar--bank" aria-hidden="true">' + initials + "</span>";
+  return '<span class="avatar avatar--bank" aria-hidden="true">' + initials +
+    '<img class="bank-logo" src="' + esc(logo) + '" alt="" loading="lazy"></span>';
+};
+/* error does not bubble, so the listener runs in capture phase on document. */
+const bankLogoCheck = (e) => {
+  const t = e.target;
+  if (!t || !t.classList || !t.classList.contains("bank-logo")) return;
+  t.remove();
+};
+document.addEventListener("error", bankLogoCheck, true);
+
 async function refreshPayees() {
   try {
     const list = await api("GET", "/api/payees");
@@ -2946,7 +2964,7 @@ let dnCheckSeq = 0;
 const dn = { step: "type", payeeId: "", proxyType: "", proxyValue: "", name: "", bank: "", bankHint: "", display: "" };
 let dnCents = "";
 let dnBanks = null; /* null = not loaded yet; cached only on a successful fetch */
-const dnAnimations = { out: null, in: null };
+const dnAnimations = { out: null, in: null, height: null };
 const dnReducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /* Same display formatting as DuitNowDirectory.display (formatting only, the server validates). */
@@ -3020,6 +3038,7 @@ function dnDigits() { return $("dn-number").value.replace(/\D/g, ""); }
 function dnRenderBankChip() {
   const chip = $("dn-bank-chip");
   chip.hidden = dn.proxyType !== "ACCOUNT" || !dn.bank;
+  $("dn-bank-chip-avatar").innerHTML = dn.bank ? bankAvatar(dn.bank) : "";
   $("dn-bank-chip-name").textContent = dn.bank || "";
   $("dn-bank-chip-hint").textContent = dn.bankHint || "";
 }
@@ -3040,9 +3059,14 @@ function dnGo(step, opts) {
     return;
   }
   dn.step = step;
+  const viewport = form.querySelector(".dn-viewport");
+  /* Read the current height before cancelling: a rapid second click starts from the mid-slide height. */
+  const oldH = viewport ? viewport.offsetHeight : 0;
   /* Cancel any running slide so two steps can never be shown at once. */
+  if (dnAnimations.height) { try { dnAnimations.height.cancel(); } catch (e) {} dnAnimations.height = null; }
   if (dnAnimations.out) { try { dnAnimations.out.cancel(); } catch (e) {} dnAnimations.out = null; }
   if (dnAnimations.in) { try { dnAnimations.in.cancel(); } catch (e) {} dnAnimations.in = null; }
+  if (viewport && viewport.style.height) viewport.style.height = "";
   /* A cancelled slide never fires onfinish, so hide every step that is not part of this move. */
   form.querySelectorAll("[data-dn-step]").forEach((s) => { if (s !== outgoing && s !== incoming) s.hidden = true; });
 
@@ -3057,14 +3081,16 @@ function dnGo(step, opts) {
   if (step === "amount") { renderDnRecipient(); syncDuitnowAmount(); }
 
   const finishOut = () => { if (outgoing) outgoing.hidden = true; };
+  const clearWill = (el) => { if (el) el.style.willChange = ""; };
   if (outgoing) {
     if (animate && outgoing.animate && !dnReducedMotion) {
+      outgoing.style.willChange = "transform, filter, opacity";
       const anim = outgoing.animate(
-        [{ transform: "translateX(0)", filter: "blur(0)", opacity: 1 }, { transform: "translateX(" + (-dir * 35) + "%)", filter: "blur(8px)", opacity: 0 }],
-        { duration: 180, easing: "cubic-bezier(.4,0,1,1)", fill: "forwards" }
+        [{ transform: "translateX(0)", filter: "blur(0)", opacity: 1 }, { transform: "translateX(" + (-dir * 24) + "%)", filter: "blur(4px)", opacity: 0 }],
+        { duration: 260, easing: "cubic-bezier(.4,0,.6,1)", fill: "forwards" }
       );
-      anim.onfinish = () => { finishOut(); try { anim.cancel(); } catch (e) {} if (dnAnimations.out === anim) dnAnimations.out = null; };
-      anim.oncancel = () => { if (dnAnimations.out === anim) dnAnimations.out = null; };
+      anim.onfinish = () => { finishOut(); try { anim.cancel(); } catch (e) {} clearWill(outgoing); if (dnAnimations.out === anim) dnAnimations.out = null; };
+      anim.oncancel = () => { clearWill(outgoing); if (dnAnimations.out === anim) dnAnimations.out = null; };
       dnAnimations.out = anim;
     } else if (animate && outgoing.animate) {
       const anim = outgoing.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 120, fill: "forwards" });
@@ -3077,18 +3103,31 @@ function dnGo(step, opts) {
   if (incoming) {
     incoming.hidden = false;
     if (animate && incoming.animate && !dnReducedMotion) {
+      incoming.style.willChange = "transform, filter, opacity";
       const anim = incoming.animate(
-        [{ transform: "translateX(" + dir * 35 + "%)", filter: "blur(8px)", opacity: 0 }, { transform: "translateX(0)", filter: "blur(0)", opacity: 1 }],
-        { duration: 260, easing: "cubic-bezier(.2,.8,.2,1)" }
+        [{ transform: "translateX(" + dir * 24 + "%)", filter: "blur(4px)", opacity: 0 }, { transform: "translateX(0)", filter: "blur(0)", opacity: 1 }],
+        { duration: 420, delay: 60, easing: "cubic-bezier(.22,1,.36,1)", fill: "backwards" }
       );
-      anim.onfinish = () => { if (dnAnimations.in === anim) dnAnimations.in = null; };
-      anim.oncancel = () => { if (dnAnimations.in === anim) dnAnimations.in = null; };
+      anim.onfinish = () => { clearWill(incoming); if (dnAnimations.in === anim) dnAnimations.in = null; };
+      anim.oncancel = () => { clearWill(incoming); if (dnAnimations.in === anim) dnAnimations.in = null; };
       dnAnimations.in = anim;
     } else if (animate && incoming.animate) {
       const anim = incoming.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 120 });
       anim.onfinish = () => { if (dnAnimations.in === anim) dnAnimations.in = null; };
       dnAnimations.in = anim;
     }
+  }
+  /* The viewport height eases to the incoming step height so the content below does not jump. */
+  if (viewport && animate && !dnReducedMotion && typeof viewport.animate === "function") {
+    const newH = incoming ? incoming.offsetHeight + 16 : oldH; /* +16: .dn-viewport padding is 8px each side. */
+    const heightAnim = viewport.animate(
+      [{ height: oldH + "px" }, { height: newH + "px" }],
+      { duration: 420, easing: "cubic-bezier(.22,1,.36,1)" }
+    );
+    const clearHeight = () => { viewport.style.height = ""; if (dnAnimations.height === heightAnim) dnAnimations.height = null; };
+    heightAnim.onfinish = () => { clearHeight(); };
+    heightAnim.oncancel = () => { clearHeight(); };
+    dnAnimations.height = heightAnim;
   }
   if (focus && incoming) dnFocusStep(step);
 }
@@ -3122,7 +3161,7 @@ function renderDnBanks() {
   const box = $("dn-banks");
   const html = (dnBanks || []).map((b) =>
     '<button type="button" class="payee-row dn-bank" data-bank="' + esc(b.name) + '" data-max="' + esc(b.max) + '" data-hint="' + esc(b.hint) + '">' +
-    '<span class="avatar" aria-hidden="true">' + esc(payeeInitials(b.name)) + "</span>" +
+    bankAvatar(b.name) +
     '<span class="payee-row__body"><span class="payee-row__name ellipsis" title="' + esc(b.name) + '">' + esc(b.name) + "</span>" +
     '<span class="payee-row__sub">' + esc(b.hint || "") + "</span></span></button>"
   ).join("");
@@ -3164,8 +3203,9 @@ function dnReset(opts) {
 
 function renderDnRecipient() {
   const sub = (PROXY_LABEL[dn.proxyType] || "") + " " + (dn.display || dnDisplay(dn.proxyType, dn.proxyValue) || dn.proxyValue) + (dn.bank ? " · " + dn.bank : "");
+  const avatar = dn.proxyType === "ACCOUNT" && dnBanks && dnBanks.some((b) => b.name === dn.bank) ? bankAvatar(dn.bank) : '<span class="avatar" aria-hidden="true">' + esc(payeeInitials(dn.name)) + "</span>";
   $("dn-recipient").innerHTML =
-    '<span class="avatar" aria-hidden="true">' + esc(payeeInitials(dn.name)) + "</span>" +
+    avatar +
     '<span class="payee-row__body"><span class="dn-recipient__name ellipsis" title="' + esc(dn.name) + '">' + esc(dn.name) + "</span>" +
     '<span class="payee-row__sub ellipsis" title="' + esc(sub) + '">' + esc(sub) + "</span></span>";
 }
@@ -3199,7 +3239,7 @@ function dnPickType(type) {
   if (type === "ACCOUNT") ensureDnBanks();
 }
 
-function dnPickPayee(id) {
+async function dnPickPayee(id) {
   const p = payeesCache.find((x) => x.id === id);
   if (!p) return;
   dn.payeeId = p.id;
@@ -3212,6 +3252,12 @@ function dnPickPayee(id) {
   dnSetNumber("");
   $("dn-name").value = "";
   dnGo("amount", { focus: true, animate: true });
+  if (p.proxyType === "ACCOUNT" && !dnBanks) {
+    try {
+      await ensureDnBanks();
+      if (dn.step === "amount") { renderDnRecipient(); dnRenderBankChip(); }
+    } catch (e) { /* api() already showed the banner; the initials stay. */ }
+  }
 }
 
 async function dnContinue() {
@@ -3344,11 +3390,51 @@ function renderBankingViews() {
   renderLoansColumn();
 }
 
+/* Applies the checked pay option to the amount field: monthly/full fill and lock it, other frees it. */
+function syncLoanPayOption() {
+  const amount = $("loan-pay-amount");
+  const opts = $("loan-pay-opts");
+  const cardsBox = $("loan-pay-cards");
+  const picked = cardsBox ? cardsBox.querySelector('input[name="loanId"]:checked') : null;
+  const loan = picked ? loansCache.find((l) => l.status === "ACTIVE" && l.id === picked.value) : null;
+  const monthlyEl = $("loan-pay-opt-monthly");
+  const fullEl = $("loan-pay-opt-full");
+  const radios = opts ? Array.from(opts.querySelectorAll('input[name="payOpt"]')) : [];
+  const checkedOpt = radios.find((r) => r.checked) || null;
+  if (!loan) {
+    radios.forEach((r) => { r.disabled = true; });
+    if (monthlyEl) monthlyEl.textContent = "RM 0.00";
+    if (fullEl) fullEl.textContent = "RM 0.00";
+    setCents(amount, 0);
+    amount.readOnly = true;
+    return;
+  }
+  radios.forEach((r) => { r.disabled = false; });
+  const outstanding = Number(loan.outstanding);
+  const monthly = Math.min(Number(loan.monthlyInstalment), outstanding); /* Last payment: pay what is left. */
+  if (monthlyEl) monthlyEl.textContent = fmtRM(monthly);
+  if (fullEl) fullEl.textContent = fmtRM(outstanding);
+  if (!checkedOpt || checkedOpt.value === "monthly") {
+    setCents(amount, Math.round(monthly * 100));
+    amount.readOnly = true;
+  } else if (checkedOpt.value === "full") {
+    setCents(amount, Math.round(outstanding * 100));
+    amount.readOnly = true;
+  } else {
+    if (amount.readOnly) setCents(amount, 0); /* Switching INTO other from monthly/full. */
+    amount.readOnly = false;
+  }
+}
+
 function openLoanPayment(loanId) {
   setBankingTask("loanpay");
   const radio = Array.from(document.querySelectorAll('#loan-pay-cards input[name="loanId"]')).find((r) => r.value === loanId);
   if (radio) radio.checked = true;
-  $("loan-pay-amount").focus();
+  const monthlyOpt = $("loan-pay-opts").querySelector('input[name="payOpt"][value="monthly"]');
+  if (monthlyOpt) monthlyOpt.checked = true;
+  syncLoanPayOption();
+  const other = $("loan-pay-opts") && $("loan-pay-opts").querySelector('input[name="payOpt"]:checked');
+  if (!other || other.value !== "other") $("loan-pay-submit").focus(); else $("loan-pay-amount").focus();
 }
 
 function renderLoanPayCards() {
@@ -3385,9 +3471,12 @@ function renderLoanPayCards() {
     html = '<p class="muted">No unfinished loans.</p>' +
       '<button type="button" class="bank-link" data-goto="loans">Apply for a loan</button>';
   }
-  if (box.dataset.sig === html) return;
+  /* A single active loan is checked by default so Pay is one click. */
+  if (active.length === 1 && !box.querySelector('input[name="loanId"]:checked')) html = html.replace('value="' + esc(active[0].id) + '"', 'value="' + esc(active[0].id) + '" checked');
+  if (box.dataset.sig === html) { syncLoanPayOption(); return; }
   box.dataset.sig = html;
   box.innerHTML = html;
+  syncLoanPayOption();
 }
 
 function renderLoansColumn() {
@@ -3712,6 +3801,7 @@ bindBankForm("loan-form", async (d) => {
   });
 });
 
+let paySubmitted = false;
 bindBankForm("loan-pay-form", async (d) => {
   if (!d.loanId) {
     showExceptionBanner("LoanNotSelected", 0, "Choose an active loan to pay.");
@@ -3722,6 +3812,17 @@ bindBankForm("loan-pay-form", async (d) => {
     return false;
   }
   await api("POST", "/api/loans/" + encodeURIComponent(d.loanId) + "/pay", { amount: amountOf($("loan-pay-amount")) });
+  paySubmitted = true; /* Only a successful pay (no throw) resets the option to monthly. */
+}, {
+  afterSubmit: () => {
+    /* Runs after reset + refreshAll, so it also beats bindCentsInput's reset setTimeout. */
+    if (paySubmitted) {
+      const monthly = $("loan-pay-opts") && $("loan-pay-opts").querySelector('input[name="payOpt"][value="monthly"]');
+      if (monthly) monthly.checked = true; /* The form reset restored the radios; go back to monthly. */
+    }
+    syncLoanPayOption();
+    paySubmitted = false;
+  },
 });
 
 bindBankForm("interest-form", async (d) => {
@@ -3876,6 +3977,16 @@ $("btn-month-next").addEventListener("click", () => shiftMonth(1));
 $("history-month-prev").addEventListener("click", () => shiftMonth(-1));
 $("history-month-next").addEventListener("click", () => shiftMonth(1));
 $("retry-spending").addEventListener("click", refreshAnalytics);
+$("loan-pay-cards").addEventListener("change", () => syncLoanPayOption());
+$("loan-pay-opts").addEventListener("change", (ev) => {
+  if (ev.target && ev.target.name === "payOpt" && ev.target.value === "other") {
+    /* Only the user clicking Other focuses the freed amount field. */
+    syncLoanPayOption();
+    $("loan-pay-amount").focus();
+  } else {
+    syncLoanPayOption();
+  }
+});
 $("banking-task").addEventListener("change", event => applyBankingTask(event.target.value));
 document.querySelectorAll(".bank-nav__btn").forEach((btn) => btn.addEventListener("click", () => setBankingTask(btn.dataset.task)));
 $("tab-banking").addEventListener("click", (event) => {

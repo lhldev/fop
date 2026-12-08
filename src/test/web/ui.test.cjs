@@ -51,6 +51,10 @@ async function fillExpense(page, amount, description) {
     fs.writeFileSync(path.join(temporary,'accounts.txt'),'STUDENT_EWALLET|demo-wallet|Demo student wallet|100.00|\n');
     fs.writeFileSync(path.join(temporary,'budgets.txt'),'BUDGET|demo-food|Food|50.00|80|' + month + '\n');
     fs.writeFileSync(path.join(temporary,'transactions.txt'),'');
+    fs.writeFileSync(path.join(temporary,'payees.txt'),'');
+    fs.writeFileSync(path.join(temporary,'loans.txt'),
+      'LOAN|L001|demo-wallet|CAR|1482.56|3.20|12|1530.00|2026-01-01|ACTIVE\n' +
+      'LOAN|L002|demo-wallet|STUDY|1000.00|1.00|12|1010.00||PENDING\n');
     await startServer();
     browser = await chromium.launch({headless:true, ...(process.env.FOP_BROWSER_PATH ? {executablePath:process.env.FOP_BROWSER_PATH} : {channel:'chrome'})});
     const page = await browser.newPage({viewport:{width:1440,height:1000}});
@@ -295,7 +299,7 @@ async function fillExpense(page, amount, description) {
     await page.locator('#dn-bank-q').fill('cimb');
     await page.locator('#dn-bank-q').press('Enter');
     await page.locator('#dn-number').waitFor({state:'visible'});
-    assert.equal(await page.locator('#dn-number-hint').textContent(), '10 or 14 digits');
+    assert.equal(await page.locator('#dn-number-hint').textContent(), '10 digits');
     await page.locator('#dn-number').pressSequentially('8001234567');
     await page.locator('#dn-name').fill('Test Person');
     await page.locator('#dn-next').click();
@@ -417,8 +421,37 @@ async function fillExpense(page, amount, description) {
     await page.locator('#tab-btn-viz').click();
     await page.locator('#btn-view-bills').click();
     await checkText(page, '#bills-unpaid-total', 'RM 0.00');
+    // Pay instalment options: monthly / full settlement fill and lock the amount, other frees it.
+    // Last block on purpose: the wallet is topped up so the RM 127.50 instalment can actually be paid.
+    await page.keyboard.press('Escape');
+    await page.locator('#bills-dialog').waitFor({state:'hidden'});
+    assert.equal((await fetch(url + '/api/accounts/demo-wallet/deposit', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({amount:'200.00'})})).ok, true);
+    await page.locator('#tab-btn-banking').click();
+    await page.locator('.bank-nav__btn[data-task="loanpay"]').click();
+    const payRadio = page.locator('#loan-pay-cards input[value="L001"]');
+    await payRadio.waitFor({state:'attached'});
+    assert.equal(await payRadio.isChecked(), true, 'single active loan is auto-checked');
+    await checkText(page, '#loan-pay-opt-monthly', 'RM 127.50');
+    const payNumber = text => Number(text.replace(/[^0-9.]/g, ''));
+    const fullBefore = (await page.locator('#loan-pay-opt-full').textContent()).trim();
+    const payAmount = page.locator('#loan-pay-amount');
+    assert.equal(await payAmount.inputValue(), '127.50');
+    assert.equal(await payAmount.evaluate(e => e.readOnly), true);
+    await page.locator('label.pay-opt', {has: page.locator('input[value="full"]')}).click();
+    assert.equal(payNumber(await payAmount.inputValue()), payNumber(fullBefore), 'full settlement fills the outstanding');
+    assert.equal(await payAmount.evaluate(e => e.readOnly), true);
+    await page.locator('label.pay-opt', {has: page.locator('input[value="other"]')}).click();
+    assert.equal(await payAmount.inputValue(), '0.00');
+    assert.equal(await payAmount.evaluate(e => e.readOnly), false);
+    await page.locator('label.pay-opt', {has: page.locator('input[value="monthly"]')}).click();
+    await page.locator('#loan-pay-submit').click();
+    await page.waitForFunction(before => document.querySelector('#loan-pay-opt-full').textContent.trim() !== before, fullBefore);
+    const fullAfter = (await page.locator('#loan-pay-opt-full').textContent()).trim();
+    assert.equal(Math.round((payNumber(fullBefore) - payNumber(fullAfter)) * 100), 12750, 'full settlement dropped by one instalment');
+    assert.equal(await page.locator('#loan-pay-opts input[name="payOpt"]:checked').getAttribute('value'), 'monthly');
+    assert.equal(await payAmount.inputValue(), '127.50');
     assert.deepEqual(errors,[]);
-    console.log('PASS: desktop/mobile ledger, AI error handling, restart, scheduled bills and linked payments.');
+    console.log('PASS: desktop/mobile ledger, AI error handling, restart, scheduled bills, linked payments and pay instalment options.');
   } finally {
     if (browser) await browser.close();
     await stopServer();

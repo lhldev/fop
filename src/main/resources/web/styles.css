@@ -27,6 +27,7 @@
   --control-border: #D5CFC3;
   --ink: #1A1F2E;
   --muted: #6B6658;
+  --faint: #8E8878;
 
   --header-band: #16233A;
   --brass-rule: #B8954A;
@@ -1153,8 +1154,11 @@ input[type="checkbox"].switch:checked::after { transform: translateX(16px); back
 .bank-form { display: flex; flex-direction: column; gap: 16px; margin-top: 20px; }
 .bank-form--ruled { padding-top: 20px; border-top: 1px solid var(--hairline); }
 .bank-subtitle + .bank-form { margin-top: 16px; }
-.bank-field { display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: var(--muted); min-width: 0; }
+.bank-subtitle--first { margin-top: 8px; padding-top: 0; border-top: 0; }
+.bank-subtitle + .loan-list { margin-top: 16px; }
+.bank-field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 400; letter-spacing: .01em; color: var(--faint); min-width: 0; }
 .bank-field > input, .bank-field > select, .bank-field > .field-prefix { width: 100%; color: var(--ink); }
+.bank-field input, .bank-field select { letter-spacing: normal; }
 /* RM prefix sits inside the input box, so the input itself is the 40px control (weight, not size, marks an amount). */
 .bank-field .field-prefix { position: relative; display: block; height: var(--control-height); padding: 0; border: 0; background: none; border-radius: 0; color: var(--muted); }
 .bank-field .field-prefix:focus-within { outline: 0; box-shadow: none; }
@@ -1171,7 +1175,7 @@ input[type="checkbox"].switch:checked::after { transform: translateX(16px); back
 .bank-help--error { color: var(--danger); }
 .bank-actions { display: flex; justify-content: flex-end; }
 .bank-set { margin: 0; padding: 0; border: 0; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
-.bank-set > legend { padding: 0; margin-bottom: 8px; font-size: 14px; color: var(--muted); }
+.bank-set > legend { padding: 0; margin-bottom: 8px; font-size: 13px; font-weight: 400; letter-spacing: .01em; color: var(--faint); }
 .bank-link {
   display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; height: var(--control-height); min-height: var(--control-height);
   padding: 0 4px; border: 0; border-radius: 8px; background: none; font-family: var(--font-serif); font-size: var(--control-text);
@@ -1307,15 +1311,23 @@ button.payee-row:focus-visible { outline: 2px solid #16233A; outline-offset: 2px
 .dn-type__body { display: flex; flex-direction: column; min-width: 0; }
 .dn-type__title { font-size: 16px; font-weight: 500; line-height: 1.3; }
 .dn-type__sub { font-size: 14px; color: var(--muted); line-height: 1.3; }
-.dn-viewport { display: grid; padding: 8px; margin: -8px; overflow: hidden; }
+.dn-viewport { display: grid; align-items: start; padding: 8px; margin: -8px; overflow: hidden; }
 .dn-viewport > .dn-step { grid-area: 1 / 1; }
-.dn-step { display: flex; flex-direction: column; gap: 16px; min-width: 0; will-change: transform, filter, opacity; }
+.dn-step { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .dn-banks { display: flex; flex-direction: column; gap: 6px; max-height: 320px; overflow-y: auto; padding: 6px 10px 6px 6px; margin: -6px; }
 .dn-bank-chip { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border: 1px solid var(--hairline); border-radius: 12px; }
+.dn-bank-chip > #dn-bank-chip-name { min-width: 0; }
+.dn-bank-chip .dn-bank-chip__avatar { flex-shrink: 0; }
+.dn-bank-chip [data-dn-change-bank] { margin-left: auto; flex-shrink: 0; }
+
+/* Bank logo avatar: initials underneath, favicon on top (B5) */
+.avatar--bank { position: relative; overflow: hidden; background: #FFFFFF; color: var(--ink); border: 1px solid var(--hairline); }
+.avatar--bank .bank-logo { position: absolute; inset: 15%; width: 70%; height: 70%; object-fit: contain; }
 
 /* Masked input: fixed prefix plus a ghost template that lines up with the typed text */
 .mask-field { display: flex; align-items: stretch; }
 .mask-field__prefix {
+  font-size: var(--control-text); letter-spacing: normal;
   display: flex; align-items: center; padding: 0 10px; border: 1px solid var(--control-border); border-right: 0;
   border-radius: var(--control-radius) 0 0 var(--control-radius); background: #F7F4EC; color: var(--muted);
   font-variant-numeric: tabular-nums;
@@ -1341,6 +1353,21 @@ button.payee-row:focus-visible { outline: 2px solid #16233A; outline-offset: 2px
 .loan-pick__card:has(input:focus-visible) { outline: 2px solid var(--brass-accent); outline-offset: 2px; }
 .loan-pick__card.is-disabled { opacity: .6; cursor: default; }
 
+/* Pay instalment: monthly / full / other (B7) */
+.pay-opts { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; }
+.pay-opt {
+  position: relative; display: flex; flex-direction: column; gap: 2px; padding: 12px 14px;
+  border: 1px solid var(--hairline); border-left-width: 3px; border-radius: 12px; background: #FFFFFF; cursor: pointer;
+}
+.pay-opt input { position: absolute; opacity: 0; pointer-events: none; }
+.pay-opt:has(input:checked:not(:disabled)) { border-left-color: var(--brass-accent); }
+.pay-opt:has(input:focus-visible) { outline: 2px solid var(--brass-accent); outline-offset: 2px; }
+.pay-opt:has(input:disabled) { opacity: .6; cursor: default; }
+.pay-opt__name { font-size: 16px; font-weight: 500; line-height: 1.3; }
+.pay-opt__amt { font-size: 14px; color: var(--muted); line-height: 1.3; }
+/* Read-only amount: the specificity must beat .bank-field .field-prefix input (0,4,1) at line 1162. */
+.bank-field .field-prefix input.amount-input[readonly]:not([type="checkbox"]):not([type="radio"]) { background: var(--ground); }
+
 /* Statement dialog */
 #statement-dialog {
   margin: auto; padding: 0; width: min(720px, calc(100vw - 32px)); max-height: calc(100dvh - 32px);
@@ -1359,13 +1386,13 @@ button.payee-row:focus-visible { outline: 2px solid #16233A; outline-offset: 2px
 }
 .dn-recipient__name { font-size: 17px; font-weight: 500; line-height: 1.3; }
 .dn-recipient .bank-link { align-self: center; flex-shrink: 0; }
-.dn-amount { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 20px 0; border-top: 1px solid var(--hairline); border-bottom: 1px solid var(--hairline); }
-.dn-amount__label { font-size: 14px; color: var(--muted); }
-.dn-amount__field { display: inline-flex; align-items: baseline; justify-content: center; gap: 8px; max-width: 100%; }
+.dn-amount { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 20px 0; border-top: 1px solid var(--hairline); border-bottom: 1px solid var(--hairline); }
+.dn-amount__label { font-size: 13px; font-weight: 400; letter-spacing: .01em; color: var(--faint); }
+.dn-amount__field { display: inline-flex; align-items: baseline; justify-content: flex-start; gap: 8px; max-width: 100%; }
 .dn-amount__cur { font-size: 20px; color: var(--muted); }
 .dn-amount__input {
   width: 11ch; height: auto; min-height: 0; padding: 2px 0; border: 0; border-radius: 0; border-bottom: 2px solid transparent;
-  background: transparent; color: var(--ink); font-size: 40px; font-weight: 500; line-height: 1.2; text-align: center;
+  background: transparent; color: var(--ink); font-size: 40px; font-weight: 500; line-height: 1.2; text-align: left;
   font-variant-numeric: lining-nums tabular-nums;
 }
 .dn-amount__input:focus-visible { outline: none; box-shadow: none; border-bottom-color: var(--brass-accent); }
