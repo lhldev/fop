@@ -11,8 +11,8 @@ const test = require("node:test");
 const { client } = require("./client");
 
 const root = path.resolve(__dirname, "../../..");
-async function server(t, classes, directory) {
-  const child = spawn("java", ["-Dfop.port=0", "-cp", classes, "my.um.fop.Main"], {
+async function server(t, classes, directory, jvmOptions = []) {
+  const child = spawn("java", [...jvmOptions, "-Dfop.port=0", "-cp", classes, "my.um.fop.Main"], {
     cwd: root, env: { ...process.env, FOP_DATA_DIR: directory }, stdio: ["ignore", "pipe", "inherit"],
   });
   const exit = once(child, "exit");
@@ -184,7 +184,12 @@ test("ported bank tools preserve loans, wallet limits, and separate statements",
   assert.match(await fs.readFile(secondReport.reportFile, "utf8"), /Holder: +Other/);
 
   await first.stop();
-  const second = await server(t, classes, data);
+  // Exercise the date boundary even on a development machine set to Malaysia time.
+  const now = new Date();
+  const malaysiaDate = now.toLocaleDateString("sv-SE", { timeZone: "Asia/Kuala_Lumpur" });
+  const westDate = now.toLocaleDateString("sv-SE", { timeZone: "Etc/GMT+12" });
+  const otherZone = malaysiaDate === westDate ? "GMT+14:00" : "GMT-12:00";
+  const second = await server(t, classes, data, ["-Duser.timezone=" + otherZone]);
   const restored = tools(t, "malaysian-bank", second.origin);
   assert.equal((await restored("get_account", { id: account.id })).balance, "900.00");
   assert.equal((await restored("get_loan", { id: loan.id })).outstanding, "810.00");
@@ -198,6 +203,33 @@ test("ported bank tools preserve loans, wallet limits, and separate statements",
   for (const name of ["loans.txt", "payees.txt"]) await fs.rename(path.join(data, name + ".bak"), path.join(data, name));
   assert.equal((await reload()).status, 200);
   assert.equal((await restored("get_loan", { id: loan.id })).outstanding, "810.00");
+  const todayMY = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Kuala_Lumpur" });
+  const schedule = { name: "Rent", amount: "40.00", recurrence: "MONTHLY", dueDate: todayMY };
+  const submitBill = (method, pathSuffix, body) => fetch(second.origin + "/api/bills" + pathSuffix, {
+    method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body)
+  });
+  const stale = { ...schedule, dueDate: "1026-12-01" };
+  assert.equal((await submitBill("POST", "", stale)).status, 400);
+  const createdBill = await submitBill("POST", "", schedule);
+  assert.equal(createdBill.status, 201);
+  const { id: billId } = await createdBill.json();
+  assert.equal((await submitBill("PUT", "/" + billId, stale)).status, 400);
+  const before = await restored("list_scheduled_bills");
+  assert.equal(before.unpaidTotal, "40.00");
+  const due = before.occurrences[0];
+  const paid = await restored("pay_bill", { accountId: account.id, amount: "40.00",
+    scheduledBillId: due.billId, scheduledDueDate: due.dueDate });
+  assert.equal(paid.transaction.description, "Rent");
+  assert.equal(paid.transaction.date, todayMY);
+  assert.equal((await restored("list_scheduled_bills")).unpaidTotal, "0.00");
+  const billsFile = path.join(data, "bills.txt");
+  const savedBill = await fs.readFile(billsFile, "utf8");
+  await fs.writeFile(billsFile, savedBill.trimEnd().replace(/\|$/, "") + "\n");
+  const corrupt = await reload();
+  assert.equal(corrupt.status, 422);
+  assert.equal((await corrupt.json()).error, "CorruptedDataFileException");
+  await fs.writeFile(billsFile, savedBill);
+  assert.equal((await reload()).status, 200);
   await second.stop();
   assert.equal(path.dirname(temp), path.resolve(os.tmpdir()));
   await fs.rm(temp, { recursive: true });
