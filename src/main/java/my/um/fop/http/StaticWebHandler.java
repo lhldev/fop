@@ -153,6 +153,9 @@ public class StaticWebHandler implements HttpHandler {
         if (lower.endsWith(".json")) {
             return "application/json; charset=utf-8";
         }
+        if (lower.endsWith(".webmanifest")) {
+            return "application/manifest+json; charset=utf-8";
+        }
         if (lower.endsWith(".png")) {
             return "image/png";
         }
@@ -164,6 +167,9 @@ public class StaticWebHandler implements HttpHandler {
         }
         if (lower.endsWith(".webp")) {
             return "image/webp";
+        }
+        if (lower.endsWith(".woff2")) {
+            return "font/woff2";
         }
         return "application/octet-stream";
     }

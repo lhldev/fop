@@ -71,6 +71,19 @@ The `--bank-menu` mode offers a Customer menu and a Bank officer menu (loan appr
 interest). The officer token comes from `FOP_OFFICER_TOKEN` (environment or `config.txt`); when unset, a
 random token is generated and printed at startup. The web GUI's officer actions use the same token.
 
+### Install on a phone (PWA)
+
+The web GUI is an installable app: `manifest.webmanifest` (standalone display, Campus Ledger icons)
+and `sw.js`, a service worker that caches only the static shell (HTML, CSS, JS, icons, fonts) and never
+`/api/*`, so balances always come from the running Java server. Browsers offer *Install app* / *Add to
+Home screen* only in a secure context: `https://`, `localhost` or `127.0.0.1`. In the Android emulator,
+`http://10.0.2.2:8080` shows the phone layout but cannot install; map the port instead and open
+`http://localhost:8080` in the emulator's Chrome:
+
+```bash
+adb reverse tcp:8080 tcp:8080
+```
+
 ### Configuration keys
 
 | Variable | Where | Default | Purpose |
