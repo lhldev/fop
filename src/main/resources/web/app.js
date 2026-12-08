@@ -358,9 +358,73 @@ function closeAssistantSheetOnPhone() {
 function focusComposer() { $(isPhoneLayout() ? "atab-chat" : "ai-chat-input").focus(); }
 const TAB_ORDER = ["viz", "banking", "history"];
 const PAGE_KEYS = ["viz", "banking", "history", "accounts", "insights", "demos"];
-const MENU_ITEMS = ["menu-accounts", "menu-insights", "menu-demos"];
+const MENU_ITEMS = ["menu-accounts", "menu-budgets", "menu-insights", "menu-loans", "menu-officer", "menu-demos"];
+const DESTS = {
+  overview: { tab: "viz", label: "Overview" },
+  transactions: { tab: "history", label: "Transactions" },
+  accounts: { tab: "accounts", label: "Accounts" },
+  budgets: { tab: "accounts", label: "Budgets" },
+  payments: { tab: "banking", label: "Payments", task: "cash" },
+  insights: { tab: "insights", label: "Insights" },
+  loans: { tab: "banking", label: "Loans", task: "loans" },
+  officer: { tab: "banking", label: "Bank officer", task: "officer" },
+  demos: { tab: "demos", label: "Demo tools" }
+};
+const TAB_DEST = { viz: "overview", history: "transactions", accounts: "accounts", banking: "payments", insights: "insights", demos: "demos" };
+const TASK_DEST = { cash: "payments", bills: "payments", payees: "payments", duitnow: "payments", loans: "loans", loanpay: "loans", officer: "officer" };
+const BAR_TAB = { overview: "viz", payments: "banking", transactions: "history" };
+let goingTo = false;
+/* Marks which page each navigation control points at: the sidebar link, the bar tab,
+   the More menu item, the title of the shared Accounts/Budgets page. */
+function markDest(dest) {
+  document.body.dataset.dest = dest;
+  document.querySelectorAll(".side-link").forEach((b) => {
+    if (b.dataset.dest === dest) b.setAttribute("aria-current", "page");
+    else b.removeAttribute("aria-current");
+  });
+  document.querySelectorAll(".tab-btn").forEach((b) => {
+    const on = b.dataset.tab === BAR_TAB[dest];
+    b.classList.toggle("active", on);
+    b.setAttribute("aria-selected", on ? "true" : "false");
+    b.tabIndex = on ? 0 : (BAR_TAB[dest] ? -1 : (b.id === "tab-btn-viz" ? 0 : -1));
+  });
+  const moreBtn = $("btn-more");
+  if (moreBtn) moreBtn.classList.toggle("is-active", !BAR_TAB[dest]);
+  document.querySelectorAll(".more-menu__item").forEach((item) => {
+    if (item.dataset.dest === dest) item.setAttribute("aria-current", "page");
+    else item.removeAttribute("aria-current");
+  });
+  if (DESTS[dest].tab === "banking") {
+    $("banking-page-title").textContent = DESTS[dest].label;
+  }
+  if (dest === "accounts" || dest === "budgets") {
+    $("accounts-page-title").textContent = dest === "accounts" ? "Accounts" : "Budgets";
+    $("accounts-page-sub").textContent = dest === "accounts"
+      ? "Open or close accounts and see what each one holds."
+      : "Monthly limits by category, with the alert threshold for each.";
+  }
+  document.title = DESTS[dest].label + " · Campus Ledger";
+  try { sessionStorage.setItem("campus-dest", dest); } catch (_) {}
+}
+function goTo(dest, opts) {
+  const d = DESTS[dest] ? dest : "overview";
+  const def = DESTS[d];
+  goingTo = true;
+  try {
+    selectTab(def.tab);
+    if (def.task && TASK_DEST[$("banking-task").value] !== d) setBankingTask(def.task);
+  } finally {
+    goingTo = false;
+  }
+  markDest(d);
+  if (!(opts && opts.keepAssistant)) closeAssistantSheetOnPhone();
+  if (!(opts && opts.noFocus)) {
+    const h1 = document.querySelector("#tab-" + def.tab + " h1");
+    if (h1) h1.focus();
+  }
+}
 document.querySelectorAll(".tab-btn").forEach((btn) => {
-  btn.addEventListener("click", () => { closeAssistantSheetOnPhone(); selectTab(btn.dataset.tab); });
+  btn.addEventListener("click", () => { goTo(btn.dataset.dest, { noFocus: true }); });
   btn.addEventListener("keydown", (event) => {
     if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
     event.preventDefault();
@@ -371,7 +435,7 @@ document.querySelectorAll(".tab-btn").forEach((btn) => {
       : event.key === "ArrowRight" ? (i + 1) % n
       : (i - 1 + n) % n;
     const name = TAB_ORDER[next];
-    selectTab(name);
+    goTo(TAB_DEST[name], { noFocus: true, keepAssistant: true });
     $("tab-btn-" + name).focus();
   });
 });
@@ -385,19 +449,6 @@ function selectTab(name) {
   if (isPhoneLayout() && document.body.dataset.tab !== page) window.scrollTo({ top: 0, behavior: "instant" });
   try { sessionStorage.setItem("campus-tab", page); } catch (_) {}
   document.body.dataset.tab = page;
-  const menuPage = !TAB_ORDER.includes(page);
-  document.querySelectorAll(".tab-btn").forEach((b) => {
-    const on = b.dataset.tab === page && !menuPage;
-    b.classList.toggle("active", on);
-    b.setAttribute("aria-selected", on ? "true" : "false");
-    b.tabIndex = menuPage ? (b.id === "tab-btn-viz" ? 0 : -1) : (on ? 0 : -1);
-  });
-  const moreBtn = $("btn-more");
-  if (moreBtn) moreBtn.classList.toggle("is-active", menuPage);
-  document.querySelectorAll(".more-menu__item").forEach((item) => {
-    if (item.dataset.tab === page) item.setAttribute("aria-current", "page");
-    else item.removeAttribute("aria-current");
-  });
   document.querySelectorAll(".tab-panel").forEach((p) => {
     p.classList.toggle("active", p.id === "tab-" + page);
     p.hidden = p.id !== "tab-" + page;
@@ -407,6 +458,7 @@ function selectTab(name) {
     if (page === "insights") reportDemoSeen("insights");
     if (page === "demos" && personaActive) refreshDirector();
   }, 0);
+  if (!goingTo) markDest(page === "banking" ? (TASK_DEST[$("banking-task").value] || "payments") : TAB_DEST[page]);
 }
 
 /* ---------- three-dot more menu ---------- */
@@ -430,12 +482,8 @@ function closeMoreMenu(returnFocus) {
   if (returnFocus) $("btn-more").focus();
 }
 function chooseMoreItem(item) {
-  closeAssistantSheetOnPhone();
-  const page = item.dataset.tab;
   setMoreMenu(false);
-  selectTab(page);
-  const h1 = document.querySelector("#tab-" + page + " h1");
-  if (h1) h1.focus();
+  goTo(item.dataset.dest);
 }
 const moreBtn = $("btn-more");
 moreBtn.addEventListener("click", () => {
@@ -443,6 +491,8 @@ moreBtn.addEventListener("click", () => {
   setMoreMenu(true);
   menuFocus(1);
 });
+document.querySelectorAll(".side-link").forEach((b) => b.addEventListener("click", () => goTo(b.dataset.dest)));
+document.querySelector(".sidebar__brand").addEventListener("click", (e) => { e.preventDefault(); goTo("overview"); });
 moreBtn.addEventListener("keydown", (event) => {
   if (event.key === "ArrowDown" || event.key === "ArrowUp") {
     event.preventDefault();
@@ -473,8 +523,8 @@ document.addEventListener("click", (event) => {
 });
 
 /* ---------- cross-page links ---------- */
-$("btn-goto-accounts").addEventListener("click", () => selectTab("accounts"));
-$("btn-goto-history").addEventListener("click", () => selectTab("history"));
+$("btn-goto-accounts").addEventListener("click", () => goTo("accounts"));
+$("btn-goto-history").addEventListener("click", () => goTo("transactions"));
 
 /* ============================================================
    TAB 1 — Assistant (minimal AI-chat layout + notices sidebar)
@@ -1712,7 +1762,7 @@ const NEG_INK = () => cssVar("--danger", "#B23A28");
 const catColor = (key) => cssVar("--cat-" + key + "-fg", "#6B6658");
 const COMP_VARS = { SAVINGS: "--comp-savings", STUDENT_EWALLET: "--comp-ewallet", STABLECOIN: "--comp-usdt" };
 const COMP_LABELS = { SAVINGS: "Savings", STUDENT_EWALLET: "E-wallet", STABLECOIN: "USDT" };
-const compColor = (type) => cssVar(COMP_VARS[type] || "--comp-other", "#8B93A7");
+const compColor = (type) => cssVar(COMP_VARS[type] || "--comp-other", "#7A7468");
 const compLabel = (type) => COMP_LABELS[type] || prettyType(type);
 const shortLabel = (s, n) => { const t = String(s || "?"); return t.length > n ? t.slice(0, n - 1) + "…" : t; };
 
@@ -1963,7 +2013,7 @@ function budgetCard(b, info) {
 }
 
 function openBudgetForCategory(category) {
-  selectTab("accounts");
+  goTo("budgets", { noFocus: true });
   $("btn-add-budget").click();
   const form = $("budget-form");
   form.elements.category.value = category || "";
@@ -2519,7 +2569,7 @@ $("connect-allow").addEventListener("click", async () => {
 });
 
 $("connect-dialog").addEventListener("close", () => {
-  document.querySelector("header.appbar").after($("exception-banner"));
+  $("workspaces").prepend($("exception-banner"));
   connectCode = null;
   showConnectStep("pick");
   const visible = (n) => n && n.offsetParent !== null;
@@ -2587,7 +2637,6 @@ function renderAccountsTable() {
   tb.innerHTML = "";
   renderAccountCards();
   $("first-account").classList.toggle("hidden", accountsCache.length > 0);
-  $("btn-add-expense").disabled = !accountsCache.length;
   $("btn-statement").disabled = !accountsCache.length;
   if (!accountsCache.length) {
     tb.appendChild(el("tr", null, "")).appendChild(el("td", { colspan: "6", class: "empty-cell" }, "No accounts — add one."));
@@ -2749,7 +2798,6 @@ function updateReceiptType() {
   $("save-expense").textContent = "Save " + label;
 }
 $("tx-form-type").addEventListener("change", updateReceiptType);
-$("btn-add-expense").addEventListener("click", openReceipt);
 /* Bank statement lives in its own dialog, opened from the History head (A2/A3). */
 $("btn-statement").addEventListener("click", () => {
   const dlg = $("statement-dialog");
@@ -2760,7 +2808,7 @@ $("btn-statement").addEventListener("click", () => {
 });
 $("statement-close").addEventListener("click", () => $("statement-dialog").close());
 $("statement-dialog").addEventListener("close", () => {
-  document.querySelector("header.appbar").after($("exception-banner"));
+  $("workspaces").prepend($("exception-banner"));
   $("btn-statement").focus();
 });
 
@@ -2769,7 +2817,7 @@ $("tx-form-cancel").addEventListener("click", closeReceipt);
 $("receipt-cancel").addEventListener("click", closeReceipt);
 receipt.addEventListener("cancel", event => { if (savingExpense) event.preventDefault(); });
 receipt.addEventListener("close", () => {
-  document.querySelector("header.appbar").after($("exception-banner"));
+  $("workspaces").prepend($("exception-banner"));
   if (receiptOpener) receiptOpener.focus();
 });
 receiptForm.addEventListener("submit", async event => {
@@ -2925,11 +2973,6 @@ function renderRecent(txs, month) {
   if (!txs.length) {
     const empty = el("div", { class: "empty-box" });
     empty.appendChild(el("p", null, "Nothing recorded in " + monthLabel(month) + " yet."));
-    if (accountsCache.length) {
-      const add = el("button", { type: "button", class: "btn btn--brass" }, "+ Add expense");
-      add.addEventListener("click", openReceipt);
-      empty.appendChild(add);
-    }
     box.appendChild(empty);
     return;
   }
@@ -3089,6 +3132,7 @@ function applyBankingTask(task) {
     b.classList.toggle("active", on);
     if (on) b.setAttribute("aria-current", "true"); else b.removeAttribute("aria-current");
   });
+  if (!goingTo && document.body.dataset.tab === "banking" && TASK_DEST[task]) markDest(TASK_DEST[task]);
 }
 
 /* ---------- payees ---------- */
@@ -4442,12 +4486,16 @@ async function boot() {
   updateMonthHeading();
   const today = new Date();
   $("nw-asof").textContent = "as of " + today.getDate() + " " + MONTH_SHORT[today.getMonth()] + " " + today.getFullYear();
-  let initialTab = "viz";
+  let restoreDest = "overview";
   try {
-    const saved = sessionStorage.getItem("campus-tab");
-    if (PAGE_KEYS.includes(saved)) initialTab = saved;
+    const savedDest = sessionStorage.getItem("campus-dest");
+    if (DESTS[savedDest]) restoreDest = savedDest;
+    else {
+      const savedTab = sessionStorage.getItem("campus-tab");
+      if (TAB_DEST[savedTab]) restoreDest = TAB_DEST[savedTab];
+    }
   } catch (_) {}
-  selectTab(initialTab);
+  goTo(restoreDest, { noFocus: true, keepAssistant: true });
   syncDuitnowAmount();
   dnGo("type", { focus: false, animate: false });
   await refreshAll();
@@ -5165,13 +5213,13 @@ scheduleDirectorPoll();
 refreshPersonas();
 
 $("btn-first-account").addEventListener("click", () => {
-  selectTab("accounts");
+  goTo("accounts", { noFocus: true });
   $("btn-add-account").click();
   $("account-form").scrollIntoView({block:"center"});
   $("account-form").elements.id.focus();
 });
 $("btn-budget-shortcut").addEventListener("click", () => {
-  selectTab("accounts");
+  goTo("budgets", { noFocus: true });
   $("budget-management-title").focus();
   $("budget-management-title").scrollIntoView({block:"center"});
 });

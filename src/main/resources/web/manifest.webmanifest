@@ -7,7 +7,7 @@
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "theme_color": "#16233A",
+  "theme_color": "#302D29",
   "background_color": "#F1EFEA",
   "categories": ["finance", "education"],
   "icons": [
