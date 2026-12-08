@@ -81,6 +81,7 @@ final class FinanceTests {
         checkPaidBillEdits();
         checkSavedBills();
         checkSavedBillStoreUpgrade();
+        checkProviderLinks();
     }
 
     private static void checkScheduledBills() throws IOException {
@@ -318,6 +319,123 @@ final class FinanceTests {
         }
     }
 
+    private static void checkProviderLinks() throws IOException {
+        File dir = Files.createTempDirectory("fop-provider-links-").toFile();
+        try {
+            LedgerService ledger = new LedgerService(dir);
+            String fresh = ledger.providers();
+            assert fresh.contains("\"code\":\"MAYBANK\"");
+            assert countOf(fresh, "\"status\":\"NOT_CONNECTED\"") == 4;
+            // E5: a manual account with the connector account ID blocks the link and nothing is saved.
+            account(ledger, "SAVINGS", "MBB-SAV", "10.00");
+            try {
+                ledger.edit("linkProvider", "MAYBANK", new FinanceInput("{}"));
+                throw new AssertionError("A manual account with MBB-SAV must block the link.");
+            } catch (FinanceException expected) {
+                assert expected.status == 409;
+            }
+            ledger.edit("deleteAccount", "MBB-SAV", null);
+            assert !ledger.list("accounts").contains("MBB-SAV");
+            String linked = ledger.edit("linkProvider", "TNG", new FinanceInput("{}"));
+            assert linked.contains("\"imported\":4");
+            assert ledger.find("accounts", "TNG-EW").contains("\"balance\":\"95.90\"");
+            assert new File(dir, "links.txt").isFile() && new File(dir, ".finance-links").isFile();
+            // E1: link twice.
+            try {
+                ledger.edit("linkProvider", "TNG", new FinanceInput("{}"));
+                throw new AssertionError("Linking twice must fail.");
+            } catch (FinanceException expected) {
+                assert expected.status == 409;
+            }
+            // E2: sync twice imports nothing.
+            String synced = ledger.edit("syncProvider", "TNG", new FinanceInput("{}"));
+            assert synced.contains("\"imported\":0");
+            assert ledger.find("accounts", "TNG-EW").contains("\"balance\":\"95.90\"");
+            String beforeReload = ledger.transactions("", "", "", "", "date", "desc");
+            int txCount = countOf(beforeReload, "\"id\":\"");
+            ledger = new LedgerService(dir);
+            String reloaded = ledger.providers();
+            assert reloaded.contains("\"code\":\"TNG\",\"label\":\"TNG eWallet\",\"kind\":\"EWALLET\",\"logo\":\"banks/tng-ewallet.png\",\"status\":\"CONNECTED\",\"lastSynced\":\"");
+            assert countOf(ledger.transactions("", "", "", "", "date", "desc"), "\"id\":\"") == txCount;
+            // E8: a CONNECTED link blocks account deletion.
+            try {
+                ledger.edit("deleteAccount", "TNG-EW", null);
+                throw new AssertionError("Deleting a linked account must fail.");
+            } catch (FinanceException expected) {
+                assert expected.status == 409 && expected.getMessage().contains("Disconnect it first");
+            }
+            // E3: disconnect keeps accounts and transactions.
+            String unlinked = ledger.edit("unlinkProvider", "TNG", null);
+            assert unlinked.contains("\"status\":\"DISCONNECTED\"") && unlinked.contains("TNG-EW");
+            try {
+                ledger.edit("syncProvider", "TNG", new FinanceInput("{}"));
+                throw new AssertionError("Syncing a disconnected provider must fail.");
+            } catch (FinanceException expected) {
+                assert expected.status == 409;
+            }
+            assert ledger.find("accounts", "TNG-EW").contains("\"balance\":\"95.90\"");
+            // E4: reconnect imports nothing and keeps the balance.
+            String relinked = ledger.edit("linkProvider", "TNG", new FinanceInput("{}"));
+            assert relinked.contains("\"imported\":0");
+            assert ledger.find("accounts", "TNG-EW").contains("\"balance\":\"95.90\"");
+            String maybank = ledger.edit("linkProvider", "MAYBANK", new FinanceInput("{}"));
+            assert maybank.contains("\"imported\":4");
+            assert ledger.find("accounts", "MBB-SAV").contains("\"balance\":\"1070.60\"");
+            String syncAll = ledger.edit("syncProvider", null, new FinanceInput("{}"));
+            assert syncAll.contains("\"imported\":0");
+        } finally {
+            deleteTree(dir);
+        }
+        // E9: corrupt link rows.
+        expectCorruptLinks("LINK|A1|FOO|r|2026-12-08T00:00:00Z||CONNECTED");
+        expectCorruptLinks("LINK|ZZZ|TNG|tng-main|2026-12-08T00:00:00Z||CONNECTED");
+        expectCorruptLinks("LINK|ZZZ|TNG|tng-main|2026-12-08T00:00:00Z||MAYBE");
+        // E10: upgrade from an 8-table dir.
+        File upgrade = Files.createTempDirectory("fop-links-upgrade-").toFile();
+        try {
+            Files.writeString(new File(upgrade, ".finance-v2").toPath(), "", StandardCharsets.UTF_8);
+            Files.writeString(new File(upgrade, ".finance-bills").toPath(), "", StandardCharsets.UTF_8);
+            Files.writeString(new File(upgrade, ".finance-savedbills").toPath(), "", StandardCharsets.UTF_8);
+            Files.writeString(new File(upgrade, "accounts.txt").toPath(), "STUDENT_EWALLET|w|Wallet|100.00|\n", StandardCharsets.UTF_8);
+            Files.writeString(new File(upgrade, "transactions.txt").toPath(), "", StandardCharsets.UTF_8);
+            Files.writeString(new File(upgrade, "budgets.txt").toPath(), "", StandardCharsets.UTF_8);
+            Files.writeString(new File(upgrade, "loans.txt").toPath(), "", StandardCharsets.UTF_8);
+            Files.writeString(new File(upgrade, "payees.txt").toPath(), "", StandardCharsets.UTF_8);
+            Files.writeString(new File(upgrade, "bills.txt").toPath(), "", StandardCharsets.UTF_8);
+            Files.writeString(new File(upgrade, "payments.txt").toPath(), "", StandardCharsets.UTF_8);
+            Files.writeString(new File(upgrade, "savedbills.txt").toPath(), "", StandardCharsets.UTF_8);
+            assert !new File(upgrade, "links.txt").exists();
+            LedgerService ledger = new LedgerService(upgrade);
+            assert countOf(ledger.providers(), "\"status\":\"NOT_CONNECTED\"") == 4;
+            account(ledger, "SAVINGS", "s2", "1.00");
+            assert new File(upgrade, "links.txt").isFile() && new File(upgrade, ".finance-links").isFile();
+        } finally {
+            deleteTree(upgrade);
+        }
+    }
+
+    private static void expectCorruptLinks(String line) throws IOException {
+        File dir = Files.createTempDirectory("fop-links-corrupt-").toFile();
+        try {
+            LedgerService ledger = new LedgerService(dir);
+            account(ledger, "STUDENT_EWALLET", "w", "1.00");
+            Files.writeString(new File(dir, "links.txt").toPath(), line + "\n", StandardCharsets.UTF_8);
+            try {
+                new LedgerService(dir).providers();
+                throw new AssertionError("A corrupt link line must be rejected.");
+            } catch (CorruptedDataFileException expected) {
+                assert expected.getMessage().contains("links.txt");
+            }
+        } finally {
+            deleteTree(dir);
+        }
+    }
+
+    private static int countOf(String haystack, String needle) {
+        int count = 0;
+        for (int i = haystack.indexOf(needle); i >= 0; i = haystack.indexOf(needle, i + needle.length())) count++;
+        return count;
+    }
     private static void checkSameDateEntryOrder() throws IOException {
         File dir = Files.createTempDirectory("fop-entry-order-").toFile();
         try {

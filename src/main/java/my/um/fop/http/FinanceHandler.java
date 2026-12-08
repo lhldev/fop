@@ -109,6 +109,13 @@ public final class FinanceHandler implements HttpHandler {
                     return DuitNowDirectory.checkJson(f.get("proxyType"), f.get("proxyValue"), f.get("bankName"));
                 }
             }
+            case "providers" -> {
+                if (id == null && method.equals("GET")) return ledger.providers();
+                if ("sync".equals(id) && action == null && method.equals("POST")) return ledger.edit("syncProvider", null, input(exchange));
+                if (id != null && "link".equals(action) && method.equals("POST")) return ledger.edit("linkProvider", id, input(exchange));
+                if (id != null && "sync".equals(action) && method.equals("POST")) return ledger.edit("syncProvider", id, input(exchange));
+                if (id != null && action == null && method.equals("DELETE")) return ledger.edit("unlinkProvider", id, null);
+            }
             case "payees" -> {
                 if (id == null && method.equals("GET")) return ledger.list("payees");
                 if (id == null && method.equals("POST")) return ledger.edit("addPayee", null, input(exchange));

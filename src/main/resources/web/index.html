@@ -188,10 +188,13 @@
       <section aria-labelledby="accounts-heading">
         <div class="section-head">
           <h2 id="accounts-heading" class="h2">Your accounts</h2>
+          <div class="panel-head__actions">
+          <button type="button" id="btn-overview-connect" class="section-link">+ Connect</button>
           <button type="button" id="btn-goto-accounts" class="section-link">Accounts &rsaquo;</button>
+          </div>
         </div>
         <div id="accounts-grid" class="accounts-grid"></div>
-        <div id="first-account" class="empty-box hidden"><h3 class="h3">Start with what you have.</h3><p class="muted">Add a wallet or bank account to begin your ledger.</p><button type="button" id="btn-first-account" class="btn btn--ink">Add your first account</button></div>
+        <div id="first-account" class="empty-box hidden"><h3 class="h3">Start with what you have.</h3><p class="muted">Add a wallet or bank account to begin your ledger.</p><button type="button" id="btn-first-account" class="btn btn--ink">Add your first account</button><button type="button" id="btn-first-connect" class="btn btn--ghost">Connect a bank or e-wallet</button></div>
       </section>
 
       <!-- Recent transactions and budgets -->
@@ -282,6 +285,14 @@
       </div>
       <section id="ledger-controls" aria-label="Accounts and budgets">
         <div class="ledger-layout">
+          <div class="panel" id="providers-panel">
+            <div class="panel-head">
+              <h2 class="h2">Connected banks &amp; e-wallets</h2>
+              <div class="panel-head__actions"><button type="button" id="btn-sync-all" class="section-link" hidden>Sync all</button><button type="button" id="btn-connect-provider" class="section-link">+ Connect</button></div>
+            </div>
+            <p class="muted providers-note">Simulated connections. No real bank is contacted.</p>
+            <div id="providers-list" class="providers-list" aria-live="polite"><p class="muted">Loading…</p></div>
+          </div>
           <div class="panel">
             <div class="panel-head">
               <h2 class="h2">Accounts</h2>
@@ -289,8 +300,8 @@
             </div>
             <div id="accounts-list" class="table-wrap">
               <table class="data-table" id="accounts-table">
-                <thead><tr><th>ID</th><th>Type</th><th>Name</th><th>Balance (RM)</th><th></th></tr></thead>
-                <tbody id="accounts-tbody"><tr><td colspan="5" class="empty-cell">Loading…</td></tr></tbody>
+                <thead><tr><th>ID</th><th>Type</th><th>Source</th><th>Name</th><th>Balance (RM)</th><th></th></tr></thead>
+                <tbody id="accounts-tbody"><tr><td colspan="6" class="empty-cell">Loading…</td></tr></tbody>
               </table>
             </div>
 
@@ -821,6 +832,28 @@
               </div>
             </form>
   <div id="statement-result"></div>
+</dialog>
+<dialog id="connect-dialog" class="connect-dialog" aria-labelledby="connect-title">
+  <div class="statement-dialog__head"><h2 id="connect-title" class="h2">Connect a bank or e-wallet</h2><button type="button" class="icon-action" id="connect-close" aria-label="Close"><svg class="i" aria-hidden="true"><use href="icons.svg#i-x"/></svg></button></div>
+  <section id="connect-step-pick" class="connect-step">
+    <p class="bank-sub">Pick where your money is. Campus Ledger reads balances and history; it never moves money.</p>
+    <h3 class="connect-group">Banks</h3><div class="connect-grid" id="connect-grid-bank"></div>
+    <h3 class="connect-group">E-wallets</h3><div class="connect-grid" id="connect-grid-ewallet"></div>
+  </section>
+  <section id="connect-step-consent" class="connect-step" hidden>
+    <div class="connect-brand" id="connect-brand"></div>
+    <p>Campus Ledger will be able to read from <strong id="connect-label"></strong>:</p>
+    <ul class="connect-scopes"><li>Account names and balances</li><li>Transaction history</li></ul>
+    <p class="muted">It cannot send money, pay bills or change anything at the provider. You can disconnect at any time.</p>
+    <p class="connect-sim">Simulated connection for this demo. No real bank is contacted and no login is needed.</p>
+    <div class="form-actions"><button type="button" class="btn btn--ghost" id="connect-back">Back</button><button type="button" class="btn btn--ink" id="connect-allow">Allow and connect</button></div>
+  </section>
+  <section id="connect-step-done" class="connect-step" hidden>
+    <div class="connect-brand" id="connect-done-brand"></div>
+    <p id="connect-done-text"></p>
+    <ul class="connect-accounts" id="connect-done-accounts"></ul>
+    <div class="form-actions"><button type="button" class="btn btn--ink" id="connect-done">Done</button></div>
+  </section>
 </dialog>
 <script src="app.js"></script>
 </body>

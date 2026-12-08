@@ -136,6 +136,7 @@ transaction effects (balances are stored post-transaction).
 | `data/loans.txt` (10) | `LOAN\|ID\|ACCOUNT_ID\|LOAN_TYPE\|PRINCIPAL_MYR\|ANNUAL_RATE_PCT\|TERM_MONTHS\|OUTSTANDING_MYR\|START_DATE\|STATUS` | `LOAN\|L001\|A001\|STUDY\|3000.00\|1.00\|24\|2850.00\|2026-12-03\|ACTIVE` |
 | `data/payees.txt` (6) | `PAYEE\|ID\|NAME\|PROXY_TYPE\|PROXY_VALUE\|BANK_NAME` | `PAYEE\|P001\|Ali bin Abu\|MOBILE\|0123456789\|Maybank` |
 | `data/savedbills.txt` (5) | `SAVEDBILL\|ID\|BILLER\|ACCOUNT_NO\|NICKNAME` | `SAVEDBILL\|SB-01\|TNB\|220012345678\|Home` |
+| `data/links.txt` (7) | `LINK\|ACCOUNT_ID\|PROVIDER\|REMOTE_REF\|LINKED_AT\|LAST_SYNCED\|STATUS` | `LINK\|TNG-EW\|TNG\|tng-main\|2026-12-08T09:15:02Z\|2026-12-08T09:15:02Z\|CONNECTED` |
 | `data/assistant.txt` | Assistant/persona feed records (survives restarts; see `AssistantService`) | — |
 | `data/ai_log.txt` | `TIMESTAMP\|MODEL\|PROMPT\|REPLY` audit log, one line per AI reply | — |
 | `data/reports/` | Generated monthly statements (`statement_<key>_<YYYY-MM>.txt`) | — |
@@ -160,6 +161,7 @@ Custom exceptions return `{ "error": "<SimpleName>", "message": "...", "timestam
 | `GET/POST /api/bills`, `PUT/DELETE /api/bills/{id}` | Schedule one-time or monthly bills. Use `scheduledBillId` and `scheduledDueDate` on `POST /api/payments/bill` to link a payment. |
 | `GET/POST /api/payees`, `DELETE /api/payees/{id}` · `POST /api/payments/bill` · `POST /api/payments/duitnow` | Payee directory, bill payment, DuitNow transfer. |
 | `GET/POST /api/saved-bills`, `DELETE /api/saved-bills/{id}` · `GET /api/payments/billers` | The user's saved billers and account numbers. Pass `savedBillId` on `POST /api/payments/bill` to pay one. The billers list gives each biller's label, group, input kind (account or mobile number) and logo. |
+| `GET /api/providers` · `POST /api/providers/{code}/link` · `POST /api/providers/{code}/sync` · `POST /api/providers/sync` · `DELETE /api/providers/{code}` | Read-only mock connections to Maybank, CIMB, TNG eWallet and Boost. Linking adds the provider's accounts and imports its transaction feed; sync imports entries not yet in the ledger; `DELETE` disconnects and keeps the accounts and history as manual. No real bank is contacted. |
 | `GET/POST /api/loans`, `GET /api/loans/{id}`, `POST /api/loans/{id}/pay` | PTPTN-style loan apply/check/repay. |
 | `POST /api/loans/{id}/approve` · `/reject` · `POST /api/interest` | Officer actions — require `Authorization: Bearer <FOP_OFFICER_TOKEN>`. |
 | `GET /api/system/persistence-status` · `POST /api/system/reload` | Record counts, timestamps, `lastSaveError`; reload validates files (`CorruptedDataFileException` → HTTP 422). |
