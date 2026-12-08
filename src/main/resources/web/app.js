@@ -232,7 +232,24 @@ function renderMarkdown(src) {
   if (inCode) html += "<pre class='md-pre'><code>" + esc(codeBuf.join("\n")) + "</code></pre>";
   flushList();
   flushTable();
-  return html;
+  return linkTransactionIds(html);
+}
+
+/* Transaction IDs in an answer (seed IDs like T008, or generated UUIDs) become buttons that open
+   the entry in History, so an answer can be traced back to the ledger. Runs on escaped HTML and
+   skips tags, links and code blocks. The click is handled once, on the chat log, via revealTransaction. */
+const TX_ID_PATTERN = /\b(T\d{3,}|(?:T-)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\b/g;
+function linkTransactionIds(html) {
+  let skip = 0;
+  return html.split(/(<[^>]+>)/).map((part) => {
+    if (part.charAt(0) === "<") {
+      if (/^<(a|pre)\b/i.test(part)) skip++;
+      else if (/^<\/(a|pre)>/i.test(part)) skip = Math.max(0, skip - 1);
+      return part;
+    }
+    return skip ? part : part.replace(TX_ID_PATTERN,
+      '<button type="button" class="tx-ref" data-tx-id="$1" title="Show $1 in History">$1</button>');
+  }).join("");
 }
 
 /* ---------------- API layer ---------------- */
@@ -306,11 +323,39 @@ $("btn-reload-data").addEventListener("click", async () => {
 });
 
 /* ---------------- tabs & pages ---------------- */
+/* Phone layout breakpoint; keep in step with the "Phone layout" section of styles.css. */
+const PHONE_QUERY = "(max-width: 760px)";
+function isPhoneLayout() { return window.matchMedia(PHONE_QUERY).matches; }
+/* Phones: mark body.keyboard-open while the on-screen keyboard is up (a text field has focus and
+   the viewport has shrunk), so the bottom bar can step aside. styles.css reads the class. */
+(function watchPhoneKeyboard() {
+  let fullHeight = 0, lastWidth = 0;
+  const textField = (n) => n && (n.tagName === "TEXTAREA" || (n.tagName === "INPUT" && !/^(checkbox|radio|button|submit|reset|range|color|file)$/i.test(n.type)));
+  function update() {
+    const h = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+    if (window.innerWidth !== lastWidth) { lastWidth = window.innerWidth; fullHeight = h; }
+    fullHeight = Math.max(fullHeight, h);
+    const open = isPhoneLayout() && textField(document.activeElement) && h < fullHeight - 120;
+    document.body.classList.toggle("keyboard-open", open);
+  }
+  (window.visualViewport || window).addEventListener("resize", update);
+  window.addEventListener("resize", update);
+  document.addEventListener("focusin", () => setTimeout(update, 300));
+  document.addEventListener("focusout", () => setTimeout(update, 300));
+  update();
+})();
+/* Composer focus: on phones move focus to the Chat tab instead, so the keyboard opens only on a tap. */
+/* On phones the assistant is a full sheet over the page: when the person picks a page (bar tab,
+   More menu item, a transaction link), close the sheet so that page shows. Not called on restore. */
+function closeAssistantSheetOnPhone() {
+  if (isPhoneLayout() && !$("assistant-window").hidden) closeAssistant({ noFocus: true });
+}
+function focusComposer() { $(isPhoneLayout() ? "atab-chat" : "ai-chat-input").focus(); }
 const TAB_ORDER = ["viz", "banking", "history"];
 const PAGE_KEYS = ["viz", "banking", "history", "accounts", "insights", "demos"];
 const MENU_ITEMS = ["menu-accounts", "menu-insights", "menu-demos"];
 document.querySelectorAll(".tab-btn").forEach((btn) => {
-  btn.addEventListener("click", () => selectTab(btn.dataset.tab));
+  btn.addEventListener("click", () => { closeAssistantSheetOnPhone(); selectTab(btn.dataset.tab); });
   btn.addEventListener("keydown", (event) => {
     if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
     event.preventDefault();
@@ -331,6 +376,8 @@ document.querySelectorAll(".tab-btn").forEach((btn) => {
 function selectTab(name) {
   const page = PAGE_KEYS.includes(name) ? name : "viz";
   if (page !== "banking") clearScheduledBillPayment();
+  // A new page starts at its top on phones, like an app's tab bar.
+  if (isPhoneLayout() && document.body.dataset.tab !== page) window.scrollTo({ top: 0, behavior: "instant" });
   try { sessionStorage.setItem("campus-tab", page); } catch (_) {}
   document.body.dataset.tab = page;
   const menuPage = !TAB_ORDER.includes(page);
@@ -373,6 +420,7 @@ function closeMoreMenu(returnFocus) {
   if (returnFocus) $("btn-more").focus();
 }
 function chooseMoreItem(item) {
+  closeAssistantSheetOnPhone();
   const page = item.dataset.tab;
   setMoreMenu(false);
   selectTab(page);
@@ -422,6 +470,11 @@ $("btn-goto-history").addEventListener("click", () => selectTab("history"));
    TAB 1 — Assistant (minimal AI-chat layout + notices sidebar)
    ============================================================ */
 const chatLog = $("chat-log");
+/* A transaction ID in an answer opens that entry in History (on phones this also closes the sheet). */
+chatLog.addEventListener("click", (event) => {
+  const ref = event.target.closest(".tx-ref");
+  if (ref) revealTransaction(ref.dataset.txId);
+});
 const chatEmpty = $("chat-empty");
 
 /* Empty state shows the heading, composer and suggestion tiles; any message replaces it. */
@@ -993,7 +1046,7 @@ async function sendChat(prompt) {
     send.disabled = false;
     $("btn-new-chat").disabled = false;
     $("btn-chat-history").disabled = false;
-    if (!$("assistant-window").hidden && !$("apanel-chat").hidden) input.focus();
+    if (!$("assistant-window").hidden && !$("apanel-chat").hidden && !isPhoneLayout()) input.focus();
   }
 }
 
@@ -1009,7 +1062,7 @@ function newChat() {
   if (aiKeyConfigured !== false) hideAiErrorPanel();
   syncEmptyState();
   renderChatHistoryMenu();
-  $("ai-chat-input").focus();
+  focusComposer();
 }
 $("btn-new-chat").addEventListener("click", newChat);
 
@@ -1120,21 +1173,29 @@ function openAssistant(opts) {
   updateComposerPlaceholder();
   syncAssistantLauncher();
   try { sessionStorage.setItem(OPEN_KEY, "1"); } catch (_) {}
-  if (!(opts && opts.noFocus)) $("ai-chat-input").focus();
+  // Phones: focus the sheet, not the composer, so the keyboard only opens when the person taps it.
+  if (!(opts && opts.noFocus)) focusComposer();
 }
-function closeAssistant() {
+function closeAssistant(opts) {
   if (!assistantWindowOpen()) return;
   assistantWindow.hidden = true;
   document.body.classList.remove("assistant-sheet-open");
   closeChatHistoryMenu();
   syncAssistantLauncher();
   try { sessionStorage.removeItem(OPEN_KEY); } catch (_) {}
-  $("btn-assistant").focus();
+  if (opts && opts.noFocus) return;
+  // On phones the bar hides while a text field has focus, so release the field before focusing the bar.
+  if (isPhoneLayout() && document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  $(isPhoneLayout() ? "nav-assistant" : "btn-assistant").focus();
 }
 function syncAssistantLauncher() {
   const btn = $("btn-assistant");
   const open = assistantWindowOpen();
   btn.setAttribute("aria-expanded", open ? "true" : "false");
+  const navBtn = $("nav-assistant");
+  if (navBtn) navBtn.setAttribute("aria-expanded", open ? "true" : "false");
+  const navBadge = $("nav-assistant-badge");
+  if (navBadge) navBadge.classList.toggle("hidden", open || !navBadge.textContent || navBadge.textContent === "0");
   btn.querySelector(".assistant-fab__label").textContent = open ? "Close" : "Assistant";
   btn.querySelector(".assistant-fab__ico").innerHTML = '<svg class="i" aria-hidden="true"><use href="icons.svg#i-' + (open ? "x" : "sparkle") + '"/></svg>';
   const badge = $("assistant-unread-badge");
@@ -1142,6 +1203,10 @@ function syncAssistantLauncher() {
   requestAnimationFrame(() => tuckHint());
 }
 $("btn-assistant").addEventListener("click", () => {
+  if (assistantWindowOpen()) closeAssistant(); else openAssistant();
+});
+/* Phone bottom bar: the Assistant item opens and closes the same window. */
+$("nav-assistant").addEventListener("click", () => {
   if (assistantWindowOpen()) closeAssistant(); else openAssistant();
 });
 $("btn-assistant-close").addEventListener("click", closeAssistant);
@@ -1284,7 +1349,7 @@ function renderChatHistoryMenu() {
     row.addEventListener("click", () => {
       loadConversation(c.id);
       closeChatHistoryMenu();
-      $("ai-chat-input").focus();
+      focusComposer();
     });
     menu.appendChild(row);
   });
@@ -1347,6 +1412,12 @@ function updateUnreadBadge(unread) {
   badge.textContent = unread > 9 ? "9+" : String(unread);
   badge.classList.toggle("hidden", !unread || assistantWindowOpen());
   badge.setAttribute("aria-label", unread + " unread assistant messages");
+  const navBadge = $("nav-assistant-badge");
+  if (navBadge) {
+    navBadge.textContent = badge.textContent;
+    navBadge.classList.toggle("hidden", !unread || assistantWindowOpen());
+    $("nav-assistant").setAttribute("aria-label", unread ? "Assistant, " + unread + " unread" : "Assistant");
+  }
 }
 
 const NOTICE_KINDS = {
@@ -1432,7 +1503,7 @@ function renderAssistantInbox(feed) {
     const actions = el("div", { class: "notice__actions" });
     if (m.transactionId) {
       const view = el("button", { type: "button", class: "link-btn" }, "View entry");
-      view.addEventListener("click", () => { if (window.matchMedia("(max-width: 760px)").matches) closeAssistant(); revealTransaction(m.transactionId); });
+      view.addEventListener("click", () => revealTransaction(m.transactionId));
       actions.appendChild(view);
     }
     if (d.category && d.limit && !d.over) {
@@ -1498,6 +1569,7 @@ $("btn-mark-all-read").addEventListener("click", async () => {
 
 /* Jump to a transaction even when current filters hide it. */
 async function revealTransaction(txId) {
+  closeAssistantSheetOnPhone();
   $("tx-filter-form").reset();
   try { const tx = await api("GET", "/api/transactions/" + encodeURIComponent(txId));
     $("ledger-month").value = (tx.date || "").slice(0, 7);
@@ -2420,6 +2492,16 @@ let receiptOpener = null;
 let savingExpense = false;
 let savedTransaction = null;
 let highlightedSavedId = null;
+/* crypto.randomUUID exists only on secure origins (https, localhost). A phone that reaches the
+   server over plain http on a LAN or emulator address (http://10.0.2.2:8080) gets this fallback. */
+function newUuid() {
+  if (window.crypto && typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  b[6] = (b[6] & 0x0f) | 0x40;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  const h = Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+  return h.slice(0, 8) + "-" + h.slice(8, 12) + "-" + h.slice(12, 16) + "-" + h.slice(16, 20) + "-" + h.slice(20);
+}
 function localToday() {
   const now = new Date();
   return now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2,"0") + "-" + String(now.getDate()).padStart(2,"0");
@@ -2427,7 +2509,7 @@ function localToday() {
 function openReceipt(event, advanced = false) {
   receiptOpener = event.currentTarget;
   receiptForm.reset();
-  receiptForm.elements.id.value = "T-" + crypto.randomUUID();
+  receiptForm.elements.id.value = "T-" + newUuid();
   receiptForm.elements.date.value = localToday();
   $("receipt-error").textContent = "";
   receiptForm.querySelectorAll("[aria-invalid]").forEach(n => n.removeAttribute("aria-invalid"));
@@ -3766,5 +3848,12 @@ $("btn-budget-shortcut").addEventListener("click", () => {
   $("budget-management-title").scrollIntoView({block:"center"});
 });
 boot();
+/* Installable app (PWA): the service worker caches only the static shell, never /api/*.
+   Browsers allow it only in a secure context (https, localhost or 127.0.0.1). */
+if ("serviceWorker" in navigator && window.isSecureContext) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("sw.js").catch(() => { /* the app works without it */ });
+  });
+}
 setInterval(refreshAnalytics, 30000); // auto-refresh Tab 2 charts
 setInterval(refreshPersistence, 30000);

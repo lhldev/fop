@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
+  <title>Campus Ledger</title>
+  <!-- Full-bleed variant of campus-ledger.svg for maskable PWA icons: the mark sits inside the
+       central 80% safe zone so any launcher mask (circle, squircle, teardrop) keeps it whole. -->
+  <rect width="48" height="48" fill="#142624"/>
+  <g transform="translate(24 24) scale(.68) translate(-24 -23)">
+    <path d="M8 12q9-2 14 4v22q-6-5-14-4z" fill="#a2edcf"/>
+    <path d="M26 16q5-6 14-8v22q-8 2-14 8z" fill="#e7f68a"/>
+    <path d="m30 20 6-4m-6 10 6-4" fill="none" stroke="#244339" stroke-width="2.2" stroke-linecap="round"/>
+  </g>
+</svg>

@@ -303,6 +303,30 @@ async function fillExpense(page, amount, description) {
     await openAccounts(page);
     await checkText(page,'#accounts-tbody','RM 45.50');
     await page.screenshot({path:path.join(root,'build/campus-ledger-mobile.png'),fullPage:true});
+    // Phone shell: the header tabs become a bottom bar with an Assistant item; the assistant opens as a sheet
+    // above that bar, a bar tab brings the page back, and a transaction ID in an answer opens it in History.
+    assert.equal(await page.locator('.appbar__navwrap').evaluate(n => getComputedStyle(n).position),'fixed');
+    assert.equal(await page.locator('#btn-assistant').isVisible(),false);
+    await page.locator('#nav-assistant').click();
+    assert.equal(await page.locator('#nav-assistant').getAttribute('aria-expanded'),'true');
+    assert.equal(await page.evaluate(() => document.querySelector('#assistant-window').getBoundingClientRect().bottom
+      <= document.querySelector('.appbar__navwrap').getBoundingClientRect().top + 1),true,'Assistant sheet sits above the bar');
+    await page.locator('#tab-btn-viz').click();
+    assert.equal(await page.locator('#assistant-window').isVisible(),false);
+    assert.equal(await page.locator('#tab-viz').isVisible(),true);
+    const phoneTxId = await page.evaluate(async () => (await (await fetch('/api/transactions')).json())[0].id);
+    const phoneAnswer = 'Your latest entry is ' + phoneTxId + '.';
+    await page.route('**/api/ai/chat/stream', route => route.fulfill({status:200, contentType:'text/event-stream; charset=utf-8',
+      body: sse('text_delta',{delta:phoneAnswer}) + sse('done',{answer:phoneAnswer, citations:[], toolActions:[]})}));
+    await page.locator('#nav-assistant').click();
+    await page.locator('#ai-chat-input').fill('What did I spend most on?');
+    await page.locator('#ai-chat-send').click();
+    await page.locator('#chat-log .tx-ref[data-tx-id="' + phoneTxId + '"]').last().click();
+    await page.locator('#transactions-tbody [data-transaction-id="' + phoneTxId + '"]').waitFor();
+    assert.equal(await page.locator('#assistant-window').isVisible(),false);
+    assert.equal(await page.locator('#tx-filter-q').inputValue(),phoneTxId);
+    await page.unroute('**/api/ai/chat/stream');
+    await page.locator('#tab-btn-viz').click();
     // A failed analytics response clears stale charts and exposes a working retry.
     await page.route('**/api/analytics/summary?*', route => route.fulfill({status:503,contentType:'application/json',body:'{"error":"Unavailable","message":"Test unavailable"}'}));
     await page.locator('#tab-btn-viz').click();
@@ -410,6 +434,21 @@ async function fillExpense(page, amount, description) {
     await page.locator('#tab-btn-viz').click();
     await page.locator('#btn-view-bills').click();
     await checkText(page, '#bills-unpaid-total', 'RM 0.00');
+    // Installable app: manifest and icons are served with the right types, and the service worker
+    // (static shell only) is active on 127.0.0.1.
+    const manifestResponse = await fetch(url + '/manifest.webmanifest');
+    assert.match(manifestResponse.headers.get('content-type'), /^application\/manifest\+json/);
+    const manifest = await manifestResponse.json();
+    assert.equal(manifest.display,'standalone');
+    assert.equal(manifest.start_url,'/');
+    for (const icon of manifest.icons) {
+      const iconResponse = await fetch(url + '/' + icon.src);
+      assert.equal(iconResponse.status,200);
+      assert.equal(iconResponse.headers.get('content-type'), icon.type);
+    }
+    assert.equal(await page.locator('link[rel=manifest]').getAttribute('href'),'manifest.webmanifest');
+    assert.match(await page.evaluate(async () => (await navigator.serviceWorker.ready).active.scriptURL), /\/sw\.js$/);
+    assert.equal(await page.evaluate(async () => (await caches.keys()).length > 0 && (await (await caches.open((await caches.keys())[0])).keys()).every(r => !new URL(r.url).pathname.startsWith('/api/'))), true);
     assert.deepEqual(errors,[]);
     console.log('PASS: desktop/mobile ledger, AI error handling, restart, scheduled bills and linked payments.');
   } finally {
