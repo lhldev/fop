@@ -385,7 +385,7 @@ async function fillExpense(page, amount, description) {
     await page.locator('#bills-dialog').waitFor({state:'visible'});
     await checkText(page, '#bills-unpaid-total', 'RM 0.00');
     await page.locator('#btn-schedule-bill').click();
-    await page.locator('#bill-name').fill('Internet');
+    await page.locator('#bill-name').fill('Rent');
     await page.locator('#bill-amount').fill('15.00');
     await page.locator('#bill-due-date').fill(today);
     await page.locator('#bill-recurrence').selectOption('MONTHLY');
@@ -399,12 +399,14 @@ async function fillExpense(page, amount, description) {
     await page.locator('#btn-view-bills').click();
     await page.locator('#bills-occurrences').getByRole('button',{name:/Pay/}).first().click();
     assert.equal(await page.locator('#bill-payment-amount').inputValue(),'15.00');
-    await checkText(page, '#bill-scheduled-context', 'Internet');
+    await checkText(page, '#bill-scheduled-context', 'Rent');
     await page.locator('#bill-form [name=accountId]').selectOption('demo-wallet');
-    await page.locator('#bill-form [name=biller]').selectOption('UNIFI');
-    await page.locator('#bill-form [name=billAccountNo]').fill('123456');
+    assert.equal(await page.locator('#utility-bill-fields').isVisible(), false);
     await page.locator('#bill-form button[type=submit]').click();
     await page.locator('#bill-scheduled-context').waitFor({state:'hidden'});
+    assert.equal(await page.locator('#utility-bill-fields').isVisible(), true);
+    const rentPayments = await (await fetch(url + '/api/transactions?q=Rent')).json();
+    assert.equal(rentPayments[0].description, 'Rent');
     await page.locator('#tab-btn-viz').click();
     await page.locator('#btn-view-bills').click();
     await checkText(page, '#bills-unpaid-total', 'RM 0.00');

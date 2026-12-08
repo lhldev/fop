@@ -91,7 +91,7 @@ public final class LedgerStore {
 
     private static void parse(LedgerState state, int table, String[] fields) {
         int expected = switch (table) { case 0 -> 5; case 1 -> 9; case 3 -> 10; case 5 -> 8; default -> 6; };
-        if (fields.length != expected && !(table == 5 && fields.length == 7))
+        if (fields.length != expected)
             throw new IllegalArgumentException("Expected " + expected + " columns.");
         switch (table) {
             case 0 -> state.addAccount(Account.restore(fields[0], fields[1], fields[2], fields[3], fields[4]));
@@ -118,7 +118,7 @@ public final class LedgerStore {
                 if (!"true".equals(fields[3]) && !"false".equals(fields[3])) throw new IllegalArgumentException("Invalid monthly value.");
                 if (state.bills.indexOf(fields[1]) >= 0) throw new IllegalArgumentException("Duplicate bill ID.");
                 state.bills.add(new Bill(fields[1], fields[2], Boolean.parseBoolean(fields[3]), fields[4], fields[5],
-                    Integer.parseInt(fields[6]), fields.length == 8 ? fields[7] : null));
+                    Integer.parseInt(fields[6]), fields[7]));
             }
             case 6 -> {
                 if (!"PAYMENT".equals(fields[0])) throw new IllegalArgumentException("Expected PAYMENT.");

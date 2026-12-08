@@ -83,7 +83,7 @@ public final class Bill implements FinanceRecord {
 
     /**
      * BILL|ID|NAME|MONTHLY|AMOUNT_MYR|DUE_DATE|SCHEDULED_DAY|LAST_MONTH (8 columns;
-     * LAST_MONTH is empty for open-ended series, and legacy 7-column lines load the same way).
+     * LAST_MONTH is empty for open-ended series).
      */
     @Override public String toFileRecord() {
         return String.join("|", "BILL", id, name, Boolean.toString(monthly), amount.toPlainString(),
