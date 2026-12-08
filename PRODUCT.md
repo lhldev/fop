@@ -26,7 +26,7 @@ Every figure comes from the user's own ledger and a pure Java backend with no fr
 - Runs locally as one Java 21 process (`com.sun.net.httpserver`) on port 8080 serving the API and a single-page vanilla HTML/CSS/JS frontend from the same origin. No build step, no CDN.
 - Data lives in pipe-delimited text files under `data/` (accounts, transactions, budgets, loans, payees, assistant state).
 - The assistant uses a Pi agent on the ILMU GLM model with MCP servers for banking, analytics and RAG; when the model is unreachable it falls back to an offline keyword mode.
-- Demos load one of six personas (Student, Shopee Seller, Fresh Graduate, Freelancer, Small Family, Investor) into a separate simulated ledger and can return to the user's own data.
+- Demos load one of four personas (Student, Shopee Seller, Freelancer, Investor) into a separate simulated ledger and can return to the user's own data.
 
 ## Capabilities and Constraints
 

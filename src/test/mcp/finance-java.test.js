@@ -222,6 +222,10 @@ test("ported bank tools preserve loans, wallet limits, and separate statements",
   assert.equal(paid.transaction.description, "Rent");
   assert.equal(paid.transaction.date, todayMY);
   assert.equal((await restored("list_scheduled_bills")).unpaidTotal, "0.00");
+  const utility = await restored("pay_bill", { accountId: account.id, amount: "1.00", biller: "TNB", billAccountNo: "220012345678" });
+  assert.match(utility.transaction.extraField, /TNB · 220012345678/);
+  const mobile = await restored("pay_bill", { accountId: account.id, amount: "1.00", biller: "CELCOMDIGI", billAccountNo: "+60 12-345 6789" });
+  assert.match(mobile.transaction.extraField, /CelcomDigi · 0123456789/);
   const billsFile = path.join(data, "bills.txt");
   const savedBill = await fs.readFile(billsFile, "utf8");
   await fs.writeFile(billsFile, savedBill.trimEnd().replace(/\|$/, "") + "\n");

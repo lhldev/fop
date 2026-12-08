@@ -64,6 +64,7 @@ const prettyType = (t) => {
   const s = String(t || "Account").toLowerCase().replace(/_/g, " ");
   return s.charAt(0).toUpperCase() + s.slice(1);
 };
+const PROXY_LABEL = { MOBILE: "Mobile", NRIC: "NRIC", ACCOUNT: "Account" };
 
 /* Category palette key and icon (display only; categories are free text on the server). */
 function catKey(category, type) {
@@ -299,9 +300,12 @@ async function refreshPersistence() {
   const t = $("persistence-status-text");
   try {
     const s = await api("GET", "/api/system/persistence-status");
-    const counts = ["account", "transaction", "budget", "loan", "payee"]
+    const counts = ["account", "transaction", "budget", "loan", "payee", "savedBill"]
       .filter((k) => s[k + "s"] != null)
-      .map((k) => s[k + "s"] + " " + (Number(s[k + "s"]) === 1 ? k : k + "s"));
+      .map((k) => {
+        const one = k === "savedBill" ? "saved bill" : k;
+        return s[k + "s"] + " " + (Number(s[k + "s"]) === 1 ? one : one + "s");
+      });
     const saved = fmtStamp(s.lastSave || s.lastSaveTime);
     const loaded = fmtStamp(s.lastLoad);
     const head = saved ? "Saved " + saved : (loaded ? "Loaded " + loaded : "Not saved yet");
@@ -375,7 +379,7 @@ document.querySelectorAll(".tab-btn").forEach((btn) => {
    leaves no tab selected but keeps Overview reachable in the roving order. */
 function selectTab(name) {
   const page = PAGE_KEYS.includes(name) ? name : "viz";
-  if (page !== "banking") clearScheduledBillPayment();
+  if (page !== "banking") { clearScheduledBillPayment(); closeAddBill(); }
   // A new page starts at its top on phones, like an app's tab bar.
   if (isPhoneLayout() && document.body.dataset.tab !== page) window.scrollTo({ top: 0, behavior: "instant" });
   try { sessionStorage.setItem("campus-tab", page); } catch (_) {}
@@ -397,6 +401,11 @@ function selectTab(name) {
     p.classList.toggle("active", p.id === "tab-" + page);
     p.hidden = p.id !== "tab-" + page;
   });
+  // Deferred so the persona code's `let personaActive` is initialised when selectTab runs early.
+  setTimeout(() => {
+    if (page === "insights") reportDemoSeen("insights");
+    if (page === "demos" && personaActive) refreshDirector();
+  }, 0);
 }
 
 /* ---------- three-dot more menu ---------- */
@@ -868,6 +877,7 @@ async function sendChat(prompt) {
   $("btn-new-chat").disabled = true;
   $("btn-chat-history").disabled = true;
   closeChatHistoryMenu();
+  const askedPersona = personaActive;
   const pageLabel = currentPageLabel();
   const userMsg = pushMsg("user", esc(prompt), pageLabel);
   userMsg.dataset.prompt = prompt;
@@ -1026,6 +1036,7 @@ async function sendChat(prompt) {
     renderToolActions(finalTools);
     hideExceptionBanner();
     hideAiErrorPanel();
+    if (askedPersona && askedPersona === personaActive) reportDemoSeen("assistant");
     chatHistory.push({ role: "user", content: prompt, page: pageLabel });
     chatHistory.push({ role: "assistant", content: finalAnswer });
     while (chatHistory.length > MAX_CHAT_HISTORY) {
@@ -1927,7 +1938,8 @@ function budgetCard(b, info) {
   const near = !over && hasThr && pct >= thr;
   const limitC = Math.round(Number(b.monthlyLimit) * 100) || 0;
   const spentC = Math.round(Number(b.spent) * 100) || 0;
-  const leftText = over ? "\u2212" + fmtRM((spentC - limitC) / 100) : fmtRM((limitC - spentC) / 100);
+  const footText = over ? fmtRM((spentC - limitC) / 100) + " over " + fmtRM(limitC / 100)
+    : fmtRM((limitC - spentC) / 100) + " of " + fmtRM(limitC / 100) + " left";
   let right = "";
   if (over) right = Math.max(1, Math.round(pct - 100)) + "% over";
   else if (info.kind !== "past" && info.days > 0) right = fmtRM((limitC - spentC) / 100 / info.days) + " a day";
@@ -1940,12 +1952,12 @@ function budgetCard(b, info) {
     '<div class="budget-card__top"><div class="budget-card__left"><span class="budget-icon" aria-hidden="true">' + ico(catIcon(key)) + '</span>' +
     '<span class="budget-name ellipsis" title="' + esc(b.category) + '">' + esc(b.category) + '</span>' +
     '<span class="pill ' + pillCls + '">' + stateLabel + '</span></div>' +
-    '<span class="budget-left-amt num' + (over ? " budget-left-amt--over" : "") + '">' + esc(leftText) + '</span></div>' +
+    '<span class="budget-left-amt num' + (over ? " budget-left-amt--over" : "") + '">' + esc(fmtRM(spentC / 100)) + '</span></div>' +
     '<div class="budget-meter" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + Math.round(width) +
     '" aria-label="' + esc(b.category) + ' budget, ' + esc(Math.round(pct)) + ' percent used, alert at ' + esc(b.alertThresholdPct) + ' percent">' +
     '<div class="budget-meter__fill' + (over ? " budget-meter__fill--over" : "") + '" style="width:' + width + '%"></div>' +
     (hasThr ? '<span class="budget-meter__tick" aria-hidden="true" style="left:' + Math.min(100, thr) + '%"></span>' : "") + '</div>' +
-    '<div class="budget-card__foot num"><span>' + esc(fmtRM(b.spent)) + ' of ' + esc(fmtRM(b.monthlyLimit)) + '</span><span>' + esc(right) + '</span></div>';
+    '<div class="budget-card__foot num"><span>' + esc(footText) + '</span><span>' + esc(right) + '</span></div>';
   return card;
 }
 
@@ -2271,8 +2283,7 @@ function startScheduledBillPayment(occurrence) {
   $("bill-scheduled-remaining").textContent = "Outstanding " + fmtRM(amount) + ". You can pay part or all of this amount.";
   $("bill-scheduled-context").hidden = false;
   const amountInput = $("bill-payment-amount");
-  amountInput.value = amount.toFixed(2);
-  amountInput.max = amount.toFixed(2);
+  setCents(amountInput, 0);
   $("bill-scheduled-amount-help").textContent = "Amount must not exceed the outstanding " + fmtRM(amount) + ".";
   $("bill-scheduled-amount-help").hidden = false;
   amountInput.setCustomValidity("");
@@ -2282,8 +2293,8 @@ function startScheduledBillPayment(occurrence) {
 
 function setUtilityFieldsVisible(visible) {
   $("utility-bill-fields").hidden = !visible;
-  $("bill-form").elements.biller.disabled = !visible;
-  $("bill-form").elements.billAccountNo.disabled = !visible;
+  $("bill-form").querySelectorAll('input[name="savedBill"]').forEach((r) => { r.disabled = !visible; });
+  if (!visible) closeAddBill();
 }
 
 function clearScheduledBillPayment() {
@@ -2294,23 +2305,22 @@ function clearScheduledBillPayment() {
   $("bill-scheduled-name").textContent = "";
   $("bill-scheduled-remaining").textContent = "";
   $("bill-scheduled-amount-help").hidden = true;
-  $("bill-payment-amount").removeAttribute("max");
   $("bill-payment-amount").setCustomValidity("");
-  $("bill-payment-amount").value = "";
+  setCents($("bill-payment-amount"), 0);
 }
 
 function validateScheduledPaymentAmount() {
   if (!scheduledPaymentContext) return true;
   const amountInput = $("bill-payment-amount");
-  const value = Number(amountInput.value);
-  const exceeds = Number.isFinite(value) && value > scheduledPaymentContext.unpaidAmount + 0.000001;
+  const value = centsOf(amountInput) / 100;
+  const exceeds = value > scheduledPaymentContext.unpaidAmount + 0.000001;
   amountInput.setCustomValidity(exceeds ? "Amount cannot exceed the outstanding bill amount of " + fmtRM(scheduledPaymentContext.unpaidAmount) + "." : "");
   $("bill-scheduled-amount-help").textContent = exceeds
     ? "Amount cannot exceed the outstanding " + fmtRM(scheduledPaymentContext.unpaidAmount) + "."
     : "Amount must not exceed the outstanding " + fmtRM(scheduledPaymentContext.unpaidAmount) + ".";
   return !exceeds;
 }
-$("bill-payment-amount").addEventListener("input", validateScheduledPaymentAmount);
+$("bill-payment-amount").addEventListener("cents", validateScheduledPaymentAmount);
 $("bill-scheduled-clear").addEventListener("click", clearScheduledBillPayment);
 
 /* ---------- accounts CRUD ---------- */
@@ -2344,21 +2354,26 @@ function accountRule(a) {
   return a.extraField ? String(a.extraField) : "";
 }
 
+/* One bank card; shared by the Overview grid and the Demos Director panel. */
+function bankCardElement(a, ruleText) {
+  const st = ACCOUNT_STYLE[a.type] || { label: prettyType(a.type), cls: "usdt" };
+  const rule = ruleText;
+  const card = el("article", { class: "bank-card bank-card--" + st.cls });
+  card.innerHTML =
+    '<div class="bank-card__top"><span class="bank-card__type">' + esc(st.label) + '</span><span class="bank-card__id" title="' + esc(a.id) + '">' + esc(a.id) + '</span></div>' +
+    '<div class="bank-card__mid"><span class="bank-card__chip" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span></span>' +
+    '<span class="bank-card__balance num" title="' + esc(fmtSigned(a.balance)) + '">' + esc(fmtSigned(a.balance)) + '</span></div>' +
+    '<div class="bank-card__bottom"><div class="bank-card__name" title="' + esc(a.name) + '">' + esc(a.name) + '</div>' +
+    '<div class="bank-card__rule" title="' + esc(rule) + '">' + esc(rule) + '</div></div>';
+  return card;
+}
+
 function renderAccountCards() {
   const grid = $("accounts-grid");
   grid.innerHTML = "";
   grid.classList.toggle("hidden", !accountsCache.length);
   accountsCache.forEach((a) => {
-    const st = ACCOUNT_STYLE[a.type] || { label: prettyType(a.type), cls: "usdt" };
-    const rule = accountRule(a);
-    const card = el("article", { class: "bank-card bank-card--" + st.cls });
-    card.innerHTML =
-      '<div class="bank-card__top"><span class="bank-card__type">' + esc(st.label) + '</span><span class="bank-card__id" title="' + esc(a.id) + '">' + esc(a.id) + '</span></div>' +
-      '<div class="bank-card__mid"><span class="bank-card__chip" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span></span>' +
-      '<span class="bank-card__balance num" title="' + esc(fmtSigned(a.balance)) + '">' + esc(fmtSigned(a.balance)) + '</span></div>' +
-      '<div class="bank-card__bottom"><div class="bank-card__name" title="' + esc(a.name) + '">' + esc(a.name) + '</div>' +
-      '<div class="bank-card__rule" title="' + esc(rule) + '">' + esc(rule) + '</div></div>';
-    grid.appendChild(card);
+    grid.appendChild(bankCardElement(a, accountRule(a)));
   });
 }
 
@@ -2368,7 +2383,7 @@ function renderAccountsTable() {
   renderAccountCards();
   $("first-account").classList.toggle("hidden", accountsCache.length > 0);
   $("btn-add-expense").disabled = !accountsCache.length;
-  $("btn-add-tx").disabled = !accountsCache.length;
+  $("btn-statement").disabled = !accountsCache.length;
   if (!accountsCache.length) {
     tb.appendChild(el("tr", null, "")).appendChild(el("td", { colspan: "5", class: "empty-cell" }, "No accounts — add one."));
     return;
@@ -2529,7 +2544,20 @@ function updateReceiptType() {
 }
 $("tx-form-type").addEventListener("change", updateReceiptType);
 $("btn-add-expense").addEventListener("click", openReceipt);
-$("btn-add-tx").addEventListener("click", event => openReceipt(event, true));
+/* Bank statement lives in its own dialog, opened from the History head (A2/A3). */
+$("btn-statement").addEventListener("click", () => {
+  const dlg = $("statement-dialog");
+  setMonthField($("statement-form").querySelector("[data-month-field]"), $("ledger-month").value || currentMonthYM());
+  $("statement-result").innerHTML = "";
+  dlg.prepend($("exception-banner"));
+  dlg.showModal();
+});
+$("statement-close").addEventListener("click", () => $("statement-dialog").close());
+$("statement-dialog").addEventListener("close", () => {
+  document.querySelector("header.appbar").after($("exception-banner"));
+  $("btn-statement").focus();
+});
+
 function closeReceipt() { if (!savingExpense) receipt.close(); }
 $("tx-form-cancel").addEventListener("click", closeReceipt);
 $("receipt-cancel").addEventListener("click", closeReceipt);
@@ -2663,6 +2691,14 @@ function txAmountText(t) {
   const type = t.type || "";
   return (type === "EXPENSE" ? "-" : type === "INCOME" ? "+" : "") + fmtRM(t.amount);
 }
+/* Who the money went to: the target account for transfers, the stored recipient text for payments. Income has none. */
+function txRecipient(t) {
+  const type = t.type || "";
+  if (type === "TRANSFER") return accountName(t.targetAccountId);
+  if (type !== "EXPENSE") return "";
+  if (t.category === "Loan Repayment") return ""; // extraField is the loan id, not a recipient
+  return t.extraField || "";
+}
 const isUnusual = (t) => !!(t.flagged || (window.__flaggedTxIds && window.__flaggedTxIds.has(t.id)));
 
 /* Recent transactions: selected month, newest first, grouped by day. */
@@ -2722,7 +2758,7 @@ function renderTransactionsTable(txs) {
   const tb = $("transactions-tbody");
   tb.innerHTML = "";
   if (!txs.length) {
-    const cell = el("td", {colspan:"6", class:"empty-cell"}, accountsCache.length ? "No entries match this view. " : "Add an account to start. ");
+    const cell = el("td", {colspan:"7", class:"empty-cell"}, accountsCache.length ? "No entries match this view. " : "Add an account to start. ");
     if (accountsCache.length) {
       const button = el("button", {class:"btn btn--ghost", type:"button"}, "Record your first expense");
       button.addEventListener("click", openReceipt);
@@ -2735,7 +2771,8 @@ function renderTransactionsTable(txs) {
     const type = t.type || "";
     const key = catKey(t.category, type);
     const title = t.description || t.category || type;
-    const acct = accountName(t.accountId) + (t.targetAccountId ? " \u2192 " + accountName(t.targetAccountId) : "");
+    const acct = accountName(t.accountId);
+    const recip = txRecipient(t);
     tr.innerHTML =
       '<td class="tx-date col-date">' + esc(fmtDay(t.date)) + '</td>' +
       '<td class="col-desc"><div class="entry-summary"><span class="ellipsis" title="' + esc(title) + '">' + esc(title) + '</span>' +
@@ -2746,6 +2783,7 @@ function renderTransactionsTable(txs) {
       '<td class="col-cat"><span class="cat-cell cat-' + key + '"><span class="icon-circle icon-circle--24" aria-hidden="true">' + ico(catIcon(key)) +
         '</span><span class="ellipsis" title="' + esc(t.category) + '">' + esc(t.category) + '</span></span></td>' +
       '<td class="col-acct"><span class="ellipsis" title="' + esc(acct) + '">' + esc(acct) + '</span></td>' +
+      '<td class="col-recip' + (recip ? '' : ' col-recip--empty') + '"><span class="ellipsis" title="' + esc(recip) + '">' + esc(recip || "\u2014") + '</span></td>' +
       '<td class="col-amt num' + (type === "INCOME" ? ' tx-amt--income' : '') + '">' + esc(txAmountText(t)) + '</td>' +
       '<td class="col-act"><button type="button" class="icon-action" aria-label="Delete ' + esc(title) + '" title="Delete">' + ico("trash") + '</button></td>';
     tr.querySelector(".icon-action").addEventListener("click", async () => {
@@ -2836,7 +2874,7 @@ function setBankingTask(task) {
   sel.dispatchEvent(new Event("change", { bubbles: true }));
 }
 function applyBankingTask(task) {
-  if (task !== "bills") clearScheduledBillPayment();
+  if (task !== "bills") { clearScheduledBillPayment(); closeAddBill(); }
   document.querySelectorAll("[data-banking-task]").forEach((panel) => {
     panel.hidden = panel.dataset.bankingTask !== task;
   });
@@ -2855,7 +2893,25 @@ const payeeInitials = (name) => {
   const last = parts.length > 1 ? (Array.from(parts[parts.length - 1])[0] || "") : "";
   return (first + last).toUpperCase();
 };
-const payeeSub = (p) => prettyType(p.proxyType) + " " + (p.proxyValue || "") + " \u00b7 " + (p.bankName || "");
+const payeeSub = (p) => PROXY_LABEL[p.proxyType] + " " + dnDisplay(p.proxyType, p.proxyValue || "") + (p.bankName ? " \u00b7 " + p.bankName : "");
+
+/* Bank logo avatar: logos are bundled files under web/banks/. The two-letter initials sit
+   underneath the image, so a missing file (404) or a bank with no logo just shows the initials. */
+const bankAvatar = (bankName) => {
+  const initials = esc(payeeInitials(bankName));
+  const bank = (dnBanks || []).find((b) => b.name === bankName);
+  const logo = bank && bank.logo ? String(bank.logo) : "";
+  if (!logo) return '<span class="avatar avatar--bank" aria-hidden="true">' + initials + "</span>";
+  return '<span class="avatar avatar--bank" aria-hidden="true">' + initials +
+    '<img class="bank-logo" src="' + esc(logo) + '" alt="" loading="lazy"></span>';
+};
+/* error does not bubble, so the listener runs in capture phase on document. */
+const bankLogoCheck = (e) => {
+  const t = e.target;
+  if (!t || !t.classList || !t.classList.contains("bank-logo")) return;
+  t.remove();
+};
+document.addEventListener("error", bankLogoCheck, true);
 
 async function refreshPayees() {
   try {
@@ -2864,6 +2920,206 @@ async function refreshPayees() {
     renderPayees();
   } catch (e) {}
 }
+
+/* ---------- saved bills (utility billers) ---------- */
+let billersCache = null;
+let savedBillsCache = [];
+let pendingSavedBillId = "";
+let savedBillJustAdded = false;
+let billerPickerRendered = false;
+
+async function ensureBillers() {
+  if (billersCache) return billersCache;
+  const data = await api("GET", "/api/payments/billers");
+  billersCache = Array.isArray(data && data.billers) ? data.billers : [];
+  return billersCache;
+}
+
+async function refreshSavedBills() {
+  try {
+    const list = await api("GET", "/api/saved-bills");
+    savedBillsCache = Array.isArray(list) ? list : [];
+  } catch (e) {
+    savedBillsCache = [];
+    renderSavedBills();
+    return;
+  }
+  renderSavedBills();
+}
+
+const billerByCode = (code) => (billersCache || []).find((b) => b.code === code) || null;
+
+/* Biller logo avatar, same markup and 404 fallback as bankAvatar: initials sit under the image. */
+const billerAvatar = (label, logo) => {
+  const parts = String(label || "").trim().split(/\s+/).filter(Boolean);
+  const first = parts.length ? (Array.from(parts[0])[0] || "") : "";
+  const second = parts.length > 1 ? (Array.from(parts[1])[0] || "") : "";
+  const initials = esc(((first + second) || "?").toUpperCase());
+  const src = logo ? String(logo) : "";
+  if (!src) return '<span class="avatar avatar--bank" aria-hidden="true">' + initials + "</span>";
+  return '<span class="avatar avatar--bank" aria-hidden="true">' + initials +
+    '<img class="bank-logo" src="' + esc(src) + '" alt="" loading="lazy"></span>';
+};
+
+function renderSavedBills() {
+  const wrap = $("saved-bills");
+  const empty = $("saved-bills-empty");
+  if (!wrap) return;
+  const prev = wrap.querySelector('input[name="savedBill"]:checked');
+  const prevId = prev ? String(prev.value) : "";
+  const wanted = pendingSavedBillId;
+  pendingSavedBillId = "";
+  wrap.innerHTML = "";
+  if (!savedBillsCache.length) {
+    if (empty) empty.hidden = false;
+    return;
+  }
+  if (empty) empty.hidden = true;
+  let targetId = "";
+  if (wanted && savedBillsCache.some((b) => String(b.id) === wanted)) targetId = wanted;
+  else if (prevId && savedBillsCache.some((b) => String(b.id) === prevId)) targetId = prevId;
+  else targetId = String(savedBillsCache[0].id);
+  const disabled = !!scheduledPaymentContext;
+  savedBillsCache.forEach((b) => {
+    const id = String(b.id);
+    const name = b.nickname || b.billerLabel;
+    const sub = b.billerLabel + " \u00b7 " + b.accountNo;
+    const row = el("div", { class: "payee-row saved-bill-row" });
+    row.innerHTML =
+      '<label class="payee-row__pick">' +
+      '<input type="radio" name="savedBill" value="' + esc(id) + '"' + (id === targetId ? " checked" : "") + (disabled ? " disabled" : "") + '>' +
+      billerAvatar(b.billerLabel, b.logo) +
+      '<span class="payee-row__body">' +
+      '<span class="payee-row__name ellipsis" title="' + esc(name) + '">' + esc(name) + '</span>' +
+      '<span class="payee-row__sub ellipsis" title="' + esc(sub) + '">' + esc(sub) + '</span>' +
+      '</span>' +
+      '<span class="payee-row__check" aria-hidden="true"><svg class="i"><use href="icons.svg#i-check"/></svg></span>' +
+      '</label>';
+    const del = el("button", { class: "icon-btn", type: "button", "aria-label": "Delete " + name, title: "Delete " + name });
+    del.setAttribute("data-delete-saved-bill", id);
+    del.innerHTML = ico("trash");
+    row.appendChild(del);
+    wrap.appendChild(row);
+  });
+}
+
+function renderBillerPicker() {
+  const wrap = $("biller-picker");
+  if (!wrap) return;
+  wrap.innerHTML = "";
+  const seen = [];
+  (billersCache || []).forEach((b) => {
+    if (!seen.includes(b.group)) {
+      seen.push(b.group);
+      wrap.appendChild(el("h3", { class: "biller-group" }, String(b.group || "")));
+    }
+    const row = el("label", { class: "payee-row" });
+    row.innerHTML =
+      '<input type="radio" name="biller" value="' + esc(b.code) + '">' +
+      billerAvatar(b.label, b.logo) +
+      '<span class="payee-row__body"><span class="payee-row__name">' + esc(b.label) + '</span></span>' +
+      '<span class="payee-row__check" aria-hidden="true"><svg class="i"><use href="icons.svg#i-check"/></svg></span>';
+    wrap.appendChild(row);
+  });
+}
+
+function syncSavedBillField() {
+  const form = $("saved-bill-form");
+  if (!form) return;
+  const picked = form.querySelector('input[name="biller"]:checked');
+  const biller = picked ? billerByCode(picked.value) : null;
+  const mobile = !!(biller && String(biller.kind) === "MOBILE");
+  const label = $("saved-bill-account-label");
+  const input = $("saved-bill-account");
+  const hint = $("saved-bill-hint");
+  if (label) label.textContent = mobile ? "Mobile number" : "Account number";
+  if (input) input.setAttribute("inputmode", mobile ? "tel" : "numeric");
+  if (hint) hint.textContent = biller ? String(biller.hint || "") : "";
+}
+
+async function openAddBill() {
+  try { await ensureBillers(); } catch (e) { return; }
+  if (!billerPickerRendered) { renderBillerPicker(); billerPickerRendered = true; }
+  const form = $("saved-bill-form");
+  if (form) form.reset();
+  const first = form ? form.querySelector('input[name="biller"]') : null;
+  if (first) first.checked = true;
+  syncSavedBillField();
+  $("bill-form").hidden = true;
+  $("add-bill").hidden = false;
+  if (first) first.focus();
+}
+
+function closeAddBill(focusAddBtn) {
+  const add = $("add-bill");
+  const form = $("saved-bill-form");
+  if (form) form.reset();
+  if (add) add.hidden = true;
+  const billForm = $("bill-form");
+  if (billForm) billForm.hidden = false;
+  if (focusAddBtn) { const btn = $("btn-add-bill"); if (btn) btn.focus(); }
+}
+
+(() => {
+  const wrap = $("saved-bills");
+  if (wrap) {
+    wrap.addEventListener("click", async (ev) => {
+      const btn = ev.target && ev.target.closest ? ev.target.closest("[data-delete-saved-bill]") : null;
+      if (!btn) return;
+      if (!confirm("Delete this saved bill?")) return;
+      btn.disabled = true;
+      try {
+        await api("DELETE", "/api/saved-bills/" + encodeURIComponent(btn.getAttribute("data-delete-saved-bill")));
+        await refreshAll();
+      } catch (e) {} finally {
+        btn.disabled = false;
+      }
+    });
+  }
+  const addBtn = $("btn-add-bill");
+  if (addBtn) addBtn.addEventListener("click", () => { openAddBill(); });
+  const cancel = $("saved-bill-cancel");
+  if (cancel) cancel.addEventListener("click", () => { closeAddBill(true); });
+  const picker = $("biller-picker");
+  if (picker) {
+    picker.addEventListener("change", () => {
+      const input = $("saved-bill-account");
+      if (input) input.value = "";
+      syncSavedBillField();
+    });
+  }
+  const account = $("saved-bill-account");
+  if (account) {
+    account.addEventListener("input", () => {
+      const form = $("saved-bill-form");
+      const picked = form ? form.querySelector('input[name="biller"]:checked') : null;
+      const biller = picked ? billerByCode(picked.value) : null;
+      if (biller && String(biller.kind) === "MOBILE") {
+        account.value = account.value.replace(/[^0-9+\- ()]/g, "").slice(0, 20);
+      } else {
+        let digits = account.value.replace(/\D/g, "");
+        const len = biller && biller.length ? Number(biller.length) : 0;
+        if (len > 0) digits = digits.slice(0, len);
+        account.value = digits;
+      }
+    });
+  }
+})();
+
+bindBankForm("saved-bill-form", async (d, form) => {
+  const picked = form.querySelector('input[name="biller"]:checked');
+  if (!picked) {
+    showExceptionBanner("BillerMissing", 0, "Pick a biller.");
+    return false;
+  }
+  const created = await api("POST", "/api/saved-bills", {
+    biller: picked.value,
+    accountNo: ($("saved-bill-account").value || "").trim(),
+    nickname: (d.nickname || "").trim()
+  });
+  pendingSavedBillId = created && created.id ? String(created.id) : "";
+  savedBillJustAdded = true;
+}, { afterSubmit: () => { if (savedBillJustAdded) { savedBillJustAdded = false; closeAddBill(false); const checked = document.querySelector('#saved-bills input[name="savedBill"]:checked'); if (checked) { checked.focus(); } else { const addBtn = $("btn-add-bill"); if (addBtn) addBtn.focus(); } } } });
 
 function renderPayees() {
   renderPayeeList();
@@ -2904,28 +3160,56 @@ function renderPayeeList() {
 
 function renderDuitnowPayees() {
   const box = $("duitnow-payees");
+  // The payee chosen for step 3 was deleted: back to step 1 (a refresh never moves focus).
+  if (dn.payeeId && !payeesCache.some((p) => p.id === dn.payeeId)) dnReset({ focus: false });
   if (!payeesCache.length) {
     box.dataset.sig = "";
-    box.innerHTML = '<p class="muted">No payees yet.</p>';
+    box.innerHTML = '<p class="muted">No saved payees yet.</p>';
     return;
   }
-  const rows = payeesCache.map((p) => {
+  const html = payeesCache.map((p) => {
     const sub = payeeSub(p);
-    return (checked) =>
-      `<label class="payee-row"><input type="radio" name="payeeId" value="${esc(p.id)}"${checked ? " checked" : ""}>` +
+    return `<button type="button" class="payee-row" data-payee-id="${esc(p.id)}">` +
       `<span class="avatar" aria-hidden="true">${esc(payeeInitials(p.name))}</span>` +
       `<span class="payee-row__body"><span class="payee-row__name ellipsis" title="${esc(p.name)}">${esc(p.name)}</span>` +
-      `<span class="payee-row__sub ellipsis" title="${esc(sub)}">${esc(sub)}</span></span>` +
-      `<span class="payee-row__check" aria-hidden="true">${ico("check")}</span></label>`;
-  });
-  const sig = rows.map((r) => r(false)).join("");
-  if (box.dataset.sig === sig) return;
-  const picked = box.querySelector("input:checked");
-  const prev = picked ? picked.value : "";
-  const keep = payeesCache.some((p) => p.id === prev) ? prev : payeesCache[0].id;
-  box.dataset.sig = sig;
-  box.innerHTML = payeesCache.map((p, i) => rows[i](p.id === keep)).join("");
+      `<span class="payee-row__sub ellipsis" title="${esc(sub)}">${esc(sub)}</span></span></button>`;
+  }).join("");
+  if (box.dataset.sig === html) return;
+  box.dataset.sig = html;
+  box.innerHTML = html;
 }
+
+/* ---------- payee add form: type-aware number field and bank select (A4) ---------- */
+const PAYEE_NUMBER_PLACEHOLDER = { MOBILE: "+(60) 12-345-6789", NRIC: "xxxxxx-xx-xxxx", ACCOUNT: "Account number" };
+async function fillPayeeBankOptions() {
+  const sel = $("payee-bank");
+  if (!sel || sel.dataset.loaded) return;
+  sel.dataset.loaded = "pending";
+  try {
+    const res = await api("GET", "/api/payments/duitnow-banks");
+    if (sel.dataset.loaded !== "pending") return;
+    const banks = Array.isArray(res && res.banks) ? res.banks : [];
+    sel.dataset.loaded = "1";
+    sel.innerHTML = ['<option value="">Choose bank</option>'].concat(
+      banks.map((b) => '<option value="' + esc(b.name) + '">' + esc(b.name) + "</option>")
+    ).join("");
+  } catch (e) {
+    /* api() already shows the banner; keep "Choose bank" so a later type switch retries. */
+    if (sel.dataset.loaded === "pending") delete sel.dataset.loaded;
+  }
+}
+function syncPayeeFormType() {
+  const form = $("payee-form");
+  const type = form.elements.proxyType.value;
+  $("payee-number").placeholder = PAYEE_NUMBER_PLACEHOLDER[type] || "";
+  const bank = $("payee-bank");
+  const isAccount = type === "ACCOUNT";
+  $("payee-bank-field").hidden = !isAccount;
+  bank.disabled = !isAccount;
+  if (isAccount) fillPayeeBankOptions();
+}
+$("payee-form").elements.proxyType.addEventListener("change", syncPayeeFormType);
+syncPayeeFormType();
 
 /* ---------- DuitNow FROM cards (one mini bank card per account, radios underneath) ---------- */
 function renderDuitnowAccounts() {
@@ -2957,6 +3241,442 @@ function renderDuitnowAccounts() {
   box.innerHTML = accountsCache.map((a, i) => cards[i](a.id === keep)).join("");
 }
 
+/* ---------- DuitNow: three steps (type -> bank -> recipient -> amount) ---------- */
+/* Money entry that fills from the right: 0.05 -> 0.52 -> 5.21. The digits live in data-cents. */
+function centsOf(input) { return Number(input.dataset.cents || "0"); }
+function amountOf(input) { return (centsOf(input) / 100).toFixed(2); }
+function setCents(input, cents) { input.dataset.cents = cents ? String(cents) : ""; input.value = dnFormatCents(input.dataset.cents); input.dispatchEvent(new Event("cents", { bubbles: true })); }
+function bindCentsInput(input) {
+  input.dataset.cents = ""; input.value = "0.00";
+  input.addEventListener("input", () => { const d = input.value.replace(/\D/g, "").replace(/^0+/, ""); if (d.length <= 8) input.dataset.cents = d; input.value = dnFormatCents(input.dataset.cents); input.setSelectionRange(input.value.length, input.value.length); input.dispatchEvent(new Event("cents", { bubbles: true })); });
+  input.addEventListener("focus", () => input.setSelectionRange(input.value.length, input.value.length));
+  input.form && input.form.addEventListener("reset", () => setTimeout(() => setCents(input, 0), 0));
+}
+document.querySelectorAll("input[data-cents]").forEach(bindCentsInput);
+/* DuitNow's #duitnow-amount keeps its own handler (dnCents); it never gets data-cents. */
+
+const DN_STEPS = ["type", "bank", "recipient", "amount"];
+const DN_FIELD_LABEL = { MOBILE: "Mobile number", NRIC: "NRIC number", ACCOUNT: "Account number" };
+const DN_MASKS = { MOBILE: "xx-xxx-xxxx", MOBILE_LONG: "xx-xxxx-xxxx", NRIC: "xxxxxx-xx-xxxx" };
+
+let dnCheckSeq = 0;
+const dn = { step: "type", payeeId: "", proxyType: "", proxyValue: "", name: "", bank: "", bankHint: "", display: "" };
+let dnCents = "";
+let dnBanks = null; /* null = not loaded yet; cached only on a successful fetch */
+const dnAnimations = { out: null, in: null, height: null };
+const dnReducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/* Same display formatting as DuitNowDirectory.display (formatting only, the server validates). */
+function dnDisplay(type, digits) {
+  const d = String(digits == null ? "" : digits);
+  if (type === "MOBILE") {
+    const body = d.startsWith("0") ? d.slice(1) : d;
+    if (body.length === 9) return "+(60)" + body.slice(0, 2) + "-" + body.slice(2, 5) + "-" + body.slice(5);
+    if (body.length === 10) return "+(60)" + body.slice(0, 2) + "-" + body.slice(2, 6) + "-" + body.slice(6);
+    return d;
+  }
+  if (type === "NRIC" && d.length === 12) return d.slice(0, 6) + "-" + d.slice(6, 8) + "-" + d.slice(8);
+  return d;
+}
+
+function dnMaskFor(type, digits) {
+  if (type === "MOBILE") return /^1[15]/.test(digits) ? DN_MASKS.MOBILE_LONG : DN_MASKS.MOBILE;
+  if (type === "NRIC") return DN_MASKS.NRIC;
+  if (type === "ACCOUNT") {
+    const bank = (dnBanks || []).find((b) => b.name === dn.bank);
+    return "x".repeat(bank && bank.max ? Number(bank.max) : 12);
+  }
+  return DN_MASKS.MOBILE;
+}
+
+/* Walks the mask: one digit per "x", a "-" only when another digit follows. Never a trailing "-". */
+function applyMask(mask, digits) {
+  let out = "";
+  let di = 0;
+  for (let i = 0; i < mask.length; i++) {
+    const ch = mask[i];
+    if (ch === "x") { if (di < digits.length) out += digits[di++]; }
+    else if (ch === "-" && di < digits.length) out += "-";
+  }
+  return out;
+}
+
+/* Ghost text: typed digits (transparent) + the rest of the mask in grey. */
+function renderDnGhost(mask, digits) {
+  const visible = applyMask(mask, digits);
+  const typed = visible.replace(/-/g, "").length;
+  let pos = 0;
+  for (let n = 0; pos < mask.length && n < typed; pos++) { if (mask[pos] === "x") n++; }
+  const rest = mask.slice(pos);
+  $("dn-number-ghost").innerHTML = '<span class="typed">' + esc(visible) + "</span>" + esc(rest);
+}
+
+function dnSyncNumberHints() {
+  const type = dn.proxyType;
+  $("dn-number-label-text").textContent = DN_FIELD_LABEL[type] || "Recipient number";
+  $("dn-number-prefix").hidden = type !== "MOBILE";
+  $("dn-number-hint").textContent =
+    type === "MOBILE" ? "Malaysian mobile, without the 0"
+    : type === "NRIC" ? "12 digits, the dashes fill in"
+    : type === "ACCOUNT" ? (dn.bankHint || "Digits")
+    : "";
+}
+
+function dnSetNumber(digits) {
+  const input = $("dn-number");
+  const mask = dnMaskFor(dn.proxyType, digits);
+  const capped = digits.slice(0, (mask.match(/x/g) || []).length);
+  input.value = applyMask(mask, capped);
+  input.setSelectionRange(input.value.length, input.value.length);
+  renderDnGhost(mask, capped);
+  return capped;
+}
+
+function dnDigits() { return $("dn-number").value.replace(/\D/g, ""); }
+
+function dnRenderBankChip() {
+  const chip = $("dn-bank-chip");
+  chip.hidden = dn.proxyType !== "ACCOUNT" || !dn.bank;
+  $("dn-bank-chip-avatar").innerHTML = dn.bank ? bankAvatar(dn.bank) : "";
+  $("dn-bank-chip-name").textContent = dn.bank || "";
+  $("dn-bank-chip-hint").textContent = dn.bankHint || "";
+}
+
+function dnGo(step, opts) {
+  dnCheckSeq++;
+  const focus = !!(opts && opts.focus);
+  const animate = !!(opts && opts.animate);
+  const form = $("duitnow-form");
+  const oldStep = dn.step;
+  const oldIdx = DN_STEPS.indexOf(oldStep);
+  const newIdx = DN_STEPS.indexOf(step);
+  const dir = newIdx > oldIdx ? 1 : -1;
+  const outgoing = form.querySelector('[data-dn-step="' + oldStep + '"]');
+  const incoming = form.querySelector('[data-dn-step="' + step + '"]');
+  if (oldStep === step) {
+    if (focus && incoming) dnFocusStep(step);
+    return;
+  }
+  dn.step = step;
+  const viewport = form.querySelector(".dn-viewport");
+  /* Read the current height before cancelling: a rapid second click starts from the mid-slide height. */
+  const oldH = viewport ? viewport.offsetHeight : 0;
+  /* Cancel any running slide so two steps can never be shown at once. */
+  if (dnAnimations.height) { try { dnAnimations.height.cancel(); } catch (e) {} dnAnimations.height = null; }
+  if (dnAnimations.out) { try { dnAnimations.out.cancel(); } catch (e) {} dnAnimations.out = null; }
+  if (dnAnimations.in) { try { dnAnimations.in.cancel(); } catch (e) {} dnAnimations.in = null; }
+  if (viewport && viewport.style.height) viewport.style.height = "";
+  /* A cancelled slide never fires onfinish, so hide every step that is not part of this move. */
+  form.querySelectorAll("[data-dn-step]").forEach((s) => { if (s !== outgoing && s !== incoming) s.hidden = true; });
+
+  /* Dots update instantly; the header itself never moves (A7). */
+  const dotStep = step === "bank" ? "recipient" : step;
+  const dotIdx = DN_STEPS.indexOf(dotStep);
+  document.querySelectorAll("#duitnow-form [data-dn-dot]").forEach((li) => {
+    const n = DN_STEPS.indexOf(li.dataset.dnDot);
+    li.classList.toggle("is-current", li.dataset.dnDot === dotStep);
+    li.classList.toggle("is-done", n > -1 && n < dotIdx);
+  });
+  if (step === "amount") { renderDnRecipient(); syncDuitnowAmount(); }
+
+  const finishOut = () => { if (outgoing) outgoing.hidden = true; };
+  const clearWill = (el) => { if (el) el.style.willChange = ""; };
+  if (outgoing) {
+    if (animate && outgoing.animate && !dnReducedMotion) {
+      outgoing.style.willChange = "transform, filter, opacity";
+      const anim = outgoing.animate(
+        [{ transform: "translateX(0)", filter: "blur(0)", opacity: 1 }, { transform: "translateX(" + (-dir * 24) + "%)", filter: "blur(4px)", opacity: 0 }],
+        { duration: 260, easing: "cubic-bezier(.4,0,.6,1)", fill: "forwards" }
+      );
+      anim.onfinish = () => { finishOut(); try { anim.cancel(); } catch (e) {} clearWill(outgoing); if (dnAnimations.out === anim) dnAnimations.out = null; };
+      anim.oncancel = () => { clearWill(outgoing); if (dnAnimations.out === anim) dnAnimations.out = null; };
+      dnAnimations.out = anim;
+    } else if (animate && outgoing.animate) {
+      const anim = outgoing.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 120, fill: "forwards" });
+      anim.onfinish = () => { finishOut(); try { anim.cancel(); } catch (e) {} if (dnAnimations.out === anim) dnAnimations.out = null; };
+      dnAnimations.out = anim;
+    } else {
+      finishOut();
+    }
+  }
+  if (incoming) {
+    incoming.hidden = false;
+    if (animate && incoming.animate && !dnReducedMotion) {
+      incoming.style.willChange = "transform, filter, opacity";
+      const anim = incoming.animate(
+        [{ transform: "translateX(" + dir * 24 + "%)", filter: "blur(4px)", opacity: 0 }, { transform: "translateX(0)", filter: "blur(0)", opacity: 1 }],
+        { duration: 420, delay: 60, easing: "cubic-bezier(.22,1,.36,1)", fill: "backwards" }
+      );
+      anim.onfinish = () => { clearWill(incoming); if (dnAnimations.in === anim) dnAnimations.in = null; };
+      anim.oncancel = () => { clearWill(incoming); if (dnAnimations.in === anim) dnAnimations.in = null; };
+      dnAnimations.in = anim;
+    } else if (animate && incoming.animate) {
+      const anim = incoming.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 120 });
+      anim.onfinish = () => { if (dnAnimations.in === anim) dnAnimations.in = null; };
+      dnAnimations.in = anim;
+    }
+  }
+  /* The viewport height eases to the incoming step height so the content below does not jump. */
+  if (viewport && animate && !dnReducedMotion && typeof viewport.animate === "function") {
+    const newH = incoming ? incoming.offsetHeight + 16 : oldH; /* +16: .dn-viewport padding is 8px each side. */
+    const heightAnim = viewport.animate(
+      [{ height: oldH + "px" }, { height: newH + "px" }],
+      { duration: 420, easing: "cubic-bezier(.22,1,.36,1)" }
+    );
+    const clearHeight = () => { viewport.style.height = ""; if (dnAnimations.height === heightAnim) dnAnimations.height = null; };
+    heightAnim.onfinish = () => { clearHeight(); };
+    heightAnim.oncancel = () => { clearHeight(); };
+    dnAnimations.height = heightAnim;
+  }
+  if (focus && incoming) dnFocusStep(step);
+}
+
+function dnFocusStep(step) {
+  const form = $("duitnow-form");
+  const first =
+    step === "type" ? form.querySelector(".dn-type")
+    : step === "bank" ? $("dn-bank-q")
+    : step === "recipient" ? $("dn-number")
+    : $("duitnow-amount");
+  if (first) first.focus({ preventScroll: true });
+  const vp = form.querySelector(".dn-viewport");
+  if (vp) { vp.scrollLeft = 0; vp.scrollTop = 0; }
+}
+
+async function ensureDnBanks() {
+  const box = $("dn-banks");
+  if (dnBanks) { renderDnBanks(); return; }
+  box.innerHTML = '<p class="muted">Loading banks...</p>';
+  $("dn-bank-empty").hidden = true;
+  try {
+    const res = await api("GET", "/api/payments/duitnow-banks");
+    dnBanks = Array.isArray(res && res.banks) ? res.banks : [];
+    renderDnBanks();
+  } catch (e) {
+    /* api() already showed the banner; fail fast and offer a retry (A8). */
+    box.innerHTML = '<p class="muted">Could not load banks.</p><button type="button" class="bank-link" data-dn-retry-banks>Try again</button>';
+  }
+}
+
+function renderDnBanks() {
+  const box = $("dn-banks");
+  const html = (dnBanks || []).map((b) =>
+    '<button type="button" class="payee-row dn-bank" data-bank="' + esc(b.name) + '" data-max="' + esc(b.max) + '" data-hint="' + esc(b.hint) + '">' +
+    bankAvatar(b.name) +
+    '<span class="payee-row__body"><span class="payee-row__name ellipsis" title="' + esc(b.name) + '">' + esc(b.name) + "</span>" +
+    '<span class="payee-row__sub">' + esc(b.hint || "") + "</span></span></button>"
+  ).join("");
+  box.innerHTML = html;
+  dnFilterBanks();
+}
+
+function dnFilterBanks() {
+  const q = $("dn-bank-q").value.trim().toLowerCase();
+  let shown = 0;
+  $("dn-banks").querySelectorAll(".dn-bank").forEach((row) => {
+    const hit = !q || row.dataset.bank.toLowerCase().includes(q);
+    row.hidden = !hit;
+    if (hit) shown++;
+  });
+  const empty = $("dn-bank-empty");
+  empty.textContent = 'No bank matches "' + $("dn-bank-q").value.trim() + '".';
+  empty.hidden = shown > 0;
+}
+
+function dnClearStep2() {
+  dnSetNumber("");
+  $("dn-name").value = "";
+  $("dn-bank-q").value = "";
+  dnFilterBanks();
+  $("dn-step2-error").hidden = true;
+  $("dn-step2-error").textContent = "";
+}
+
+function dnReset(opts) {
+  dn.payeeId = ""; dn.proxyType = ""; dn.proxyValue = ""; dn.name = ""; dn.bank = ""; dn.bankHint = ""; dn.display = "";
+  dnCents = "";
+  dnClearStep2();
+  dnRenderBankChip();
+  dnSyncNumberHints();
+  syncDuitnowAmount();
+  dnGo("type", opts);
+}
+
+function renderDnRecipient() {
+  const sub = (PROXY_LABEL[dn.proxyType] || "") + " " + (dn.display || dnDisplay(dn.proxyType, dn.proxyValue) || dn.proxyValue) + (dn.bank ? " · " + dn.bank : "");
+  const avatar = dn.proxyType === "ACCOUNT" && dnBanks && dnBanks.some((b) => b.name === dn.bank) ? bankAvatar(dn.bank) : '<span class="avatar" aria-hidden="true">' + esc(payeeInitials(dn.name)) + "</span>";
+  $("dn-recipient").innerHTML =
+    avatar +
+    '<span class="payee-row__body"><span class="dn-recipient__name ellipsis" title="' + esc(dn.name) + '">' + esc(dn.name) + "</span>" +
+    '<span class="payee-row__sub ellipsis" title="' + esc(sub) + '">' + esc(sub) + "</span></span>";
+}
+
+function dnFormatCents(c) {
+  return (Number(c || "0") / 100).toLocaleString("en-MY", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+/* Writes the Touch 'n Go style amount, the button label and the enabled state from dnCents. */
+function syncDuitnowAmount() {
+  const input = $("duitnow-amount");
+  const shown = dnFormatCents(dnCents);
+  if (input.value !== shown) input.value = shown;
+  input.style.width = Math.max(4, input.value.length + 1) + "ch";
+  const cents = Number(dnCents || "0");
+  $("duitnow-submit-label").textContent = cents > 0 ? "Send " + fmtRM(cents / 100) : "Send DuitNow";
+  $("duitnow-submit").disabled = !cents;
+}
+
+function dnPickType(type) {
+  const changed = dn.proxyType !== type || !!dn.payeeId;
+  dn.proxyType = type;
+  if (changed) dnClearStep2();
+  dn.payeeId = "";
+  dn.display = "";
+  if (type !== "ACCOUNT") { dn.bank = ""; dn.bankHint = ""; }
+  dnRenderBankChip();
+  dnSyncNumberHints();
+  dnSetNumber(dnDigits());
+  if (type === "ACCOUNT") ensureDnBanks();
+  dnGo(type === "ACCOUNT" ? "bank" : "recipient", { focus: true, animate: true });
+}
+
+async function dnPickPayee(id) {
+  const p = payeesCache.find((x) => x.id === id);
+  if (!p) return;
+  dn.payeeId = p.id;
+  dn.proxyType = p.proxyType;
+  dn.proxyValue = p.proxyValue || "";
+  dn.name = p.name || "";
+  dn.bank = p.bankName || "";
+  dn.display = dnDisplay(p.proxyType, p.proxyValue || "");
+  dnCheckSeq++;
+  dnSetNumber("");
+  $("dn-name").value = "";
+  dnGo("amount", { focus: true, animate: true });
+  if (p.proxyType === "ACCOUNT" && !dnBanks) {
+    try {
+      await ensureDnBanks();
+      if (dn.step === "amount") { renderDnRecipient(); dnRenderBankChip(); }
+    } catch (e) { /* api() already showed the banner; the initials stay. */ }
+  }
+}
+
+async function dnContinue() {
+  const err = $("dn-step2-error");
+  const digits = dnDigits();
+  if (!$("dn-name").value.trim()) {
+    err.textContent = "Enter the recipient's name.";
+    err.hidden = false;
+    $("dn-name").focus();
+    return;
+  }
+  err.hidden = true;
+  err.textContent = "";
+  const btn = $("dn-next");
+  btn.disabled = true;
+  $("dn-number").readOnly = true;
+  $("dn-name").readOnly = true;
+  const seq = ++dnCheckSeq;
+  try {
+    const body = { proxyType: dn.proxyType, proxyValue: digits };
+    if (dn.proxyType === "ACCOUNT") body.bankName = dn.bank;
+    const r = await api("POST", "/api/payments/duitnow-check", body);
+    if (seq !== dnCheckSeq || dn.step !== "recipient") return;
+    if (dnDigits() !== digits) return;
+    dn.payeeId = "";
+    dn.name = $("dn-name").value.trim();
+    dn.proxyValue = r.proxyValue;
+    dn.display = r.display;
+    if (dn.proxyType === "ACCOUNT") { dn.bank = r.bankName; dnRenderBankChip(); }
+    dnGo("amount", { focus: true, animate: true });
+  } catch (e) {
+    if (seq !== dnCheckSeq || dn.step !== "recipient") return;
+    /* The server rejected the number; show its message here, not in the banner. */
+    hideExceptionBanner();
+    err.textContent = (e && e.message) || "That number is not valid.";
+    err.hidden = false;
+  } finally {
+    btn.disabled = false;
+    $("dn-number").readOnly = false;
+    $("dn-name").readOnly = false;
+  }
+}
+
+(function initDuitnowFlow() {
+  const form = $("duitnow-form");
+
+  form.addEventListener("click", (ev) => {
+    const tile = ev.target.closest("[data-dn-type]");
+    if (tile) { dnPickType(tile.dataset.dnType); return; }
+    const retry = ev.target.closest("[data-dn-retry-banks]");
+    if (retry) { ensureDnBanks(); return; }
+    const bankRow = ev.target.closest(".dn-bank[data-bank]");
+    if (bankRow && !bankRow.hidden && dn.step === "bank") {
+      dn.bank = bankRow.dataset.bank;
+      dn.bankHint = bankRow.dataset.hint || "";
+      dnRenderBankChip();
+      dnSyncNumberHints();
+      /* A shorter bank throws away digits that no longer fit; otherwise redraw the mask at the new length. */
+      dnSetNumber(dnDigits().length > Number(bankRow.dataset.max || 12) ? "" : dnDigits());
+      dnGo("recipient", { focus: true, animate: true });
+      return;
+    }
+    const changeBank = ev.target.closest("[data-dn-change-bank]");
+    if (changeBank) { dnGo("bank", { focus: true, animate: true }); ensureDnBanks(); return; }
+    const row = ev.target.closest("[data-payee-id]");
+    if (row) { dnPickPayee(row.dataset.payeeId); return; }
+    const back = ev.target.closest("[data-dn-back]");
+    if (back) {
+      let target = back.dataset.dnBack;
+      if (dn.step === "recipient" && dn.proxyType === "ACCOUNT" && !dn.payeeId) target = "bank";
+      if (dn.step === "amount" && dn.payeeId) target = "type";
+      dnGo(target, { focus: true, animate: true });
+    }
+  });
+  $("dn-next").addEventListener("click", dnContinue);
+
+  const number = $("dn-number");
+  number.addEventListener("input", () => {
+    let digits = number.value.replace(/\D/g, "");
+    if (dn.proxyType === "MOBILE") {
+      if (digits.startsWith("0")) digits = digits.slice(1);
+      if (digits.startsWith("60")) digits = digits.slice(2);
+    }
+    digits = dnSetNumber(digits);
+    const stored = dn.proxyType === "MOBILE" ? "0" + digits : digits;
+    const match = payeesCache.find((p) => p.proxyType === dn.proxyType && p.proxyValue === stored);
+    if (match && !$("dn-name").value.trim()) $("dn-name").value = match.name || "";
+  });
+  $("dn-bank-q").addEventListener("input", dnFilterBanks);
+
+  /* Enter must never submit the form from the type and bank steps. */
+  form.querySelector('[data-dn-step="type"]').addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter" && !ev.target.closest("button")) ev.preventDefault();
+  });
+  form.querySelector('[data-dn-step="bank"]').addEventListener("keydown", (ev) => {
+    if (ev.key !== "Enter" || ev.target !== $("dn-bank-q")) return;
+    ev.preventDefault();
+    const first = [...form.querySelectorAll('[data-dn-step="bank"] .dn-bank[data-bank]')].find((b) => !b.hidden);
+    if (first) first.click();
+  });
+  form.querySelector('[data-dn-step="recipient"]').addEventListener("keydown", (ev) => {
+    if (ev.key !== "Enter") return;
+    if (ev.target.closest("button")) return;
+    ev.preventDefault();
+    if (ev.target === number || ev.target === $("dn-name")) $("dn-next").click();
+  });
+
+  /* Touch 'n Go amount entry: digits shift in from the right, 0.05 -> 0.52 -> 5.21. */
+  const amount = $("duitnow-amount");
+  amount.addEventListener("input", () => {
+    const d = amount.value.replace(/\D/g, "").replace(/^0+/, "");
+    if (d.length <= 8) dnCents = d;
+    syncDuitnowAmount();
+    amount.setSelectionRange(amount.value.length, amount.value.length);
+  });
+  amount.addEventListener("focus", () => amount.setSelectionRange(amount.value.length, amount.value.length));
+})();
+
 /* ---------- loans: right-hand column, pay-instalment select ---------- */
 async function refreshLoans() {
   try {
@@ -2971,33 +3691,93 @@ function renderBankingViews() {
   renderLoansColumn();
 }
 
-function openLoanPayment(loanId) {
-  setBankingTask("loans");
-  const sel = $("loan-pay-select");
-  if (Array.from(sel.options).some((o) => o.value === loanId)) sel.value = loanId;
-  fillLoanPayAmount(true);
-  $("loan-pay-amount").focus();
-}
-
-function fillLoanPayAmount(force) {
-  const amt = $("loan-pay-amount");
-  const loan = loansCache.find((l) => l.id === $("loan-pay-select").value);
-  if (loan && (force || !amt.value)) amt.value = loan.monthlyInstalment;
-}
-
-function renderLoanPaySelect() {
-  const sel = $("loan-pay-select");
-  const prev = sel.value;
-  const active = loansCache.filter((l) => l.status === "ACTIVE");
-  if (!active.length) {
-    sel.innerHTML = '<option value="">(no active loans)</option>';
+/* Applies the checked pay option to the amount field: monthly/full fill and lock it, other frees it. */
+function syncLoanPayOption() {
+  const amount = $("loan-pay-amount");
+  const opts = $("loan-pay-opts");
+  const cardsBox = $("loan-pay-cards");
+  const picked = cardsBox ? cardsBox.querySelector('input[name="loanId"]:checked') : null;
+  const loan = picked ? loansCache.find((l) => l.status === "ACTIVE" && l.id === picked.value) : null;
+  const monthlyEl = $("loan-pay-opt-monthly");
+  const fullEl = $("loan-pay-opt-full");
+  const radios = opts ? Array.from(opts.querySelectorAll('input[name="payOpt"]')) : [];
+  const checkedOpt = radios.find((r) => r.checked) || null;
+  if (!loan) {
+    radios.forEach((r) => { r.disabled = true; });
+    if (monthlyEl) monthlyEl.textContent = "RM 0.00";
+    if (fullEl) fullEl.textContent = "RM 0.00";
+    setCents(amount, 0);
+    amount.readOnly = true;
     return;
   }
-  sel.innerHTML = active
-    .map((l) => `<option value="${esc(l.id)}">${esc(prettyType(l.loanType))} loan \u00b7 ${esc(l.id)}</option>`)
-    .join("");
-  if (prev && active.some((l) => l.id === prev)) sel.value = prev;
-  fillLoanPayAmount(false);
+  radios.forEach((r) => { r.disabled = false; });
+  const outstanding = Number(loan.outstanding);
+  const monthly = Math.min(Number(loan.monthlyInstalment), outstanding); /* Last payment: pay what is left. */
+  if (monthlyEl) monthlyEl.textContent = fmtRM(monthly);
+  if (fullEl) fullEl.textContent = fmtRM(outstanding);
+  if (!checkedOpt || checkedOpt.value === "monthly") {
+    setCents(amount, Math.round(monthly * 100));
+    amount.readOnly = true;
+  } else if (checkedOpt.value === "full") {
+    setCents(amount, Math.round(outstanding * 100));
+    amount.readOnly = true;
+  } else {
+    if (amount.readOnly) setCents(amount, 0); /* Switching INTO other from monthly/full. */
+    amount.readOnly = false;
+  }
+}
+
+function openLoanPayment(loanId) {
+  setBankingTask("loanpay");
+  const radio = Array.from(document.querySelectorAll('#loan-pay-cards input[name="loanId"]')).find((r) => r.value === loanId);
+  if (radio) radio.checked = true;
+  const monthlyOpt = $("loan-pay-opts").querySelector('input[name="payOpt"][value="monthly"]');
+  if (monthlyOpt) monthlyOpt.checked = true;
+  syncLoanPayOption();
+  const other = $("loan-pay-opts") && $("loan-pay-opts").querySelector('input[name="payOpt"]:checked');
+  if (!other || other.value !== "other") $("loan-pay-submit").focus(); else $("loan-pay-amount").focus();
+}
+
+function renderLoanPayCards() {
+  const box = $("loan-pay-cards");
+  const checked = box.querySelector('input[name="loanId"]:checked');
+  const prev = checked ? checked.value : "";
+  const active = loansCache.filter((l) => l.status === "ACTIVE");
+  const pending = loansCache.filter((l) => l.status === "PENDING");
+  let html = "";
+  active.forEach((l) => {
+    const name = prettyType(l.loanType) + " loan";
+    const monthly = fmtRM(l.monthlyInstalment) + " a month \u00b7 from " + accountName(l.accountId);
+    html +=
+      '<label class="loan-pick__card"><input type="radio" name="loanId" value="' + esc(l.id) + '"' +
+      (l.id === prev ? " checked" : "") + ">" +
+      '<span class="payee-row__name ellipsis" title="' + esc(name) + '">' + esc(name) + "</span>" +
+      '<span class="payee-row__sub ellipsis" title="' + esc(l.id) + '">' + esc(l.id) + "</span>" +
+      '<span class="payee-row__sub num">' + esc(fmtRM(l.outstanding)) + " left</span>" +
+      '<span class="payee-row__sub ellipsis" title="' + esc(monthly) + '">' + esc(monthly) + "</span>" +
+      '<span class="payee-row__check" aria-hidden="true">' + ico("check") + "</span></label>";
+  });
+  pending.forEach((l) => {
+    const name = prettyType(l.loanType) + " loan";
+    const monthly = fmtRM(l.monthlyInstalment) + " a month \u00b7 from " + accountName(l.accountId);
+    html +=
+      '<div class="loan-pick__card is-disabled" aria-disabled="true">' +
+      '<span class="payee-row__name ellipsis" title="' + esc(name) + '">' + esc(name) + "</span>" +
+      '<span class="payee-row__sub ellipsis" title="' + esc(l.id) + '">' + esc(l.id) + "</span>" +
+      '<span class="payee-row__sub num">' + esc(fmtRM(l.outstanding)) + " left</span>" +
+      '<span class="payee-row__sub ellipsis" title="' + esc(monthly) + '">' + esc(monthly) + "</span>" +
+      '<span class="payee-row__sub">Waiting for officer approval</span></div>';
+  });
+  if (!active.length && !pending.length) {
+    html = '<p class="muted">No unfinished loans.</p>' +
+      '<button type="button" class="bank-link" data-goto="loans">Apply for a loan</button>';
+  }
+  /* A single active loan is checked by default so Pay is one click. */
+  if (active.length === 1 && !box.querySelector('input[name="loanId"]:checked')) html = html.replace('value="' + esc(active[0].id) + '"', 'value="' + esc(active[0].id) + '" checked');
+  if (box.dataset.sig === html) { syncLoanPayOption(); return; }
+  box.dataset.sig = html;
+  box.innerHTML = html;
+  syncLoanPayOption();
 }
 
 function renderLoansColumn() {
@@ -3008,7 +3788,7 @@ function renderLoansColumn() {
   } else {
     loansCache.forEach((l) => box.appendChild(buildLoanCard(l)));
   }
-  renderLoanPaySelect();
+  renderLoanPayCards();
   updateTokenNotes();
 }
 
@@ -3105,17 +3885,116 @@ function bindBankForm(formId, submitFn, opts = {}) {
       await refreshAll();
     } catch (e) { /* banner already shown by api() */ } finally {
       if (submitBtn) submitBtn.disabled = false;
+      if (opts.afterSubmit) opts.afterSubmit();
     }
   });
 }
 
+/* ---------- month picker in the app's own design (replaces the native month popup) ---------- */
+const monthFieldClosers = [];
+
+/* Writes both value and defaultValue so form.reset() keeps the chosen month. */
+function setMonthField(root, ym) {
+  const hidden = root.querySelector('input[type="hidden"]');
+  hidden.value = ym;
+  hidden.defaultValue = ym;
+  root.querySelector(".month-field__value").textContent = monthLabel(ym);
+}
+
+function initMonthField(root) {
+  const hidden = root.querySelector('input[type="hidden"]');
+  const btn = root.querySelector(".month-field__btn");
+  const pop = root.querySelector(".month-pop");
+  const yearEl = root.querySelector(".month-pop__year");
+  const grid = root.querySelector(".month-pop__grid");
+  let viewYear = 0;
+
+  const parse = (ym) => {
+    const m = /^(\d{4})-(\d{2})$/.exec(ym || "");
+    return m ? { y: Number(m[1]), m: Number(m[2]) } : null;
+  };
+  function render() {
+    const sel = parse(hidden.value);
+    const now = parse(currentMonthYM());
+    yearEl.textContent = String(viewYear);
+    const maxYear = new Date().getFullYear() + 5;
+    root.querySelector('[data-mp-year="-1"]').disabled = viewYear <= 2000;
+    root.querySelector('[data-mp-year="1"]').disabled = viewYear >= maxYear;
+    grid.innerHTML = MONTH_SHORT.map((name, i) => {
+      const pressed = !!sel && sel.y === viewYear && sel.m === i + 1;
+      const current = !!now && now.y === viewYear && now.m === i + 1;
+      return `<button type="button" class="month-pop__m${current ? " is-current" : ""}" data-m="${i}" aria-pressed="${pressed}">${esc(name)}</button>`;
+    }).join("");
+  }
+  function close(refocus) {
+    if (pop.hidden) return;
+    pop.hidden = true;
+    btn.setAttribute("aria-expanded", "false");
+    if (refocus) btn.focus();
+  }
+  function open() {
+    monthFieldClosers.forEach((c) => { if (c !== close) c(false); });
+    const sel = parse(hidden.value) || parse(currentMonthYM());
+    viewYear = sel.y;
+    render();
+    pop.style.left = "0";
+    pop.style.right = "auto";
+    pop.hidden = false;
+    btn.setAttribute("aria-expanded", "true");
+    if (pop.getBoundingClientRect().right > document.documentElement.clientWidth - 16) {
+      pop.style.left = "auto";
+      pop.style.right = "0";
+    }
+    const target = grid.querySelector('[aria-pressed="true"]') || grid.querySelector(".is-current") || grid.querySelector("button");
+    if (target) target.focus();
+  }
+  monthFieldClosers.push(close);
+
+  btn.addEventListener("click", () => { if (pop.hidden) open(); else close(true); });
+  grid.addEventListener("click", (ev) => {
+    const b = ev.target.closest("[data-m]");
+    if (!b) return;
+    setMonthField(root, viewYear + "-" + String(Number(b.dataset.m) + 1).padStart(2, "0"));
+    close(true);
+  });
+  root.querySelectorAll("[data-mp-year]").forEach((b) => {
+    b.addEventListener("click", () => {
+      viewYear = Math.max(2000, Math.min(new Date().getFullYear() + 5, viewYear + Number(b.dataset.mpYear)));
+      render();
+    });
+  });
+  root.querySelector("[data-mp-this]").addEventListener("click", () => {
+    setMonthField(root, currentMonthYM());
+    close(true);
+  });
+  root.addEventListener("keydown", (ev) => {
+    if (pop.hidden) return;
+    if (ev.key === "Escape") {
+      ev.preventDefault();
+      ev.stopPropagation();
+      close(true);
+      return;
+    }
+    const cur = ev.target.closest && ev.target.closest("[data-m]");
+    const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -4, ArrowDown: 4 }[ev.key];
+    if (!cur || step === undefined) return;
+    ev.preventDefault();
+    const next = Math.max(0, Math.min(11, Number(cur.dataset.m) + step));
+    const nb = grid.querySelector('[data-m="' + next + '"]');
+    if (nb) nb.focus();
+  });
+  document.addEventListener("pointerdown", (ev) => {
+    if (!pop.hidden && !root.contains(ev.target)) close(false);
+  });
+  root.addEventListener("focusout", (ev) => {
+    if (ev.relatedTarget && !root.contains(ev.relatedTarget)) close(false);
+  });
+}
+
 (function initDefaultMonths() {
-  const im = $("interest-form").elements.month;
-  im.defaultValue = prevMonthYM();
-  im.value = im.defaultValue;
-  const sm = $("statement-form").elements.month;
-  sm.defaultValue = currentMonthYM();
-  sm.value = sm.defaultValue;
+  document.querySelectorAll("[data-month-field]").forEach(initMonthField);
+  setMonthField($("interest-form").querySelector("[data-month-field]"), prevMonthYM());
+  setMonthField($("statement-form").querySelector("[data-month-field]"), currentMonthYM());
 })();
 
 /* Display-only labels: the button text follows the chosen action / typed amount. */
@@ -3124,19 +4003,16 @@ function syncCashLabel() {
   const withdraw = form.elements.action.value === "withdraw";
   $("cash-submit").textContent = withdraw ? "Withdraw" : "Deposit";
 }
-function syncDuitnowLabel() {
-  const v = parseFloat($("duitnow-amount").value);
-  $("duitnow-submit-label").textContent = v > 0 ? "Send " + fmtRM(v) : "Send DuitNow";
-}
 $("cash-form").addEventListener("change", syncCashLabel);
 $("cash-form").addEventListener("reset", () => setTimeout(syncCashLabel, 0));
-$("duitnow-amount").addEventListener("input", syncDuitnowLabel);
-$("duitnow-form").addEventListener("reset", () => setTimeout(syncDuitnowLabel, 0));
-$("loan-pay-select").addEventListener("change", () => fillLoanPayAmount(true));
 
 bindBankForm("cash-form", async (d) => {
+  if (!centsOf($("cash-amount"))) {
+    showExceptionBanner("AmountMissing", 0, "Enter an amount.");
+    return false;
+  }
   const body = {
-    amount: d.amount,
+    amount: amountOf($("cash-amount")),
     allowOverBudget: !!d.allowOverBudget,
   };
   if (d.description && d.description.trim()) body.description = d.description.trim();
@@ -3147,24 +4023,33 @@ bindBankForm("cash-form", async (d) => {
   );
 });
 
-bindBankForm("bill-form", async (d) => {
-  const paymentAmount = Number(d.amount);
-  if (scheduledPaymentContext && (!Number.isFinite(paymentAmount) || paymentAmount <= 0 || paymentAmount > scheduledPaymentContext.unpaidAmount + 0.000001)) {
+/* Paying a utility bill always goes through a saved bill; the submit sends its id. */
+bindBankForm("bill-form", async (d, form) => {
+  const paymentAmount = centsOf($("bill-payment-amount")) / 100;
+  if (!paymentAmount) {
+    showExceptionBanner("AmountMissing", 0, "Enter an amount.");
+    return false;
+  }
+  if (scheduledPaymentContext && paymentAmount > scheduledPaymentContext.unpaidAmount + 0.000001) {
     $("bill-payment-amount").setCustomValidity("Amount cannot exceed the outstanding bill amount of " + fmtRM(scheduledPaymentContext.unpaidAmount) + ".");
     $("bill-payment-amount").reportValidity();
     return false;
   }
   const body = {
     accountId: d.accountId || "",
-    amount: d.amount,
+    amount: amountOf($("bill-payment-amount")),
     allowOverBudget: !!d.allowOverBudget,
   };
   if (scheduledPaymentContext) {
     body.scheduledBillId = scheduledPaymentContext.billId;
     body.scheduledDueDate = scheduledPaymentContext.dueDate;
   } else {
-    body.biller = d.biller;
-    body.billAccountNo = (d.billAccountNo || "").trim();
+    const picked = form.querySelector('input[name="savedBill"]:checked');
+    if (!picked) {
+      showExceptionBanner("BillMissing", 0, "Pick a saved bill or add one.");
+      return false;
+    }
+    body.savedBillId = picked.value;
   }
   await api("POST", "/api/payments/bill", body);
   clearScheduledBillPayment();
@@ -3177,34 +4062,71 @@ bindBankForm("payee-form", async (d) => {
     proxyValue: (d.proxyValue || "").trim(),
     bankName: (d.bankName || "").trim(),
   });
+}, {
+  afterSubmit: () => {
+    /* afterSubmit also runs on failure; the name is empty only after a successful reset. */
+    if ($("payee-form").elements.name.value === "") $("payee-bank").value = "";
+  },
 });
 
 bindBankForm("duitnow-form", async (d) => {
+  if (dn.step !== "amount" || !Number(dnCents)) {
+    showExceptionBanner("AmountMissing", 0, "Enter an amount to send.");
+    return false;
+  }
   const body = {
-    payeeId: d.payeeId || "",
     accountId: d.accountId || "",
-    amount: d.amount,
+    amount: (Number(dnCents) / 100).toFixed(2),
     allowOverBudget: !!d.allowOverBudget,
   };
+  if (dn.payeeId) {
+    body.payeeId = dn.payeeId;
+  } else {
+    body.recipientName = dn.name;
+    body.proxyType = dn.proxyType;
+    body.proxyValue = dn.proxyValue;
+    if (dn.proxyType === "ACCOUNT") body.bankName = dn.bank;
+  }
   if (d.description && d.description.trim()) body.description = d.description.trim();
   await api("POST", "/api/payments/duitnow", body);
-});
+  dnReset({ focus: true, animate: true });
+}, { afterSubmit: syncDuitnowAmount });
 
 bindBankForm("loan-form", async (d) => {
+  if (!centsOf($("loan-principal"))) {
+    showExceptionBanner("AmountMissing", 0, "Enter an amount.");
+    return false;
+  }
   await api("POST", "/api/loans", {
     accountId: d.accountId || "",
     loanType: d.loanType,
-    principal: d.principal,
+    principal: amountOf($("loan-principal")),
     termMonths: d.termMonths,
   });
 });
 
+let paySubmitted = false;
 bindBankForm("loan-pay-form", async (d) => {
   if (!d.loanId) {
     showExceptionBanner("LoanNotSelected", 0, "Choose an active loan to pay.");
     return false;
   }
-  await api("POST", "/api/loans/" + encodeURIComponent(d.loanId) + "/pay", { amount: String(d.amount || "").trim() });
+  if (!centsOf($("loan-pay-amount"))) {
+    showExceptionBanner("AmountMissing", 0, "Enter an amount.");
+    return false;
+  }
+  await api("POST", "/api/loans/" + encodeURIComponent(d.loanId) + "/pay", { amount: amountOf($("loan-pay-amount")) });
+  paySubmitted = true; /* Only a successful pay (no throw) resets the option to monthly. */
+}, {
+  afterSubmit: () => {
+    /* Runs after reset + refreshAll, so it also beats bindCentsInput's reset setTimeout. */
+    if (paySubmitted) {
+      const monthly = $("loan-pay-opts") && $("loan-pay-opts").querySelector('input[name="payOpt"][value="monthly"]');
+      if (monthly) monthly.checked = true; /* The form reset restored the radios; go back to monthly. */
+    }
+    syncLoanPayOption();
+    paySubmitted = false;
+  },
 });
 
 bindBankForm("interest-form", async (d) => {
@@ -3295,7 +4217,7 @@ bindBankForm("statement-form", async (d) => {
    Boot & auto-refresh
    ============================================================ */
 async function refreshAll() {
-  await Promise.allSettled([refreshAccounts(), refreshBudgets(), refreshPayees(), refreshLoans(), refreshBills(), refreshAnalytics(), refreshPersistence(), refreshAssistant()]);
+  await Promise.allSettled([refreshAccounts(), refreshBudgets(), refreshPayees(), refreshLoans(), refreshBills(), refreshAnalytics(), refreshPersistence(), refreshAssistant(), refreshSavedBills()]);
   renderBankingViews();
   syncCategoryFilter();
   await Promise.allSettled([refreshTransactions(), refreshRecent()]);
@@ -3320,6 +4242,8 @@ async function boot() {
     if (PAGE_KEYS.includes(saved)) initialTab = saved;
   } catch (_) {}
   selectTab(initialTab);
+  syncDuitnowAmount();
+  dnGo("type", { focus: false, animate: false });
   await refreshAll();
   // Read configuration without triggering an AI action.
   try {
@@ -3357,6 +4281,16 @@ $("btn-month-next").addEventListener("click", () => shiftMonth(1));
 $("history-month-prev").addEventListener("click", () => shiftMonth(-1));
 $("history-month-next").addEventListener("click", () => shiftMonth(1));
 $("retry-spending").addEventListener("click", refreshAnalytics);
+$("loan-pay-cards").addEventListener("change", () => syncLoanPayOption());
+$("loan-pay-opts").addEventListener("change", (ev) => {
+  if (ev.target && ev.target.name === "payOpt" && ev.target.value === "other") {
+    /* Only the user clicking Other focuses the freed amount field. */
+    syncLoanPayOption();
+    $("loan-pay-amount").focus();
+  } else {
+    syncLoanPayOption();
+  }
+});
 $("banking-task").addEventListener("change", event => applyBankingTask(event.target.value));
 document.querySelectorAll(".bank-nav__btn").forEach((btn) => btn.addEventListener("click", () => setBankingTask(btn.dataset.task)));
 $("tab-banking").addEventListener("click", (event) => {
@@ -3372,19 +4306,83 @@ let directorPlaying = false;
 let personaList = [];
 let personaConfirmFor = null;
 let personaConfirmTrigger = null;
+let lastChecklistKey = null;
+let directorSeq = 0;
+let directorApplied = 0;
+
+/* ---------- demo checklist ---------- */
+
+function renderDemoChecklist(s) {
+  const empty = $("demo-checklist-empty");
+  const list = $("demo-checklist-list");
+  const count = $("demo-checklist-count");
+  if (!s || !s.active) {
+    empty.hidden = false;
+    list.hidden = true;
+    count.textContent = "";
+    lastChecklistKey = null;
+    return;
+  }
+  if (!Array.isArray(s.checklist)) {
+    empty.hidden = true;
+    list.hidden = true;
+    count.textContent = "";
+    lastChecklistKey = null;
+    return;
+  }
+  const items = s.checklist;
+  empty.hidden = true;
+  list.hidden = false;
+  count.textContent = `${s.checklistDone} of ${s.checklist.length} done`;
+  const key = items.map(i => i.id + ":" + (i.done ? 1 : 0)).join(",") + "|" + (s.budgetHint || "");
+  if (key === lastChecklistKey) return;
+  lastChecklistKey = key;
+  list.textContent = "";
+  for (const item of items) {
+    const li = document.createElement("li");
+    li.className = "demo-check" + (item.done ? " is-done" : "");
+    const mark = document.createElement("span");
+    mark.className = "demo-check__mark";
+    mark.setAttribute("aria-hidden", "true");
+    if (item.done) mark.innerHTML = ico("check");
+    const text = document.createElement("span");
+    text.className = "demo-check__text";
+    text.textContent = item.label;
+    const sr = document.createElement("span");
+    sr.className = "sr-only";
+    sr.textContent = item.done ? " (done)" : " (to do)";
+    text.append(sr);
+    li.append(mark, text);
+    if (item.id === "budget_blocked" && s.budgetHint) {
+      const hint = document.createElement("small");
+      hint.className = "demo-check__hint";
+      hint.textContent = s.budgetHint;
+      li.append(hint);
+    }
+    list.append(li);
+  }
+}
+
 
 async function refreshPersonas() {
   try {
     const data = await api("GET", "/api/system/personas");
     if (personaActive !== data.active) {
       clearScheduledBillPayment();
-      lastSeenDirectorTxId = null;
+      closeAddBill();
       lastDirectorTriggersKey = null;
-      lastDirectorLogKey = null;
-      lastLogLength = 0;
+      lastDirectorHistoryKey = null;
+      lastDirectorAccountsKey = null;
+      lastDirectorNewestKey = null;
+      directorHistoryKeys = [];
+      directorHistoryRendered = false;
+      directorBudgetsFor = null;
       hidePersonaConfirm(false);
     }
     personaActive = data.active;
+    // Boot does not await refreshPersonas, so an Insights tab restored on page load is
+    // reported as soon as the active persona is known.
+    if (personaActive && document.body.dataset.tab === "insights") reportDemoSeen("insights");
     personaList = data.personas || [];
     renderPersonaChip(data);
     renderPersonaCards(data);
@@ -3422,70 +4420,94 @@ function renderPersonaCards(data) {
   grid.textContent = "";
   for (const p of data.personas || []) {
     const active = p.id === data.active;
-    const row = document.createElement("article");
-    row.className = "persona-row persona-row--" + String(p.id).replace(/[^a-z0-9-]/gi, "") + (active ? " is-active" : "");
+    const safeId = String(p.id).replace(/[^a-z0-9-]/gi, "");
+    const card = document.createElement("article");
+    card.className = "persona-card persona-card--" + safeId + (active ? " is-active" : "");
 
-    const swatch = document.createElement("span");
-    swatch.className = "persona-row__swatch";
-    swatch.setAttribute("aria-hidden", "true");
-    swatch.textContent = personaInitials(p.name);
-
-    const text = document.createElement("div");
-    text.className = "persona-row__text";
-    const name = document.createElement("h3");
-    name.className = "persona-row__name";
-    const nameLabel = document.createElement("span");
-    nameLabel.className = "persona-row__label";
-    nameLabel.textContent = p.name;
-    name.append(nameLabel);
-    name.title = p.description ? `${p.name}: ${p.description}` : p.name;
-    text.append(name);
+    const top = document.createElement("div");
+    top.className = "persona-card__top";
+    const type = document.createElement("span");
+    type.className = "persona-card__type";
+    type.textContent = "Demo persona";
+    top.append(type);
     if (active) {
       const pill = document.createElement("span");
-      pill.className = "persona-row__loaded";
-      pill.textContent = "loaded";
-      name.append(pill);
+      pill.className = "persona-card__loaded";
+      pill.textContent = "Loaded";
+      top.append(pill);
     }
-    if (p.description) {
-      const desc = document.createElement("p");
-      desc.className = "persona-row__desc";
-      desc.textContent = p.description;
-      desc.title = p.description;
-      text.append(desc);
-    }
-    const stats = document.createElement("p");
-    stats.className = "persona-row__stats";
+
+    const mid = document.createElement("div");
+    mid.className = "persona-card__mid";
+    const initials = document.createElement("span");
+    initials.className = "persona-card__initials";
+    initials.setAttribute("aria-hidden", "true");
+    initials.textContent = personaInitials(p.name);
+    const name = document.createElement("h3");
+    name.className = "persona-card__name";
+    name.textContent = p.name;
+    name.title = p.name;
+    mid.append(initials, name);
+
+    const desc = document.createElement("p");
+    desc.className = "persona-card__desc";
+    desc.textContent = p.description || "";
+    if (p.description) desc.title = p.description;
+
+    const bottom = document.createElement("div");
+    bottom.className = "persona-card__bottom";
+    const stats = document.createElement("span");
+    stats.className = "persona-card__stats";
     const parts = [];
     // Counts are read from the persona's files, so a persona that is not materialised yet reports 0: omit them then.
     if (p.materialised !== false || p.accounts > 0) {
       if (Number.isFinite(p.accounts)) parts.push(plural(p.accounts, "account"));
       if (Number.isFinite(p.budgets)) parts.push(plural(p.budgets, "budget"));
     }
-    if (parts.length) {
-      stats.textContent = parts.join(" \u00b7 ");
-      text.append(stats);
-    }
+    stats.textContent = parts.join(" \u00b7 ");
 
     const btn = document.createElement("button");
     btn.type = "button";
     btn.dataset.personaBtn = p.id;
     if (active) {
-      btn.className = "persona-row__btn persona-row__btn--reset";
+      btn.className = "persona-card__btn";
       btn.textContent = "Reset";
       btn.setAttribute("aria-label", `Reset ${p.name}`);
       btn.title = "Rebuild this demo from its factory template";
       btn.addEventListener("click", () => showPersonaConfirm(p, btn));
     } else {
-      btn.className = "persona-row__btn";
+      btn.className = "persona-card__btn";
       btn.textContent = "Load";
       btn.setAttribute("aria-label", `Load ${p.name}`);
       btn.addEventListener("click", () => activatePersona(p));
     }
 
-    row.append(swatch, text, btn);
-    grid.append(row);
+    if (parts.length) bottom.append(stats);
+    bottom.append(btn);
+    card.append(top, mid, desc, bottom);
+    grid.append(card);
   }
 }
+
+
+/* Reports a UI beat (opening Insights, a successful Assistant answer) to the demo director
+   checklist. Uses fetch, not api(), so a failure never shows the red exception banner. */
+function reportDemoSeen(beat) {
+  if (!personaActive) return;
+  const seq = ++directorSeq;
+  fetch(API_BASE + "/api/system/personas/director", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "seen", beat })
+  }).then(r => r.ok ? r.json() : null)
+    .then(s => {
+      if (!s || !s.active || s.persona !== personaActive) return;
+      if (seq < directorApplied) return;
+      directorApplied = seq;
+      renderDemoChecklist(s);
+    })
+    .catch(() => {});
+}
+
 
 function focusPersonaButton(id) {
   const btn = Array.from(document.querySelectorAll("[data-persona-btn]")).find(b => b.dataset.personaBtn === id);
@@ -3522,12 +4544,6 @@ $("btn-persona-confirm-yes").addEventListener("click", async () => {
 $("persona-confirm").addEventListener("keydown", (event) => {
   if (event.key === "Escape") { event.preventDefault(); hidePersonaConfirm(true); }
 });
-$("btn-walkthrough").addEventListener("click", () => {
-  const list = $("demo-walkthrough");
-  list.hidden = !list.hidden;
-  $("btn-walkthrough").setAttribute("aria-expanded", list.hidden ? "false" : "true");
-});
-
 async function activatePersona(p) {
   try {
     await api("POST", "/api/system/personas", {action: "activate", persona: p.id, confirm: true});
@@ -3559,25 +4575,35 @@ async function restoreOwnData() {
 $("btn-persona-restore").addEventListener("click", restoreOwnData);
 $("btn-chip-restore").addEventListener("click", restoreOwnData);
 
-/* ---------- director mode: script tiles + event log + approval gate ---------- */
+/* ---------- director mode: script tiles, budgets, history rows, demo accounts ---------- */
 
 let lastDirectorTriggersKey = null;
-let lastDirectorLogKey = null;
-let lastLogLength = 0;
-let freshTxId = null;
-let lastSeenDirectorTxId = null;
+let lastDirectorHistoryKey = null;
+let lastDirectorAccountsKey = null;
+let lastDirectorNewestKey = null;
+let directorJustRefreshed = false;
+let directorHistoryKeys = [];
+let directorHistoryRendered = false;
+let directorPersonaId = null;
+let directorBudgetsFor = null;
 
 /* No persona loaded: only the title bar and a hint are shown. */
 function renderDirectorIdle() {
   directorPlaying = false;
   lastDirectorTriggersKey = null;
-  lastDirectorLogKey = null;
+  lastDirectorHistoryKey = null;
+  lastDirectorAccountsKey = null;
+  lastDirectorNewestKey = null;
+  directorHistoryKeys = [];
+  directorHistoryRendered = false;
+  directorPersonaId = null;
+  directorBudgetsFor = null;
   $("director-title").textContent = "Director mode";
   $("director-progress").textContent = "";
   $("director-body").classList.add("is-empty");
   $("director-empty").hidden = false;
-  $("director-left").hidden = true;
-  $("director-right").hidden = true;
+  $("director-grid").hidden = true;
+  renderDemoChecklist(null);
 }
 
 function setToggleButton(btn, on, iconName, label) {
@@ -3585,179 +4611,300 @@ function setToggleButton(btn, on, iconName, label) {
   btn.innerHTML = ico(iconName) + "<span>" + label + "</span>";
 }
 
+/* "+RM 400.00" for income, "\u2212RM 14.00" for everything else. */
+function signedRM(type, amount) {
+  const n = Number(amount);
+  return (type === "INCOME" ? "+" : "\u2212") + (Number.isFinite(n) ? fmtRM(n) : "RM " + amount);
+}
+
+/* Palette key for an event or history entry (same colours as the Ledger rows). */
+function directorCatKey(ev) {
+  if (ev.type === "INCOME") return "income";
+  if (ev.type === "DUITNOW") return "transfer";
+  if (ev.type === "BILL") return "bills";
+  return catKey(ev.category, "EXPENSE");
+}
+
+function accountLabel(id) {
+  if (!id) return "";
+  const a = accountsCache.find((x) => x.id === id);
+  if (!a) return id;
+  const st = ACCOUNT_STYLE[a.type];
+  return st ? st.label : id;
+}
+
+async function directorApprove() {
+  try {
+    await api("POST", "/api/system/personas/director/approve", {});
+    hideExceptionBanner();
+    await refreshAll();
+    directorJustRefreshed = true;
+    await refreshDirector();
+  } catch (e) { /* banner already shown by api() */ }
+  $("btn-director-next").focus();
+}
+
+async function directorReject() {
+  try {
+    await api("POST", "/api/system/personas/director/reject", {});
+    hideExceptionBanner();
+    await refreshDirector();
+  } catch (e) { /* banner already shown by api() */ }
+  $("btn-director-next").focus();
+}
+
+function directorTileState(ev) {
+  switch (ev.status) {
+    case "next": return {text: "Next", html: "Next"};
+    case "held": return {text: "Waiting for approval", html: "Waiting for approval"};
+    case "recorded": return {text: "Recorded", html: ico("check") + " Recorded"};
+    case "refused": return {text: "Refused \u00b7 over budget (422)", html: "Refused \u00b7 over budget (422)"};
+    case "rejected": return {text: "Rejected", html: "Rejected"};
+    case "failed": return {text: "Failed", html: "Failed"};
+    default: {
+      let t = "Queued";
+      if (ev.budgetBuster) t = "Over budget \u00b7 expect 422";
+      else if (ev.needsApproval) t = "Needs approval over RM 1,000";
+      return {text: t, html: esc(t)};
+    }
+  }
+}
+
 function renderDirectorTriggers(s) {
   const events = s.events;
   if (!Array.isArray(events) || !events.length) return; // old server or no data yet: render nothing
-  const pendingId = s.pending ? s.pending.id : "";
-  const nextId = s.nextEvent ? s.nextEvent.id : "";
-  const pos = Number(s.scriptPosition) || 0;
-  const key = [events.map((e) => e.id).join(","), pos, pendingId, nextId, !!s.randomize].join("|");
-  if (key === lastDirectorTriggersKey) return; // avoid tile flicker on the 5 s poll
+  const random = !!s.randomize;
+  const key = events.map((e) => [e.id, e.status, e.amount].join(":")).join(",") + "|" + random;
+  if (key === lastDirectorTriggersKey) return; // avoid tile flicker on the poll
   const wrap = $("director-triggers");
   const focusedId = wrap.contains(document.activeElement) ? document.activeElement.dataset.event : null;
   wrap.textContent = "";
-  events.forEach((ev, i) => {
+  events.forEach((ev) => {
     const label = ev.label || ev.id;
-    // Position-based "done" is only meaningful while the script plays in order.
-    const done = !s.randomize && i < pos && ev.id !== pendingId;
-    const current = pendingId ? ev.id === pendingId : ev.id === nextId;
-    let state = "";
-    if (ev.budgetBuster) state = "over budget";
-    else if (done) state = "done";
-    else if (ev.needsApproval) state = "needs approval";
-    let iconName = "tag";
-    if (done) iconName = "check";
-    else if (ev.needsApproval) iconName = "lock";
-    else if (ev.budgetBuster) iconName = "alert-triangle";
-
+    const status = ev.status || "queued";
+    const state = directorTileState(ev);
+    let amount;
+    if (random && status === "queued") {
+      amount = (ev.type === "INCOME" ? "+" : "\u2212") + fmtRM(ev.min) + "\u2013" + fmtRM(ev.max);
+    } else {
+      amount = signedRM(ev.type, ev.amount);
+    }
     const btn = document.createElement("button");
     btn.type = "button";
     btn.dataset.event = ev.id;
-    btn.className = "director-tile" + (done ? " is-done" : "") + (current ? " is-current" : "") + (ev.budgetBuster ? " is-buster" : "");
-    btn.title = state ? `${label} (${state})` : label;
-    const circle = document.createElement("span");
-    circle.className = "icon-circle icon-circle--28 cat-other";
-    circle.setAttribute("aria-hidden", "true");
-    circle.innerHTML = ico(iconName);
-    const name = document.createElement("span");
-    name.className = "director-tile__name ellipsis";
-    name.textContent = label;
-    btn.append(circle, name);
-    if (state) {
-      const st = document.createElement("span");
-      st.className = "director-tile__state";
-      st.textContent = state;
-      btn.append(st);
-    }
+    btn.className = "director-tile is-" + status;
+    btn.title = label + ", " + state.text + ", " + amount;
+    btn.innerHTML =
+      '<span class="director-tile__main"><span class="director-tile__name">' + esc(label) + '</span>' +
+      '<span class="director-tile__state">' + state.html + '</span></span>' +
+      '<span class="director-tile__amt num">' + esc(amount) + '</span>';
     btn.addEventListener("click", () => directorAction({action: "trigger", event: ev.id}));
     wrap.append(btn);
   });
   if (focusedId) {
-    const again = Array.from(wrap.children).find(b => b.dataset.event === focusedId);
+    const again = Array.from(wrap.children).find((b) => b.dataset.event === focusedId);
     if (again) again.focus();
   }
   lastDirectorTriggersKey = key;
 }
 
+function historyEntryKey(e) {
+  return String(e.seq != null ? e.seq : [e.time, e.eventId, e.outcome].join("|")) + "|" + e.outcome;
+}
+
+function renderDirectorHistory(entries) {
+  const key = entries.map((e) => [historyEntryKey(e), e.txId || "", e.amount, e.accountId || "", accountLabel(e.accountId), e.message || ""].join("|")).join("\n");
+  if (key === lastDirectorHistoryKey) return; // unchanged: keep focus on the row the user is on
+  lastDirectorHistoryKey = key;
+  const wrap = $("director-history");
+  wrap.textContent = "";
+  if (!entries.length) {
+    const hint = document.createElement("p");
+    hint.className = "demo-muted-line";
+    hint.textContent = "No events yet. Press Next event to start.";
+    wrap.append(hint);
+    directorHistoryKeys = [];
+    directorHistoryRendered = true;
+    return;
+  }
+  const previous = directorHistoryKeys;
+  const keys = [];
+  entries.forEach((entry) => {
+    const ek = historyEntryKey(entry);
+    keys.push(ek);
+    const outcome = entry.outcome || "recorded";
+    const catKeyName = directorCatKey(entry);
+    const clickable = outcome === "recorded" && !!entry.txId;
+    const row = document.createElement(clickable ? "button" : "div");
+    if (clickable) row.type = "button";
+    row.className = "director-hrow is-" + outcome;
+    if (directorHistoryRendered && previous.indexOf(ek) < 0) row.classList.add("director-fresh");
+
+    const circle = document.createElement("span");
+    circle.className = "icon-circle cat-" + catKeyName;
+    circle.setAttribute("aria-hidden", "true");
+    circle.innerHTML = ico(catIcon(catKeyName));
+
+    let sub;
+    if (outcome === "recorded") {
+      sub = [entry.category, accountLabel(entry.accountId), entry.time].filter(Boolean).join(" \u00b7 ");
+    } else if (outcome === "held") {
+      sub = "Held \u00b7 needs your approval";
+    } else {
+      sub = entry.message || (outcome.charAt(0).toUpperCase() + outcome.slice(1));
+    }
+    const body = document.createElement("span");
+    body.className = "director-hrow__body";
+    const title = document.createElement("span");
+    title.className = "tx-title";
+    title.textContent = entry.label || entry.eventId;
+    title.title = title.textContent;
+    const subEl = document.createElement("span");
+    subEl.className = "tx-sub";
+    subEl.textContent = sub;
+    subEl.title = sub;
+    body.append(title, subEl);
+
+    const amtCol = document.createElement("span");
+    amtCol.className = "tx-amt-col";
+    const amt = document.createElement("span");
+    amt.className = "tx-amt" + (entry.type === "INCOME" && outcome === "recorded" ? " tx-amt--income" : "");
+    amt.textContent = signedRM(entry.type, entry.amount);
+    amtCol.append(amt);
+
+    row.append(circle, body, amtCol);
+    if (clickable) {
+      row.title = "View this transaction in the Ledger tab";
+      row.addEventListener("click", () => jumpToTransaction(entry.txId).catch(() => {}));
+    }
+    if (outcome === "held") {
+      const actions = document.createElement("div");
+      actions.className = "director-hrow__actions";
+      const approve = document.createElement("button");
+      approve.type = "button";
+      approve.className = "btn btn--ink btn--sm";
+      approve.textContent = "Approve";
+      approve.addEventListener("click", directorApprove);
+      const reject = document.createElement("button");
+      reject.type = "button";
+      reject.className = "btn btn--ghost btn--sm";
+      reject.textContent = "Reject";
+      reject.addEventListener("click", directorReject);
+      actions.append(approve, reject);
+      row.append(actions);
+    }
+    wrap.append(row);
+  });
+  directorHistoryKeys = keys;
+  directorHistoryRendered = true;
+}
+
+/* Budget cards: the Overview budget card, fed from the same summary endpoint. */
+async function refreshDirectorBudgets(force) {
+  const persona = directorPersonaId;
+  if (!force && directorBudgetsFor === persona) return;
+  const ym = currentMonthYM();
+  try {
+    const s = await api("GET", "/api/analytics/summary?month=" + encodeURIComponent(ym));
+    if (persona !== directorPersonaId) return; // persona changed while loading
+    const budgets = s.budgetBurnRates || s.budgets || [];
+    const rank = (b) => (b.overBudget ? 0 : Number(b.burnRatePct) >= Number(b.alertThresholdPct) ? 1 : 2);
+    const info = monthInfo(ym);
+    const wrap = $("director-budgets");
+    wrap.textContent = "";
+    if (!budgets.length) {
+      const none = document.createElement("p");
+      none.className = "demo-muted-line";
+      none.textContent = "No budgets this month.";
+      wrap.append(none);
+    } else {
+      budgets.slice().sort((a, b) => rank(a) - rank(b) || (Number(b.burnRatePct) - Number(a.burnRatePct)))
+        .forEach((b) => wrap.appendChild(budgetCard(b, info)));
+    }
+    $("director-budget-count").textContent = budgets.length + (budgets.length === 1 ? " budget" : " budgets");
+    directorBudgetsFor = persona;
+  } catch (e) { /* banner already shown by api(); keep the old cards */ }
+}
+
+/* Demo accounts: the Overview bank card plus how far this demo has moved each balance. */
+function renderDirectorAccounts(net) {
+  const key = JSON.stringify([accountsCache.map((a) => [a.id, a.balance, a.name, a.type]), net]);
+  if (key === lastDirectorAccountsKey) return;
+  lastDirectorAccountsKey = key;
+  const wrap = $("director-accounts");
+  wrap.textContent = "";
+  accountsCache.forEach((a) => {
+    const entry = net.find((n) => n.accountId === a.id);
+    const delta = entry ? Number(entry.amount) : 0;
+    const rule = Number.isFinite(delta) && delta !== 0
+      ? (delta > 0 ? "+" : "\u2212") + fmtRM(Math.abs(delta)) + " in this demo"
+      : "No change in this demo";
+    wrap.appendChild(bankCardElement(a, rule));
+  });
+}
+
 async function refreshDirector() {
   try {
+    const seq = ++directorSeq;
     const s = await api("GET", "/api/system/personas/director");
+    if (seq < directorApplied) return;
+    directorApplied = seq;
     if (!s.active) { renderDirectorIdle(); return; }
     directorPlaying = !!s.autoplay;
+    directorPersonaId = s.persona || "";
     const total = Array.isArray(s.events) ? s.events.length : 0;
     const pos = Number(s.scriptPosition) || 0;
     $("director-title").textContent = `Director mode · ${personaName(s.persona)}`;
     $("director-progress").textContent = total ? (pos > 0 ? `event ${pos} of ${total}` : `${total} events in the script`) : "";
     $("director-body").classList.remove("is-empty");
     $("director-empty").hidden = true;
-    $("director-left").hidden = false;
-    $("director-right").hidden = false;
+    $("director-grid").hidden = false;
     setToggleButton($("btn-director-autoplay"), directorPlaying, directorPlaying ? "player-pause" : "player-play", directorPlaying ? "Pause" : "Autoplay");
     setToggleButton($("btn-director-random"), !!s.randomize, "dice", "Randomize");
-    renderDirectorLog(s.log || [], !!s.pending);
-    renderDirectorPending(s.pending);
-    // Refresh the Ledger/visualizer tab while autoplay records new transactions.
-    const entries = s.log || [];
-    let newestTxId = null;
-    for (let i = entries.length - 1; i >= 0; i--) {
-      if (entries[i] && entries[i].txId) { newestTxId = entries[i].txId; break; }
-    }
-    if (newestTxId !== null) {
-      if (lastSeenDirectorTxId !== null && newestTxId !== lastSeenDirectorTxId) {
-        refreshAll().catch(() => {});
+    const history = Array.isArray(s.history) ? s.history : [];
+    const net = Array.isArray(s.accountNet) ? s.accountNet : [];
+    renderDirectorTriggers(s);
+    renderDirectorHistory(history);
+    renderDirectorAccounts(net);
+    refreshDirectorBudgets(false);
+    // A new outcome means the ledger, balances and budgets moved: refresh them with the director.
+    const newest = history.length ? historyEntryKey(history[0]) : "";
+    if (lastDirectorNewestKey !== null && newest !== "" && newest !== lastDirectorNewestKey) {
+      lastDirectorNewestKey = newest;
+      if (directorJustRefreshed) {
+        renderDirectorAccounts(net);
+        refreshDirectorBudgets(true);
+      } else {
+        await refreshAll().catch(() => {});
+        if (seq < directorApplied || seq !== directorSeq) return;
+        renderDirectorAccounts(net);
+        refreshDirectorBudgets(true);
       }
-      lastSeenDirectorTxId = newestTxId;
     }
+    directorJustRefreshed = false;
+    lastDirectorNewestKey = newest;
     const preview = s.nextEvent ? `${s.nextEvent.label} ${s.nextEvent.about}` : "";
     $("btn-director-next").title = preview ? `Next event: ${preview}` : "Next event";
     let hint = "";
     if (directorPlaying) hint = s.pending ? "Autoplay is paused until you decide." : "Autoplay is running.";
     if (preview && !s.pending) hint += (hint ? " " : "") + `Up next: ${preview}`;
+    // The month-rollover rebuild notice comes from the newest director log line.
+    const logLines = Array.isArray(s.log) ? s.log : [];
+    for (let i = logLines.length - 1; i >= 0; i--) {
+      if (logLines[i] && logLines[i].kind === "director") {
+        const text = String(logLines[i].text || "").replace(/^\d\d:\d\d(?::\d\d)? · /, "");
+        if (text.indexOf("new month") >= 0) hint += (hint ? " " : "") + text;
+        break;
+      }
+    }
     $("director-hint").textContent = hint;
-    renderDirectorTriggers(s);
     // Rebuild the chip text from scratch each poll so the playing indicator never stacks.
     const chipLabel = $("persona-chip-text").textContent.split(" · Director:")[0];
     const fullChip = directorPlaying ? chipLabel + " · Director: playing" : chipLabel;
     $("persona-chip-text").textContent = fullChip;
     $("persona-chip-text").title = fullChip;
+    renderDemoChecklist(s);
   } catch (e) { /* banner already shown by api() */ }
-}
-
-const DIRECTOR_LOG_KINDS = {
-  event: {icon: "tag", label: "event"},
-  recorded: {icon: "check", label: "recorded"},
-  pending: {icon: "lock", label: "held for approval"},
-  approved: {icon: "circle-check", label: "approved"},
-  rejected: {icon: "x", label: "rejected"},
-  director: {icon: "player-play", label: "director"}
-};
-
-/* The server prefixes each entry with "HH:MM:SS · "; show it as HH:MM in the muted line. */
-function splitLogTime(text) {
-  const m = /^(\d\d:\d\d)(?::\d\d)? · ([\s\S]*)$/.exec(text || "");
-  return m ? {time: m[1], body: m[2]} : {time: "", body: text || ""};
-}
-
-function renderDirectorLog(entries, pendingNow) {
-  const key = entries.map((e) => (e.kind || "") + "|" + (e.text || "") + "|" + (e.txId || "")).join("\n") + "#" + pendingNow;
-  if (key === lastDirectorLogKey) return; // unchanged: keep focus on the row the user is on
-  lastDirectorLogKey = key;
-  const log = $("director-log");
-  log.textContent = "";
-  if (!entries.length) {
-    const hint = document.createElement("p");
-    hint.className = "demo-muted-line";
-    hint.textContent = "No events yet. Press Next event to start.";
-    log.append(hint);
-    lastLogLength = 0;
-    lastSeenDirectorTxId = null;
-    return;
-  }
-  let newestPending = -1;
-  entries.forEach((entry, i) => { if (entry && entry.kind === "pending") newestPending = i; });
-  for (let i = entries.length - 1; i >= 0; i--) { // newest first
-    const entry = entries[i];
-    const kind = DIRECTOR_LOG_KINDS[entry.kind] || DIRECTOR_LOG_KINDS.event;
-    const waiting = pendingNow && i === newestPending;
-    const {time, body} = splitLogTime(entry.text);
-    const row = document.createElement(entry.txId ? "button" : "div");
-    if (entry.txId) row.type = "button";
-    row.className = "log-row log-row--" + (entry.kind || "event") + (waiting ? " is-waiting" : "");
-    // Fresh entries flash so the user can spot what just changed.
-    if ((lastLogLength > 0 && i >= lastLogLength) || (freshTxId && entry.txId === freshTxId)) {
-      row.classList.add("director-fresh");
-    }
-    const circle = document.createElement("span");
-    circle.className = "icon-circle icon-circle--28 cat-other";
-    circle.setAttribute("aria-hidden", "true");
-    circle.innerHTML = ico(kind.icon);
-    const main = document.createElement("span");
-    main.className = "log-row__main";
-    const name = document.createElement("span");
-    name.className = "log-row__name ellipsis";
-    name.textContent = body;
-    name.title = body;
-    const meta = document.createElement("span");
-    meta.className = "log-row__meta ellipsis";
-    let metaText = (time ? time + " · " : "") + (waiting ? "waiting for you" : kind.label);
-    if (entry.balanceBefore && entry.balanceAfter) metaText += ` · RM ${entry.balanceBefore} → RM ${entry.balanceAfter}`;
-    meta.textContent = metaText;
-    main.append(name, meta);
-    row.append(circle, main);
-    // Recorded entries deep-link to the matching transaction row in the Ledger tab.
-    if (entry.txId) {
-      row.title = "View this transaction in the Ledger tab";
-      const chev = document.createElement("span");
-      chev.className = "log-row__chev";
-      chev.setAttribute("aria-hidden", "true");
-      chev.innerHTML = ico("chevron-right");
-      row.append(chev);
-      row.addEventListener("click", () => jumpToTransaction(entry.txId).catch(() => {}));
-    }
-    log.append(row);
-  }
-  lastLogLength = entries.length;
-  freshTxId = null;
 }
 
 /** Deep-link: reuse the app's own transaction reveal; a 404 means the entry belongs to another persona. */
@@ -3769,7 +4916,7 @@ async function jumpToTransaction(txId) {
     if (e.status !== 404) throw e; // real failure: let the normal error banner speak
     // A 404 means the transaction lives in a different demo persona's directory.
     hideExceptionBanner();
-    const log = $("director-log");
+    const log = $("director-history");
     const note = document.createElement("p");
     note.className = "demo-muted-line";
     note.textContent = "That transaction belongs to another persona's demo. Switch back to that persona to view it.";
@@ -3780,31 +4927,15 @@ async function jumpToTransaction(txId) {
   await revealTransaction(txId);
 }
 
-function renderDirectorPending(pending) {
-  const box = $("director-pending");
-  box.classList.toggle("hidden", !pending);
-  if (!pending) return;
-  const text = $("director-pending-text");
-  text.textContent = "";
-  const lead = document.createElement("strong");
-  lead.className = "director-pending__lead";
-  lead.textContent = "Waiting for you";
-  const amount = Number.isFinite(Number(pending.amount)) ? fmtRM(pending.amount) : `RM${pending.amount}`;
-  text.append(lead, ` · ${pending.label} ${amount}`);
-  const note = document.createElement("span");
-  note.className = "muted";
-  note.textContent = " · not recorded yet";
-  text.append(note);
-}
-
 async function directorAction(body) {
   try {
     await api("POST", "/api/system/personas/director", body);
     hideExceptionBanner();
     await refreshAll();
+    directorJustRefreshed = true;
     await refreshDirector();
   } catch (e) {
-    refreshDirector(); // a rejected event (422) still appears in the log; the banner stays as api() set it
+    refreshDirector(); // a refused event (422) still appears in History; the banner stays as api() set it
   }
 }
 
@@ -3815,25 +4946,16 @@ $("btn-director-autoplay").addEventListener("click", () => {
 $("btn-director-random").addEventListener("click", () => {
   directorAction({action: "randomize", on: $("btn-director-random").getAttribute("aria-pressed") !== "true"});
 });
-$("btn-director-approve").addEventListener("click", async () => {
-  try {
-    await api("POST", "/api/system/personas/director/approve", {});
-    hideExceptionBanner();
-    await refreshAll();
-    await refreshDirector();
-  } catch (e) { /* banner already shown by api() */ }
-  $("btn-director-next").focus();
-});
-$("btn-director-reject").addEventListener("click", async () => {
-  try {
-    await api("POST", "/api/system/personas/director/reject", {});
-    hideExceptionBanner();
-    await refreshDirector();
-  } catch (e) { /* banner already shown by api() */ }
-  $("btn-director-next").focus();
-});
 
-setInterval(() => { if (personaActive) refreshDirector(); }, 5000);
+function scheduleDirectorPoll() {
+  setTimeout(async () => {
+    if (personaActive) {
+      try { await Promise.race([refreshDirector(), new Promise(r => setTimeout(r, 10000))]); } catch (_) {}
+    }
+    scheduleDirectorPoll();
+  }, directorPlaying ? 2000 : 5000);
+}
+scheduleDirectorPoll();
 refreshPersonas();
 
 $("btn-first-account").addEventListener("click", () => {

@@ -22,7 +22,7 @@ public final class Payee implements FinanceRecord {
         return switch (proxyType) {
             case "MOBILE" -> "^01[0-9]{8,9}$";
             case "NRIC" -> "^[0-9]{12}$";
-            default -> "^[0-9]{8,16}$";
+            default -> "^[0-9]{5,20}$";
         };
     }
 
