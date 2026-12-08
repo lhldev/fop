@@ -189,13 +189,13 @@
           <div id="recent-list"><p class="muted">Loading…</p></div>
         </section>
 
-        <section class="panel" aria-labelledby="budgets-heading">
+        <section class="panel budgets-panel" aria-labelledby="budgets-heading">
           <div class="panel-head">
             <h2 id="budgets-heading" class="h2">Budgets</h2>
             <span class="muted num" id="budgets-days-left"></span>
           </div>
           <div id="spending-error" class="notice-bar hidden" role="status"><span>Spending unavailable</span> <button id="retry-spending" class="btn btn--ghost" type="button">Retry</button></div>
-          <div id="gauges" class="budget-stack"></div>
+          <div id="gauges" class="budget-stack" tabindex="0" role="region" aria-labelledby="budgets-heading"></div>
           <div class="budget-quiet">
             <span id="budget-quiet-slot"></span>
             <button id="btn-budget-shortcut" class="section-link" type="button">Edit budgets &rsaquo;</button>

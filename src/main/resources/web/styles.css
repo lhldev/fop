@@ -503,7 +503,7 @@ body > .exc-banner { padding-inline: var(--page-inline); }
 }
 .empty-box h3, .empty-box p { margin: 0; }
 
-.lower-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.lower-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: stretch; }
 
 .day-group + .day-group { margin-top: 14px; }
 .day-header { font-size: 13px; font-weight: 500; color: var(--muted); padding-bottom: 6px; border-bottom: .5px solid var(--hairline); }
@@ -545,6 +545,14 @@ body > .exc-banner { padding-inline: var(--page-inline); }
   margin-top: 14px; padding-top: 12px; border-top: .5px solid var(--hairline); font-size: 15px;
   display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap;
 }
+/* Desktop: the transactions panel sets the row height; budgets fill it and scroll inside. */
+.budgets-panel { display: flex; flex-direction: column; contain: size; min-height: 320px; }
+.budgets-panel .budget-stack {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  padding-right: 4px; margin-right: -4px;
+}
+.budgets-panel .budget-stack > * { flex-shrink: 0; }
+.budgets-panel .budget-quiet { flex-shrink: 0; }
 .notice-bar {
   display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
   padding: 10px 12px; margin-bottom: 12px; background: var(--danger-bg); border: .5px solid #E8C7C1; border-radius: 8px;
@@ -1391,6 +1399,8 @@ button.log-row:hover { background: #F1EFEA; }
   }
   .accounts-grid .bank-card { flex: 0 0 82%; scroll-snap-align: start; }
   .lower-grid, .insights-grid, .ledger-layout { grid-template-columns: minmax(0, 1fr); }
+  .budgets-panel { contain: none; min-height: 0; }
+  .budgets-panel .budget-stack { overflow-y: visible; padding-right: 0; margin-right: 0; }
   .tx-toolbar { flex-wrap: wrap; }
   .tx-toolbar .btn { flex: 1; }
 
