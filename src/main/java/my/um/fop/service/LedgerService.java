@@ -16,6 +16,7 @@ import my.um.fop.exception.CorruptedDataFileException;
 import my.um.fop.exception.FinanceException;
 import my.um.fop.model.Account;
 import my.um.fop.model.Budget;
+import my.um.fop.model.Bill;
 import my.um.fop.model.FinanceFields;
 import my.um.fop.model.Loan;
 import my.um.fop.model.Payee;
@@ -195,6 +196,7 @@ public final class LedgerService {
             case "loans" -> state.loans.toJson();
             case "payees" -> state.payees.toJson();
             case "summary" -> new AnalyticsService(state).summary();
+            case "bills" -> new BillSchedule(state).json(YearMonth.from(BillSchedule.today()));
             default -> throw new IllegalArgumentException("Unknown financial table.");
         };
     }
@@ -425,6 +427,24 @@ public final class LedgerService {
         Transaction alertTx = null;
         String result;
         switch (operation) {
+            case "createBill", "updateBill" -> {
+                boolean monthly = switch (FinanceFields.required(fields.get("recurrence"), "recurrence")) {
+                    case "MONTHLY" -> true;
+                    case "ONCE" -> false;
+                    default -> throw new IllegalArgumentException("Choose one-time or monthly recurrence.");
+                };
+                if (id != null) draft.bills.require(id);
+                Bill bill = Bill.create(id == null ? idOrNew(null) : id, fields.get("name"), monthly,
+                    fields.get("amount"), fields.get("dueDate"));
+                if (id == null) draft.bills.add(bill);
+                else draft.bills.replace(draft.bills.indexOf(id), bill);
+                result = bill.toJson();
+            }
+            case "deleteBill" -> {
+                draft.bills.remove(id);
+                new BillSchedule(draft).unlinkPayments(id, null);
+                result = deleted(id);
+            }
             case "createAccount" -> {
                 Account a = Account.create(fields.get("type"), fields.get("id"), fields.get("name"), fields.get("balance"), fields.get("extraField"));
                 draft.addAccount(a);
@@ -473,6 +493,7 @@ public final class LedgerService {
                 }
                 tx.reverseFromAccount(draft.accounts.require(tx.accountId), destination(draft, tx));
                 draft.transactions.remove(id);
+                new BillSchedule(draft).unlinkPayments(null, id);
                 result = deleted(id);
             }
             case "sync" -> {
@@ -556,6 +577,12 @@ public final class LedgerService {
                 alertTx = tx;
                 alertBefore = categoryMonthSpend(state, tx.category, YearMonth.from(tx.date));
                 post(draft, tx, fields.allowOverBudget());
+                String scheduledBillId = fields.get("scheduledBillId");
+                String scheduledDueDate = fields.get("scheduledDueDate");
+                if (scheduledBillId != null || scheduledDueDate != null) {
+                    new BillSchedule(draft).linkPayment(FinanceFields.id(scheduledBillId),
+                        FinanceFields.required(scheduledDueDate, "scheduledDueDate"), tx.id, tx.amount);
+                }
                 result = pair(tx, account);
             }
             case "addPayee" -> {

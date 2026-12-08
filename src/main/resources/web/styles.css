@@ -398,6 +398,23 @@ body > .exc-banner { padding-inline: var(--page-inline); }
 .nw-panel { padding: 30px 32px; }
 .nw-eyebrow { font-size: 13px; letter-spacing: 1.4px; font-weight: 600; color: var(--brass-text-light); text-transform: uppercase; }
 .nw-asof { font-size: 14px; color: var(--muted); }
+.nw-daily-spend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--hairline);
+  color: var(--muted);
+  font-size: 14px;
+}
+.nw-daily-spend strong { color: var(--ink); font-size: 20px; }
+.nw-daily-spend small { flex-basis: 100%; font-size: 13px; }
+.nw-daily-spend__top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; width: 100%; }
+.bills-link { display: inline-flex; align-items: center; gap: 7px; padding: 2px 0; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 14px; text-decoration: underline; text-decoration-color: #B9B2A4; text-underline-offset: 3px; cursor: pointer; white-space: nowrap; }
+.bills-link:hover { color: var(--ink); text-decoration-color: var(--brass-rule); }
+.bills-link__count { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 999px; background: #ECE8DE; color: var(--ink); font-size: 12px; font-weight: 600; text-decoration: none; }
 .nw-figure { margin: 14px 0 20px; line-height: 1.1; letter-spacing: -.3px; overflow-wrap: anywhere; }
 .nw-whole { font-size: 72px; font-weight: 500; color: var(--ink); }
 .nw-cents { font-size: 40px; font-weight: 400; color: var(--muted); }
@@ -633,6 +650,61 @@ body > .exc-banner { padding-inline: var(--page-inline); }
 .type-EXPENSE, .status-REJECTED { background: var(--danger-bg); color: var(--danger); }
 .status-PENDING { background: var(--unusual-bg); color: var(--unusual-fg); }
 .payee-id-cell { max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------- Bills dialog ---------- */
+#bills-dialog {
+  position: fixed; inset: 0 0 0 auto; margin: 0; padding: 0; width: min(500px, 100%); height: 100dvh; max-height: none;
+  border: 0; background: transparent; color: var(--ink); box-shadow: -16px 0 52px rgba(22, 35, 58, .2);
+}
+#bills-dialog[open] { display: flex; }
+#bills-dialog::backdrop { background: rgba(22, 35, 58, .46); }
+.bills-sheet { display: flex; flex-direction: column; width: 100%; height: 100%; min-height: 0; overflow: hidden; background: var(--ground); border-left: 1px solid var(--hairline); }
+.bills-sheet__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; padding: 24px 26px 18px; background: var(--panel); border-bottom: 1px solid var(--hairline); }
+.bills-eyebrow { margin: 0 0 4px; color: var(--brass-text-light); font-size: 12px; letter-spacing: 1.1px; font-weight: 700; text-transform: uppercase; }
+.bills-sheet__head h2 { margin: 0; font-size: 27px; line-height: 1.1; }
+.bills-sub { margin: 6px 0 0; color: var(--muted); font-size: 14px; }
+.bills-close { display: inline-grid; place-items: center; flex: 0 0 auto; width: 40px; height: 40px; border: 1px solid var(--control-border); border-radius: 50%; background: #fff; color: var(--ink); font: inherit; font-size: 22px; line-height: 1; cursor: pointer; }
+.bills-sheet__body { flex: 1; min-height: 0; overflow-y: auto; padding: 20px 26px 24px; }
+.bills-total { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 16px; border: 1px solid var(--hairline); border-radius: 12px; background: var(--panel); }
+.bills-total > div { display: grid; gap: 2px; color: var(--muted); font-size: 14px; }
+.bills-total small { color: var(--muted); font-size: 12px; }
+.bills-total strong { flex: 0 0 auto; font-size: 24px; font-weight: 600; }
+.bills-section { margin-top: 20px; }
+.bills-section__head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 9px; }
+.bills-section__head h3 { margin: 0; font-size: 17px; font-weight: 600; }
+.bills-list { display: grid; gap: 9px; }
+.bills-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; padding: 13px 14px; border: 1px solid var(--hairline); border-radius: 11px; background: var(--panel); }
+.bills-row__main { min-width: 0; }
+.bills-row__name { display: block; color: var(--ink); font-size: 17px; font-weight: 600; line-height: 1.2; overflow-wrap: anywhere; }
+.bills-row__meta { display: flex; flex-wrap: wrap; gap: 4px 8px; margin-top: 5px; color: var(--muted); font-size: 13px; }
+.bills-row__amount { display: block; color: var(--ink); font-size: 17px; font-weight: 600; text-align: right; white-space: nowrap; }
+.bills-row__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin-top: 8px; }
+.bills-row__actions .btn { min-height: 34px; height: 34px; padding-inline: 10px; font-size: 14px; }
+.bills-row__actions .btn--danger-quiet { color: var(--danger); border-color: #E3B8B0; }
+.bills-row--schedule { align-items: center; }
+.bills-schedules { padding-top: 18px; border-top: 1px solid var(--hairline); }
+.bills-empty { margin: 0; padding: 14px; border: 1px dashed var(--control-border); border-radius: 10px; color: var(--muted); font-size: 14px; }
+.bills-sheet__foot { padding: 15px 26px max(15px, env(safe-area-inset-bottom)); border-top: 1px solid var(--hairline); background: var(--panel); }
+.bills-sheet__foot .btn { width: 100%; }
+.bills-back { display: inline-flex; align-items: center; gap: 6px; margin: 0 0 15px; padding: 0; border: 0; background: transparent; color: var(--muted); font: inherit; cursor: pointer; }
+.bills-back:hover { color: var(--ink); }
+.bills-form-title { margin: 0 0 4px; font-size: 22px; }
+.bills-form-sub { margin: 0 0 18px; color: var(--muted); font-size: 14px; }
+.bills-form { display: grid; gap: 14px; }
+.bills-form label { display: grid; gap: 6px; font-size: 14px; }
+.bills-form input, .bills-form select { width: 100%; }
+.bills-form__row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.bills-form-error { margin: 0; color: var(--danger); font-size: 14px; }
+.bills-form-error:empty { display: none; }
+.bills-form__actions { display: flex; flex-wrap: wrap; gap: 9px; padding-top: 3px; }
+.bills-form__actions .btn { flex: 1 1 135px; }
+.bill-scheduled-context { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border: 1px solid var(--unusual-border); border-radius: 9px; background: var(--unusual-bg); color: var(--unusual-fg); font-size: 14px; }
+.bill-scheduled-context span { min-width: 0; }
+.bill-scheduled-context strong { font-weight: 600; }
+.bill-scheduled-context small { display: block; margin-top: 2px; font-size: 12px; }
+.bill-scheduled-clear { flex: 0 0 auto; padding: 4px 0; border: 0; background: transparent; color: inherit; font: inherit; font-size: 13px; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.bill-scheduled-amount-help { margin: -6px 0 0; color: var(--muted); font-size: 12px; }
+.bill-scheduled-amount-help[hidden] { display: none; }
 
 /* ---------- Receipt dialog ---------- */
 #receipt {
@@ -1416,6 +1488,13 @@ button.log-row:hover { background: #F1EFEA; }
   .data-table td.row-actions { justify-content: flex-start; gap: 8px; margin-top: 4px; padding-top: 10px; border-top: .5px solid var(--hairline); text-align: left; }
   .data-table td.empty-cell { display: block; text-align: center; border-top: 0; margin: 0; }
 
+  #bills-dialog { inset: auto 0 0; margin: auto 0 0; width: 100%; height: min(90dvh, 760px); border-radius: 18px 18px 0 0; box-shadow: 0 -16px 52px rgba(22, 35, 58, .2); }
+  .bills-sheet { border: 0; border-top: 1px solid var(--hairline); border-radius: 18px 18px 0 0; }
+  .bills-sheet__head { padding: 18px 18px 14px; }
+  .bills-sheet__body { padding: 16px 18px 20px; }
+  .bills-sheet__foot { padding: 13px 18px max(13px, env(safe-area-inset-bottom)); }
+  .bills-row { padding: 12px; }
+  .bills-form__row { grid-template-columns: minmax(0, 1fr); }
   #receipt { inset: 0; margin: 0; width: 100%; max-width: 100%; height: 100dvh; max-height: 100dvh; border-radius: 0; border: 0; }
   .receipt-fields { grid-template-columns: minmax(0, 1fr); }
   .receipt-header { padding: 16px 16px 8px; }

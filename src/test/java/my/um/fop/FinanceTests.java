@@ -5,6 +5,10 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.time.YearMonth;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.Locale;
 import my.um.fop.exception.BudgetLimitExceededException;
 import my.um.fop.exception.CorruptedDataFileException;
@@ -72,6 +76,46 @@ final class FinanceTests {
         checkFixedLocale();
         checkMonthView();
         checkSameDateEntryOrder();
+        checkScheduledBills();
+    }
+
+    private static void checkScheduledBills() throws IOException {
+        File dir = Files.createTempDirectory("fop-bill-schedules-").toFile();
+        try {
+            LedgerService ledger = new LedgerService(dir);
+            account(ledger, "STUDENT_EWALLET", "wallet", "100.00");
+            LocalDate today = LocalDate.now(ZoneId.of("Asia/Kuala_Lumpur"));
+            YearMonth month = YearMonth.from(today);
+            String dueDate = month.atEndOfMonth().toString();
+            FinanceInput schedule = new FinanceInput("{\"name\":\"Internet\",\"amount\":\"40.00\",\"recurrence\":\"MONTHLY\",\"dueDate\":\"" + dueDate + "\"}");
+            String billId = new FinanceInput(ledger.edit("createBill", null, schedule)).get("id");
+            assert ledger.list("bills").contains("\"unpaidTotal\":\"40.00\"");
+            assert ledger.list("bills").contains(month.plusMonths(1).atDay(Math.min(month.lengthOfMonth(),
+                month.plusMonths(1).lengthOfMonth())).toString());
+            BigDecimal days = BigDecimal.valueOf(month.lengthOfMonth() - today.getDayOfMonth() + 1);
+            String daily = new BigDecimal("60").divide(days, 2, RoundingMode.DOWN).toPlainString();
+            assert ledger.summary("").contains("\"safeToSpendPerDay\":\"" + daily + "\"");
+
+            String paymentFields = "\"accountId\":\"wallet\",\"biller\":\"UNIFI\",\"billAccountNo\":\"123456\","
+                + "\"scheduledBillId\":\"" + billId + "\",\"scheduledDueDate\":\"" + dueDate + "\"";
+            ledger.edit("payBill", null, new FinanceInput("{\"id\":\"partial\",\"amount\":\"15.00\"," + paymentFields + "}"));
+            ledger = new LedgerService(dir);
+            assert ledger.list("bills").contains("\"unpaidTotal\":\"25.00\"");
+            assert ledger.summary("").contains("\"safeToSpendPerDay\":\"" + daily + "\"");
+            try {
+                ledger.edit("payBill", null, new FinanceInput("{\"amount\":\"26.00\"," + paymentFields + "}"));
+                throw new AssertionError("A scheduled bill must reject payments above its outstanding amount.");
+            } catch (FinanceException expected) {
+                assert expected.status == 409;
+            }
+            assert ledger.find("accounts", "wallet").contains("\"balance\":\"85.00\"");
+            ledger.edit("deleteTransaction", "partial", null);
+            assert ledger.list("bills").contains("\"unpaidTotal\":\"40.00\"");
+            ledger.edit("deleteBill", billId, null);
+            assert new LedgerService(dir).list("bills").contains("\"bills\":[]");
+        } finally {
+            deleteTree(dir);
+        }
     }
 
     private static void checkSameDateEntryOrder() throws IOException {

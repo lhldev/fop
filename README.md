@@ -118,6 +118,8 @@ transaction effects (balances are stored post-transaction).
 | `data/accounts.txt` (5) | `ACCOUNT_TYPE\|ID\|NAME\|BALANCE_MYR\|EXTRA_FIELD` | `SAVINGS\|ACC-001\|Maybank Student Savings\|1250.00\|20.00` |
 | `data/transactions.txt` (9) | `TX_TYPE\|ID\|ACCOUNT_ID\|CATEGORY\|AMOUNT_MYR\|DATE_ISO\|DESCRIPTION\|FLAGGED\|EXTRA_FIELD` | `EXPENSE\|TX-101\|ACC-001\|Food & Dining\|12.50\|2026-03-15\|Nasi Kandar Pelita\|false\|DuitNow QR` |
 | `data/budgets.txt` (6) | `BUDGET\|ID\|CATEGORY\|MONTHLY_LIMIT_MYR\|ALERT_THRESHOLD_PCT\|MONTH_YYYY_MM` | `BUDGET\|BDG-01\|Food & Dining\|450.00\|80\|2026-03` |
+| `data/bills.txt` (8) | `BILL\|ID\|NAME\|MONTHLY\|AMOUNT_MYR\|DUE_DATE\|SCHEDULED_DAY\|LAST_MONTH` | `BILL\|B-01\|Internet\|true\|69.00\|2026-12-15\|15\|` |
+| `data/payments.txt` (6) | `PAYMENT\|ID\|BILL_ID\|OCCURRENCE_MONTH\|TRANSACTION_ID\|AMOUNT_MYR` | `PAYMENT\|TX-102\|B-01\|2026-12\|TX-102\|69.00` |
 | `data/loans.txt` (10) | `LOAN\|ID\|ACCOUNT_ID\|LOAN_TYPE\|PRINCIPAL_MYR\|ANNUAL_RATE_PCT\|TERM_MONTHS\|OUTSTANDING_MYR\|START_DATE\|STATUS` | `LOAN\|L001\|A001\|STUDY\|3000.00\|1.00\|24\|2850.00\|2026-12-03\|ACTIVE` |
 | `data/payees.txt` (6) | `PAYEE\|ID\|NAME\|PROXY_TYPE\|PROXY_VALUE\|BANK_NAME` | `PAYEE\|P001\|Ali bin Abu\|MOBILE\|0123456789\|Maybank` |
 | `data/assistant.txt` | Assistant/persona feed records (survives restarts; see `AssistantService`) | — |
@@ -140,7 +142,8 @@ Custom exceptions return `{ "error": "<SimpleName>", "message": "...", "timestam
 | `GET/POST /api/transactions` (`type`,`accountId`,`category`,`amount`,`date`, optional `allowOverBudget`) · `GET/DELETE /api/transactions/{id}` | Polymorphic expense/income/transfer application & reversal; `BudgetLimitExceededException` unless overridden. |
 | `POST /api/transactions/sync-duitnow` | Import mock DuitNow/TNG feed (deduplicated). |
 | `GET/POST /api/budgets`, `PUT/DELETE /api/budgets/{id}` | Category budgets (limit + alert threshold). |
-| `GET /api/analytics/summary` | Category spending, monthly cashflow, budget burn rates, account distribution, flagged anomalies (>2× category average). |
+| `GET /api/analytics/summary` | Category spending, monthly cashflow, budget burn rates, account distribution, flagged anomalies, and the safe-to-spend estimate after reserves and bills. |
+| `GET/POST /api/bills`, `PUT/DELETE /api/bills/{id}` | Schedule one-time or monthly bills. Use `scheduledBillId` and `scheduledDueDate` on `POST /api/payments/bill` to link a payment. |
 | `GET/POST /api/payees`, `DELETE /api/payees/{id}` · `POST /api/payments/bill` · `POST /api/payments/duitnow` | Payee directory, bill payment, DuitNow transfer. |
 | `GET/POST /api/loans`, `GET /api/loans/{id}`, `POST /api/loans/{id}/pay` | PTPTN-style loan apply/check/repay. |
 | `POST /api/loans/{id}/approve` · `/reject` · `POST /api/interest` | Officer actions — require `Authorization: Bearer <FOP_OFFICER_TOKEN>`. |
