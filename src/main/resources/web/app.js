@@ -382,6 +382,11 @@ function markDest(dest) {
     if (b.dataset.dest === dest) b.setAttribute("aria-current", "page");
     else b.removeAttribute("aria-current");
   });
+  const shownTask = (() => { const t = $("banking-task").value; return t === "payees" ? "duitnow" : t; })();
+  document.querySelectorAll(".side-sublink").forEach((b) => {
+    if (DESTS[dest].tab === "banking" && b.dataset.dest === dest && b.dataset.task === shownTask) b.setAttribute("aria-current", "true");
+    else b.removeAttribute("aria-current");
+  });
   document.querySelectorAll(".tab-btn").forEach((b) => {
     const on = b.dataset.tab === BAR_TAB[dest];
     b.classList.toggle("active", on);
@@ -401,7 +406,7 @@ function markDest(dest) {
     $("accounts-page-title").textContent = dest === "accounts" ? "Accounts" : "Budgets";
     $("accounts-page-sub").textContent = dest === "accounts"
       ? "Open or close accounts and see what each one holds."
-      : "Monthly limits by category, with the alert threshold for each.";
+      : "Monthly limits by category. Each one repeats every month until a newer one for the same category starts.";
   }
   document.title = DESTS[dest].label + " · Campus Ledger";
   try { sessionStorage.setItem("campus-dest", dest); } catch (_) {}
@@ -492,6 +497,7 @@ moreBtn.addEventListener("click", () => {
   menuFocus(1);
 });
 document.querySelectorAll(".side-link").forEach((b) => b.addEventListener("click", () => goTo(b.dataset.dest)));
+document.querySelectorAll(".side-sublink").forEach((b) => b.addEventListener("click", () => { goTo(b.dataset.dest); setBankingTask(b.dataset.task); }));
 document.querySelector(".sidebar__brand").addEventListener("click", (e) => { e.preventDefault(); goTo("overview"); });
 moreBtn.addEventListener("keydown", (event) => {
   if (event.key === "ArrowDown" || event.key === "ArrowUp") {
@@ -2386,6 +2392,7 @@ let connectReturnFocus = null;
 /* Provider logo tile; falls back to the provider's two-letter initials when the image fails. */
 function providerLogo(p, size) {
   const initials = String(p.label || "?").trim().slice(0, 2).toUpperCase();
+  if (!p.logo) return '<span class="prov-logo prov-logo--' + size + '">' + esc(initials) + '</span>';
   return '<span class="prov-logo prov-logo--' + size + '">' +
     '<img src="' + esc(p.logo) + '" alt="" loading="lazy" data-initials="' + esc(initials) + '"></span>';
 }
@@ -2581,6 +2588,7 @@ $("connect-dialog").addEventListener("close", () => {
 async function refreshAccounts() {
   try {
     accountsCache = await api("GET", "/api/accounts");
+    $("side-account-meta").textContent = accountsCache.length + (accountsCache.length === 1 ? " account" : " accounts");
     renderAccountsTable();
     syncAccountSelects();
   } catch (e) { /* banner shown */ }

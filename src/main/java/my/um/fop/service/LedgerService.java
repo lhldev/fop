@@ -246,7 +246,7 @@ public final class LedgerService {
         };
     }
 
-    /** Every provider and its link rows, in connector-directory order (MAYBANK, CIMB, TNG, BOOST). */
+    /** Every provider and its link rows, in connector-directory order (13 connectors). */
     public synchronized String providers() throws IOException {
         ready();
         return providersJson(state);
@@ -786,6 +786,16 @@ public final class LedgerService {
                 }
                 for (int k = 0; k < c.accounts().length; k++) {
                     ConnectorAccount a = c.accounts()[k];
+                    int byRef = -1;
+                    for (int j = 0; j < draft.links.size(); j++) {
+                        ProviderLink l = draft.links.at(j);
+                        if (l.provider.equals(c.code()) && l.remoteRef.equals(a.remoteRef)) { byRef = j; break; }
+                    }
+                    if (byRef >= 0) {
+                        ProviderLink l = draft.links.at(byRef);
+                        draft.links.replace(byRef, l.with(l.lastSynced, "CONNECTED", now()));
+                        continue;
+                    }
                     int idx = draft.links.indexOf(a.accountId);
                     if (idx >= 0) {
                         ProviderLink link = draft.links.at(idx);

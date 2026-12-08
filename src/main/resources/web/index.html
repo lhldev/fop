@@ -73,19 +73,36 @@
     </span>
     <ul class="sidebar__list">
       <li><button type="button" class="side-link" data-dest="overview"><svg class="i" aria-hidden="true"><use href="icons.svg#i-home"/></svg><span>Overview</span></button></li>
-      <li><button type="button" class="side-link" data-dest="transactions"><svg class="i" aria-hidden="true"><use href="icons.svg#i-receipt"/></svg><span>Transactions</span></button></li>
-      <li><button type="button" class="side-link" data-dest="accounts"><svg class="i" aria-hidden="true"><use href="icons.svg#i-wallet"/></svg><span>Accounts</span></button></li>
-      <li><button type="button" class="side-link" data-dest="payments"><svg class="i" aria-hidden="true"><use href="icons.svg#i-send"/></svg><span>Payments</span></button></li>
       <li><button type="button" class="side-link" data-dest="budgets"><svg class="i" aria-hidden="true"><use href="icons.svg#i-target"/></svg><span>Budgets</span></button></li>
       <li><button type="button" class="side-link" data-dest="insights"><svg class="i" aria-hidden="true"><use href="icons.svg#i-chart"/></svg><span>Insights</span></button></li>
     </ul>
     <ul class="sidebar__list sidebar__list--secondary">
-      <li><button type="button" class="side-link" data-dest="loans"><svg class="i" aria-hidden="true"><use href="icons.svg#i-building-bank"/></svg><span>Loans</span></button></li>
+      <li><button type="button" class="side-link" data-dest="transactions"><svg class="i" aria-hidden="true"><use href="icons.svg#i-receipt"/></svg><span>Transactions</span></button></li>
+    </ul>
+    <ul class="sidebar__list sidebar__list--secondary">
+      <li><button type="button" class="side-link" data-dest="payments"><svg class="i" aria-hidden="true"><use href="icons.svg#i-send"/></svg><span>Payments</span></button>
+        <ul class="side-sub" aria-label="Payments tasks">
+          <li><button type="button" class="side-sublink" data-dest="payments" data-task="cash"><svg class="i" aria-hidden="true"><use href="icons.svg#i-cash"/></svg><span>Deposit/withdraw</span></button></li>
+          <li><button type="button" class="side-sublink" data-dest="payments" data-task="bills"><svg class="i" aria-hidden="true"><use href="icons.svg#i-receipt"/></svg><span>Pay a bill</span></button></li>
+          <li><button type="button" class="side-sublink" data-dest="payments" data-task="duitnow"><svg class="i" aria-hidden="true"><use href="icons.svg#i-send"/></svg><span>DuitNow</span></button></li>
+        </ul></li>
+      <li><button type="button" class="side-link" data-dest="loans"><svg class="i" aria-hidden="true"><use href="icons.svg#i-building-bank"/></svg><span>Loans</span></button>
+        <ul class="side-sub" aria-label="Loan tasks">
+          <li><button type="button" class="side-sublink" data-dest="loans" data-task="loans"><svg class="i" aria-hidden="true"><use href="icons.svg#i-building-bank"/></svg><span>My loans</span></button></li>
+          <li><button type="button" class="side-sublink" data-dest="loans" data-task="loanpay"><svg class="i" aria-hidden="true"><use href="icons.svg#i-coin"/></svg><span>Pay instalment</span></button></li>
+        </ul></li>
     </ul>
     <ul class="sidebar__list sidebar__list--utility">
       <li><button type="button" class="side-link" data-dest="officer"><svg class="i" aria-hidden="true"><use href="icons.svg#i-lock"/></svg><span>Bank officer</span></button></li>
       <li><button type="button" class="side-link" data-dest="demos"><svg class="i" aria-hidden="true"><use href="icons.svg#i-users"/></svg><span>Demo tools</span></button></li>
     </ul>
+    <div class="sidebar__account">
+      <button type="button" class="side-link side-account" data-dest="accounts">
+        <span class="side-account__avatar" aria-hidden="true"><svg class="i"><use href="icons.svg#i-wallet"/></svg></span>
+        <span class="side-account__text"><span class="side-account__name">Accounts</span><span class="side-account__meta" id="side-account-meta"></span></span>
+        <svg class="i side-account__chev" aria-hidden="true"><use href="icons.svg#i-chevron-right"/></svg>
+      </button>
+    </div>
   </nav>
   <main id="workspaces" class="app-main" tabindex="-1">
     <!-- ============ Exception banner (class, HTTP status, message) ============ -->
@@ -353,7 +370,7 @@
             </div>
             <div class="table-wrap">
               <table class="data-table">
-                <thead><tr><th>ID</th><th>Category</th><th>Limit RM</th><th>Alert %</th><th>Month</th><th></th></tr></thead>
+                <thead><tr><th>ID</th><th>Category</th><th>Limit RM</th><th>Alert %</th><th>Starts</th><th></th></tr></thead>
                 <tbody id="budgets-tbody"><tr><td colspan="6" class="empty-cell">Loading…</td></tr></tbody>
               </table>
             </div>
@@ -365,7 +382,7 @@
                 <label>Category <input name="category" required placeholder="Food"></label>
                 <label>Monthly Limit (RM) <input name="monthlyLimit" type="number" step="0.01" min="0.01" required placeholder="0.00"></label>
                 <label>Alert Threshold (%) <input name="alertThresholdPct" type="number" step="1" min="1" max="100" required placeholder="80"></label>
-                <label>Month (YYYY-MM) <input name="month" required pattern="\d{4}-\d{2}" placeholder="2026-12"></label>
+                <label>Starts (YYYY-MM) <input name="month" required pattern="\d{4}-\d{2}" placeholder="2026-12"></label>
               </div>
               <div class="form-actions">
                 <button type="button" class="btn btn--ghost" id="budget-form-cancel">Cancel</button>
@@ -809,14 +826,14 @@
 </div>
 <div class="form-actions"><button type="button" id="receipt-cancel" class="btn btn--ghost">Cancel</button><button type="submit" id="save-expense" class="btn btn--brass">Save expense</button></div>
 </form></dialog>
-</main>
-</div>
 
 <!-- ============ Footer: persistence bar ============ -->
 <footer class="persist" id="persistence-bar">
   <p class="persist__info"><span id="persistence-status-text">Persistence: loading…</span> <span class="muted">· Campus Ledger · Universiti Malaya · WIX1002 Track 8</span></p>
   <button id="btn-reload-data" class="persist__reload" type="button" title="POST /api/system/reload"><svg class="i" aria-hidden="true"><use href="icons.svg#i-refresh"/></svg>Reload from files</button>
 </footer>
+</main>
+</div>
 
 <!-- ============ Assistant launcher ============ -->
 <div class="assistant-launcher">
