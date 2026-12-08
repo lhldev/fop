@@ -336,6 +336,7 @@ async function fillExpense(page, amount, description) {
     assert.deepEqual(await page.locator('#sidebar .side-link').evaluateAll(btns => btns.map(b => b.dataset.dest)),
       ['overview','budgets','insights','transactions','payments','loans','officer','demos','accounts']);
     await go(page, 'overview');
+    await page.waitForFunction(() => ![...document.querySelectorAll('.side-sublink')].some(b => getComputedStyle(b).visibility === 'visible'), null, {timeout: 2000});
     assert.equal(await page.locator('.side-sublink:visible').count(), 0, 'No sub-items expanded on Overview');
     for (const width of [1440, 1024, 820, 768, 390, 320]) {
       await page.setViewportSize({width, height:900});
