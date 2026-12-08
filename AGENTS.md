@@ -39,6 +39,8 @@ fop/
 │   ├── budgets.txt
 │   ├── loans.txt                    # LOAN records (Loan model)
 │   ├── payees.txt                   # PAYEE records (Payee model, DuitNow transfer targets)
+│   ├── bills.txt                    # One-time and monthly bill schedules
+│   ├── payments.txt                 # Ledger expenses allocated to scheduled bill occurrences
 │   ├── assistant.txt                # Assistant alert feed (ALERT|ID|CREATED_AT|KIND|TITLE|BODY|TRANSACTION_ID|DATA|READ|DISMISSED)
 │   ├── ai_log.txt                   # AI reply audit log: TIMESTAMP|MODEL|PROMPT|REPLY
 │   ├── personas/                    # Per-persona data directories (e.g. shopee-seller) for demo data switching
@@ -153,6 +155,8 @@ Place all custom exceptions in `my.um.fop.exception` with class-level Javadoc do
   - `data/budgets.txt` (6 cols): `BUDGET|ID|CATEGORY|MONTHLY_LIMIT_MYR|ALERT_THRESHOLD_PCT|MONTH_YYYY_MM`
   - `data/loans.txt` (10 cols): `LOAN|ID|ACCOUNT_ID|LOAN_TYPE|PRINCIPAL_MYR|INTEREST_RATE_PCT|TERM_MONTHS|TOTAL_PAYABLE_MYR|START_DATE|STATUS`
   - `data/payees.txt` (6 cols): `PAYEE|ID|NAME|PAYEE_TYPE|ACCOUNT_NUMBER|BANK`
+  - `data/bills.txt` (8 cols): `BILL|ID|NAME|MONTHLY|AMOUNT_MYR|DUE_DATE|SCHEDULED_DAY|LAST_MONTH`. Preserve the empty final column for an open-ended schedule.
+  - `data/payments.txt` (6 cols): `PAYMENT|ID|BILL_ID|OCCURRENCE_MONTH|TRANSACTION_ID|AMOUNT_MYR`.
   - `data/assistant.txt` (10 cols): `ALERT|ID|CREATED_AT|KIND|TITLE|BODY|TRANSACTION_ID|DATA|READ|DISMISSED`
   - `data/ai_log.txt` (4 cols, append-only): `TIMESTAMP|MODEL|PROMPT|REPLY` — one audit line per successful AI reply (`PiHarnessService.appendAiLog`). Monthly statements are written to `data/reports/`.
 - **Startup & Reload Rule (No Balance Double-Counting):** Loading `data/transactions.txt` at startup or via `POST /api/system/reload` **only reconstructs `Transaction[]`** and never re-invokes `applyToAccount()`, because `data/accounts.txt` already stores post-transaction balances.
