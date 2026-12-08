@@ -3139,7 +3139,9 @@ function dnFocusStep(step) {
     : step === "bank" ? $("dn-bank-q")
     : step === "recipient" ? $("dn-number")
     : $("duitnow-amount");
-  if (first) first.focus();
+  if (first) first.focus({ preventScroll: true });
+  const vp = form.querySelector(".dn-viewport");
+  if (vp) { vp.scrollLeft = 0; vp.scrollTop = 0; }
 }
 
 async function ensureDnBanks() {
@@ -3235,8 +3237,8 @@ function dnPickType(type) {
   dnRenderBankChip();
   dnSyncNumberHints();
   dnSetNumber(dnDigits());
-  dnGo(type === "ACCOUNT" ? "bank" : "recipient", { focus: true, animate: true });
   if (type === "ACCOUNT") ensureDnBanks();
+  dnGo(type === "ACCOUNT" ? "bank" : "recipient", { focus: true, animate: true });
 }
 
 async function dnPickPayee(id) {
