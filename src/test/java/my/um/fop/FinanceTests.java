@@ -433,6 +433,39 @@ final class FinanceTests {
                     assert lo >= 1 && hi >= lo : "Bad length spec " + spec;
                 }
             }
+            // A1/A3: every bank exposes a bundled logo path ("" when none), aligned with NAMES by index.
+            int maybankIdx = -1;
+            int logoCount = 0;
+            for (int i = 0; i < my.um.fop.service.DuitNowDirectory.bankCount(); i++) {
+                String logo = my.um.fop.service.DuitNowDirectory.bankLogo(i);
+                assert logo != null : "Null logo at index " + i;
+                if (!logo.isEmpty()) {
+                    logoCount++;
+                    assert logo.startsWith("banks/") : "Logo outside banks/: " + logo;
+                    assert logo.indexOf("..") < 0 : "Logo path traversal: " + logo;
+                    assert logo.endsWith(".png") || logo.endsWith(".ico") || logo.endsWith(".svg")
+                        || logo.endsWith(".jpg") || logo.endsWith(".webp") : "Logo extension unsupported: " + logo;
+                    assert new java.io.File("src/main/resources/web/" + logo).isFile() : "Logo file missing: " + logo;
+                }
+                if ("Maybank".equals(my.um.fop.service.DuitNowDirectory.bankName(i))) maybankIdx = i;
+            }
+            assert logoCount == 41 : "Expected 41 bundled logos but found " + logoCount;
+            assert maybankIdx >= 0 : "Maybank not found in directory";
+            assert "banks/maybank.ico".equals(my.um.fop.service.DuitNowDirectory.bankLogo(maybankIdx))
+                : "Maybank logo wrong";
+            String banksJson = my.um.fop.service.DuitNowDirectory.banksJson();
+            int maybankNameAt = banksJson.indexOf("\"name\":\"Maybank\"");
+            assert maybankNameAt >= 0 : "banksJson missing Maybank";
+            int maybankLogoAt = banksJson.indexOf("\"logo\":\"banks/maybank.ico\"", maybankNameAt);
+            int nextNameAt = banksJson.indexOf("\"name\":", maybankNameAt + 1);
+            assert maybankLogoAt >= 0 && (nextNameAt < 0 || maybankLogoAt < nextNameAt)
+                : "Maybank logo not in the same bank object";
+            int logoKeyCount = 0;
+            for (int at = banksJson.indexOf("\"logo\":"); at >= 0; at = banksJson.indexOf("\"logo\":", at + 1)) {
+                logoKeyCount++;
+            }
+            assert logoKeyCount == my.um.fop.service.DuitNowDirectory.bankCount()
+                : "banksJson logo count " + logoKeyCount + " != bank count";
             // A4: addPayee normalises too; a Maybank account with 11 digits is rejected.
             try {
                 ledger.edit("addPayee", null, new FinanceInput(

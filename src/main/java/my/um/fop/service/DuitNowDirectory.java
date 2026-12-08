@@ -17,27 +17,44 @@ public final class DuitNowDirectory {
     /** Bank names, sorted case-insensitively; LENGTHS is aligned by index. */
     private static final String[] NAMES = {
         "AEON Bank", "Affin Bank", "Agrobank", "Al-Rajhi", "Alliance Bank", "AmBank",
-        "Bangkok Bank", "Bank Islam", "Bank Muamalat", "Bank of America", "Bank of China",
-        "Bank Rakyat", "Bank Simpanan Nasional", "BigPay", "BNP Paribas", "Boost Bank",
-        "Boost eWallet", "China Construction Bank", "CIMB Bank", "Citibank", "Deutsche Bank",
+        "Bangkok Bank", "Bank Islam", "Bank Muamalat", "Bank of China",
+        "Bank Rakyat", "Bank Simpanan Nasional", "BigPay", "Boost Bank",
+        "Boost eWallet", "China Construction Bank", "CIMB Bank", "Citibank",
         "Fasspay", "Finexus Cards", "GXBank", "Hong Leong Bank", "HSBC Bank", "ICBC",
-        "Instapay", "JP Morgan", "KAF Digital Bank", "Kuwait Finance House", "Maybank",
+        "Instapay", "KAF Digital Bank", "Kuwait Finance House", "Maybank",
         "MBSB Bank", "MCash", "Merchantrade", "Mizuho Bank", "MUFG Bank", "OCBC Bank",
         "Public Bank", "RHB Bank", "Ryt Bank", "Setel", "Standard Chartered", "Sumitomo Mitsui",
         "TNG eWallet", "UOB", "WISE"
     };
 
-    /** Comma-separated accepted lengths per bank, single values or a-b ranges, aligned with NAMES. */
+    /** Accepted account-number length per bank (one retail length each), aligned with NAMES. */
     private static final String[] LENGTHS = {
         "13", "12", "16", "15", "15", "13",
-        "13", "14", "14", "5-17", "13,15",
-        "10,12", "16", "14", "6-16", "12",
-        "12", "12", "10,14", "9-16", "10-17",
-        "18", "16", "11,13,14", "11,13", "12-15,17", "17,19",
-        "12", "10-17", "10", "12", "12",
-        "16", "20", "12", "10", "6", "9-17",
+        "13", "14", "14", "13",
+        "12", "16", "14", "12",
+        "12", "12", "10", "10",
+        "18", "16", "13", "11", "12", "17",
+        "12", "10", "12", "12",
+        "16", "20", "12", "10", "6", "10",
         "10", "14", "10", "12", "12", "8",
-        "12", "7,9-14,17", "10"
+        "12", "10", "10"
+    };
+
+
+    /** Bundled logo path under web/ per bank, "" when none; aligned with NAMES by index. */
+    private static final String[] LOGOS = {
+        "banks/aeon-bank.ico", "banks/affin-bank.png", "banks/agrobank.png", "banks/al-rajhi.png",
+        "banks/alliance-bank.ico", "banks/ambank.svg", "banks/bangkok-bank.png", "banks/bank-islam.png",
+        "banks/bank-muamalat.jpg", "banks/bank-of-china.png", "banks/bank-rakyat.png",
+        "banks/bank-simpanan-nasional.png", "", "banks/boost-bank.png",
+        "banks/boost-ewallet.ico", "banks/china-construction-bank.png", "banks/cimb-bank.png", "banks/citibank.ico",
+        "banks/fasspay.png", "banks/finexus-cards.png", "banks/gxbank.png",
+        "banks/hong-leong-bank.ico", "banks/hsbc-bank.svg", "banks/icbc.png", "",
+        "banks/kaf-digital-bank.ico", "banks/kuwait-finance-house.png", "banks/maybank.ico",
+        "banks/mbsb-bank.ico", "banks/mcash.svg", "banks/merchantrade.png", "banks/mizuho-bank.jpg",
+        "banks/mufg-bank.png", "banks/ocbc-bank.png", "banks/public-bank.ico", "banks/rhb-bank.webp",
+        "banks/ryt-bank.ico", "banks/setel.png", "banks/standard-chartered.ico", "banks/sumitomo-mitsui.png",
+        "banks/tng-ewallet.png", "banks/uob.ico", "banks/wise.svg"
     };
 
     /** Number of banks in the directory. */
@@ -48,6 +65,9 @@ public final class DuitNowDirectory {
 
     /** Length spec at index i (for the parse test). */
     public static String bankLengths(int i) { return LENGTHS[i]; }
+
+    /** Bundled logo path at index i (for the banksJson logo test). */
+    public static String bankLogo(int i) { return LOGOS[i]; }
 
     /** True when n is one of the lengths the spec accepts. */
     static boolean lengthAllowed(String spec, int n) {
@@ -119,6 +139,7 @@ public final class DuitNowDirectory {
                 .append(",\"min\":").append(minDigits(LENGTHS[i]))
                 .append(",\"max\":").append(maxDigits(LENGTHS[i]))
                 .append(",\"hint\":").append(quote(hint(LENGTHS[i])))
+                .append(",\"logo\":").append(quote(LOGOS[i]))
                 .append("}");
         }
         return sb.append("]}").toString();
