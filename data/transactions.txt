@@ -12,10 +12,10 @@ INCOME|T011|A001|Allowance|800.00|2026-12-01|PTPTN allowance|false|
 EXPENSE|T012|A002|Food|18.00|2026-12-02|Nasi lemak|false|
 EXPENSE|T013|A002|Transport|30.00|2026-12-02|LRT top-up|false|
 INCOME|671c77d3-3040-4d78-a278-1763f11fab72|A003|Cash Deposit|100.00|2026-11-05|Cash deposit|false|
-EXPENSE|T014|A001|Bills|45.60|2026-11-25|TNB bill|false|220012345678
-EXPENSE|T015|A001|DuitNow Transfer|20.00|2026-11-28|Lunch split|false|MOBILE:0123456789
+EXPENSE|T014|A001|Bills|45.60|2026-11-25|TNB bill|false|TNB · 220012345678
+EXPENSE|T015|A001|DuitNow Transfer|20.00|2026-11-28|Lunch split|false|Ali bin Abu · Mobile 0123456789 · Maybank
 INCOME|c5ea04c5-0db5-4ec8-8f92-6cc74a0fe339|A001|Loan Disbursement|3000.00|2026-12-03|Loan disbursement L001|false|L001
 EXPENSE|07bd8d06-7641-412e-844f-15ff327baad6|A001|Loan Repayment|150.00|2026-12-03|Loan repayment L001|false|L001
 INCOME|INT-A001-2026-11|A001|Savings Interest|12.16|2026-11-30|Monthly savings interest 2026-11|false|
 INCOME|e727a624-c1cd-3de2-bd0f-51b656f0fd96|A002|Allowance|25.00|2026-11-01|Mock DuitNow student allowance|false|DuitNow demo feed
-EXPENSE|bd69e67c-a177-4549-b881-d84200493823|A001|Bills|100.00|2026-12-04|TNB bill|false|220012345678
+EXPENSE|bd69e67c-a177-4549-b881-d84200493823|A001|Bills|100.00|2026-12-04|TNB bill|false|TNB · 220012345678

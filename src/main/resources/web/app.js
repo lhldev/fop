@@ -64,6 +64,7 @@ const prettyType = (t) => {
   const s = String(t || "Account").toLowerCase().replace(/_/g, " ");
   return s.charAt(0).toUpperCase() + s.slice(1);
 };
+const PROXY_LABEL = { MOBILE: "Mobile", NRIC: "NRIC", ACCOUNT: "Account" };
 
 /* Category palette key and icon (display only; categories are free text on the server). */
 function catKey(category, type) {
@@ -2297,6 +2298,14 @@ function txAmountText(t) {
   const type = t.type || "";
   return (type === "EXPENSE" ? "-" : type === "INCOME" ? "+" : "") + fmtRM(t.amount);
 }
+/* Who the money went to: the target account for transfers, the stored recipient text for payments. Income has none. */
+function txRecipient(t) {
+  const type = t.type || "";
+  if (type === "TRANSFER") return accountName(t.targetAccountId);
+  if (type !== "EXPENSE") return "";
+  if (t.category === "Loan Repayment") return ""; // extraField is the loan id, not a recipient
+  return t.extraField || "";
+}
 const isUnusual = (t) => !!(t.flagged || (window.__flaggedTxIds && window.__flaggedTxIds.has(t.id)));
 
 /* Recent transactions: selected month, newest first, grouped by day. */
@@ -2356,7 +2365,7 @@ function renderTransactionsTable(txs) {
   const tb = $("transactions-tbody");
   tb.innerHTML = "";
   if (!txs.length) {
-    const cell = el("td", {colspan:"6", class:"empty-cell"}, accountsCache.length ? "No entries match this view. " : "Add an account to start. ");
+    const cell = el("td", {colspan:"7", class:"empty-cell"}, accountsCache.length ? "No entries match this view. " : "Add an account to start. ");
     if (accountsCache.length) {
       const button = el("button", {class:"btn btn--ghost", type:"button"}, "Record your first expense");
       button.addEventListener("click", openReceipt);
@@ -2369,7 +2378,8 @@ function renderTransactionsTable(txs) {
     const type = t.type || "";
     const key = catKey(t.category, type);
     const title = t.description || t.category || type;
-    const acct = accountName(t.accountId) + (t.targetAccountId ? " \u2192 " + accountName(t.targetAccountId) : "");
+    const acct = accountName(t.accountId);
+    const recip = txRecipient(t);
     tr.innerHTML =
       '<td class="tx-date col-date">' + esc(fmtDay(t.date)) + '</td>' +
       '<td class="col-desc"><div class="entry-summary"><span class="ellipsis" title="' + esc(title) + '">' + esc(title) + '</span>' +
@@ -2380,6 +2390,7 @@ function renderTransactionsTable(txs) {
       '<td class="col-cat"><span class="cat-cell cat-' + key + '"><span class="icon-circle icon-circle--24" aria-hidden="true">' + ico(catIcon(key)) +
         '</span><span class="ellipsis" title="' + esc(t.category) + '">' + esc(t.category) + '</span></span></td>' +
       '<td class="col-acct"><span class="ellipsis" title="' + esc(acct) + '">' + esc(acct) + '</span></td>' +
+      '<td class="col-recip' + (recip ? '' : ' col-recip--empty') + '"><span class="ellipsis" title="' + esc(recip) + '">' + esc(recip || "\u2014") + '</span></td>' +
       '<td class="col-amt num' + (type === "INCOME" ? ' tx-amt--income' : '') + '">' + esc(txAmountText(t)) + '</td>' +
       '<td class="col-act"><button type="button" class="icon-action" aria-label="Delete ' + esc(title) + '" title="Delete">' + ico("trash") + '</button></td>';
     tr.querySelector(".icon-action").addEventListener("click", async () => {
@@ -2488,7 +2499,7 @@ const payeeInitials = (name) => {
   const last = parts.length > 1 ? (Array.from(parts[parts.length - 1])[0] || "") : "";
   return (first + last).toUpperCase();
 };
-const payeeSub = (p) => prettyType(p.proxyType) + " " + (p.proxyValue || "") + " \u00b7 " + (p.bankName || "");
+const payeeSub = (p) => PROXY_LABEL[p.proxyType] + " " + (p.proxyValue || "") + (p.bankName ? " \u00b7 " + p.bankName : "");
 
 async function refreshPayees() {
   try {
@@ -2537,27 +2548,23 @@ function renderPayeeList() {
 
 function renderDuitnowPayees() {
   const box = $("duitnow-payees");
+  // The payee chosen for step 3 was deleted: back to step 1 (a refresh never moves focus).
+  if (dn.payeeId && !payeesCache.some((p) => p.id === dn.payeeId)) dnReset({ focus: false });
   if (!payeesCache.length) {
     box.dataset.sig = "";
-    box.innerHTML = '<p class="muted">No payees yet.</p>';
+    box.innerHTML = '<p class="muted">No saved payees yet.</p>';
     return;
   }
-  const rows = payeesCache.map((p) => {
+  const html = payeesCache.map((p) => {
     const sub = payeeSub(p);
-    return (checked) =>
-      `<label class="payee-row"><input type="radio" name="payeeId" value="${esc(p.id)}"${checked ? " checked" : ""}>` +
+    return `<button type="button" class="payee-row" data-payee-id="${esc(p.id)}">` +
       `<span class="avatar" aria-hidden="true">${esc(payeeInitials(p.name))}</span>` +
       `<span class="payee-row__body"><span class="payee-row__name ellipsis" title="${esc(p.name)}">${esc(p.name)}</span>` +
-      `<span class="payee-row__sub ellipsis" title="${esc(sub)}">${esc(sub)}</span></span>` +
-      `<span class="payee-row__check" aria-hidden="true">${ico("check")}</span></label>`;
-  });
-  const sig = rows.map((r) => r(false)).join("");
-  if (box.dataset.sig === sig) return;
-  const picked = box.querySelector("input:checked");
-  const prev = picked ? picked.value : "";
-  const keep = payeesCache.some((p) => p.id === prev) ? prev : payeesCache[0].id;
-  box.dataset.sig = sig;
-  box.innerHTML = payeesCache.map((p, i) => rows[i](p.id === keep)).join("");
+      `<span class="payee-row__sub ellipsis" title="${esc(sub)}">${esc(sub)}</span></span></button>`;
+  }).join("");
+  if (box.dataset.sig === html) return;
+  box.dataset.sig = html;
+  box.innerHTML = html;
 }
 
 /* ---------- DuitNow FROM cards (one mini bank card per account, radios underneath) ---------- */
@@ -2590,6 +2597,213 @@ function renderDuitnowAccounts() {
   box.innerHTML = accountsCache.map((a, i) => cards[i](a.id === keep)).join("");
 }
 
+/* ---------- DuitNow: three steps (type -> number + bank -> amount) ---------- */
+/* Presentation-only list of DuitNow participants; names only, no logos. */
+const DUITNOW_BANKS = [
+  "TNG eWallet", "AEON Bank", "Affin Bank", "Agrobank", "Al-Rajhi", "Alliance Bank", "Ambank", "BNP Paribas", "Bank Islam",
+  "Bank Muamalat", "Bank Rakyat", "Bank Simpanan Nasional", "Bank of America", "Bank of China", "BigPay", "Boost Bank",
+  "Boost eWallet", "CIMB Bank", "China Construction Bank", "Citibank", "Co-opbank Pertama", "Deutsche Bank", "Fasspay",
+  "Finexus Cards", "GXBank", "HSBC Bank", "Hong Leong Bank", "ICBC Bank", "Instapay", "JP Morgan", "KAF Digital Bank",
+  "Kuwait Finance House", "MBSB Bank", "MCash", "MUFG Bank", "Maybank", "Merchantrade", "Mizuho Bank", "OCBC Bank",
+  "Public Bank", "RHB Bank", "Ryt Bank", "Setel", "ShopeePay", "Standard Chartered", "Sumitomo Mitsui", "UOB", "WISE",
+];
+/* Shape checks only to guide the step-2 form; the server validates again (Payee). */
+const DN_PATTERN = { MOBILE: /^01[0-9]{8,9}$/, NRIC: /^[0-9]{12}$/, ACCOUNT: /^[0-9]{8,16}$/ };
+const DN_NUMBER_ERROR = {
+  MOBILE: "Enter a valid mobile number (01 then 8-9 digits).",
+  NRIC: "Enter the 12-digit NRIC.",
+  ACCOUNT: "Enter an 8 to 16 digit account number.",
+};
+const DN_FIELD_LABEL = { MOBILE: "Mobile number", NRIC: "NRIC number", ACCOUNT: "Account number" };
+const DN_PLACEHOLDER = { MOBILE: "0123456789", NRIC: "990101145678", ACCOUNT: "1234567890" };
+
+const dn = { step: 1, payeeId: "", proxyType: "", proxyValue: "", name: "", bank: "" };
+let dnCents = "";
+
+function dnGo(step, opts) {
+  const focus = !opts || opts.focus !== false;
+  dn.step = step;
+  document.querySelectorAll("#duitnow-form [data-dn-step]").forEach((s) => { s.hidden = Number(s.dataset.dnStep) !== step; });
+  document.querySelectorAll("#duitnow-form [data-dn-dot]").forEach((li) => {
+    const n = Number(li.dataset.dnDot);
+    li.classList.toggle("is-current", n === step);
+    li.classList.toggle("is-done", n < step);
+  });
+  if (step === 3) { renderDnRecipient(); syncDuitnowAmount(); }
+  if (!focus) return;
+  const first = step === 1 ? document.querySelector("#duitnow-form .dn-type") : $(step === 2 ? "dn-number" : "duitnow-amount");
+  if (first) first.focus();
+}
+
+function dnFilterBanks() {
+  const q = $("dn-bank-q").value.trim().toLowerCase();
+  let shown = 0;
+  $("dn-banks").querySelectorAll(".dn-bank").forEach((row) => {
+    const hit = !q || row.querySelector("input").value.toLowerCase().includes(q);
+    row.hidden = !hit;
+    if (hit) shown++;
+  });
+  const empty = $("dn-bank-empty");
+  empty.textContent = 'No bank matches "' + $("dn-bank-q").value.trim() + '".';
+  empty.hidden = shown > 0;
+}
+
+function dnClearStep2() {
+  $("dn-number").value = "";
+  $("dn-number").dataset.type = "";
+  $("dn-name").value = "";
+  $("dn-bank-q").value = "";
+  document.querySelectorAll('#dn-banks input[name="dnBank"]').forEach((r) => { r.checked = false; });
+  dnFilterBanks();
+  $("dn-step2-error").hidden = true;
+  $("dn-step2-error").textContent = "";
+}
+
+function dnReset(opts) {
+  dn.payeeId = ""; dn.proxyType = ""; dn.proxyValue = ""; dn.name = ""; dn.bank = "";
+  dnCents = "";
+  dnClearStep2();
+  syncDuitnowAmount();
+  dnGo(1, opts);
+}
+
+function renderDnRecipient() {
+  const sub = (PROXY_LABEL[dn.proxyType] || "") + " " + dn.proxyValue + (dn.bank ? " · " + dn.bank : "");
+  $("dn-recipient").innerHTML =
+    `<span class="avatar" aria-hidden="true">${esc(payeeInitials(dn.name))}</span>` +
+    `<span class="payee-row__body"><span class="dn-recipient__name ellipsis" title="${esc(dn.name)}">${esc(dn.name)}</span>` +
+    `<span class="payee-row__sub ellipsis" title="${esc(sub)}">${esc(sub)}</span></span>` +
+    `<button type="button" class="bank-link" data-dn-back>Change</button>`;
+}
+
+function dnFormatCents(c) {
+  return (Number(c || "0") / 100).toLocaleString("en-MY", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+/* Writes the Touch 'n Go style amount, the button label and the enabled state from dnCents. */
+function syncDuitnowAmount() {
+  const input = $("duitnow-amount");
+  const shown = dnFormatCents(dnCents);
+  if (input.value !== shown) input.value = shown;
+  input.style.width = Math.max(4, input.value.length + 1) + "ch";
+  const cents = Number(dnCents || "0");
+  $("duitnow-submit-label").textContent = cents > 0 ? "Send " + fmtRM(cents / 100) : "Send DuitNow";
+  $("duitnow-submit").disabled = !cents;
+}
+
+function dnPickType(type) {
+  const number = $("dn-number");
+  if (number.dataset.type !== type) {
+    number.value = "";
+    $("dn-step2-error").hidden = true;
+    $("dn-step2-error").textContent = "";
+  }
+  number.dataset.type = type;
+  number.placeholder = DN_PLACEHOLDER[type];
+  $("dn-number-label-text").textContent = DN_FIELD_LABEL[type];
+  dn.proxyType = type;
+  dn.payeeId = "";
+  dnGo(2);
+}
+
+function dnPickPayee(id) {
+  const p = payeesCache.find((x) => x.id === id);
+  if (!p) return;
+  dn.payeeId = p.id;
+  dn.proxyType = p.proxyType;
+  dn.proxyValue = p.proxyValue || "";
+  dn.name = p.name || "";
+  dn.bank = p.bankName || "";
+  dnClearStep2();
+  dnGo(3);
+}
+
+function dnContinue() {
+  const type = dn.proxyType;
+  const number = $("dn-number");
+  const name = $("dn-name");
+  const bank = document.querySelector('#dn-banks input[name="dnBank"]:checked');
+  let problem = "";
+  let target = null;
+  if (!DN_PATTERN[type] || !DN_PATTERN[type].test(number.value.trim())) {
+    problem = DN_NUMBER_ERROR[type] || "Choose how to send first.";
+    target = number;
+  } else if (!name.value.trim()) {
+    problem = "Enter the recipient's name.";
+    target = name;
+  } else if (!bank) {
+    problem = "Pick their bank.";
+    target = $("dn-bank-q");
+  }
+  const err = $("dn-step2-error");
+  if (problem) {
+    err.textContent = problem;
+    err.hidden = false;
+    target.focus();
+    return;
+  }
+  err.hidden = true;
+  err.textContent = "";
+  dn.payeeId = "";
+  dn.proxyValue = number.value.trim();
+  dn.name = name.value.trim();
+  dn.bank = bank.value;
+  dnGo(3);
+}
+
+(function initDuitnowFlow() {
+  const form = $("duitnow-form");
+  $("dn-banks").innerHTML = DUITNOW_BANKS.map((name) =>
+    `<label class="payee-row dn-bank"><input type="radio" name="dnBank" value="${esc(name)}">` +
+    `<span class="avatar" aria-hidden="true">${esc(payeeInitials(name))}</span>` +
+    `<span class="payee-row__body"><span class="payee-row__name ellipsis" title="${esc(name)}">${esc(name)}</span></span>` +
+    `<span class="payee-row__check" aria-hidden="true">${ico("check")}</span></label>`
+  ).join("") + '<p class="muted" id="dn-bank-empty" hidden></p>';
+
+  form.addEventListener("click", (ev) => {
+    const tile = ev.target.closest("[data-dn-type]");
+    if (tile) { dnPickType(tile.dataset.dnType); return; }
+    const row = ev.target.closest("[data-payee-id]");
+    if (row) { dnPickPayee(row.dataset.payeeId); return; }
+    const back = ev.target.closest("[data-dn-back]");
+    if (back) {
+      // From the amount step: a one-off recipient goes back to its number/bank, a saved payee to the list.
+      dnGo(dn.step === 3 ? (dn.payeeId ? 1 : 2) : 1);
+    }
+  });
+  $("dn-next").addEventListener("click", dnContinue);
+
+  const number = $("dn-number");
+  number.addEventListener("input", () => {
+    const digits = number.value.replace(/\D/g, "");
+    if (digits !== number.value) number.value = digits;
+    const match = payeesCache.find((p) => p.proxyType === dn.proxyType && p.proxyValue === digits);
+    if (match && !$("dn-name").value.trim()) $("dn-name").value = match.name || "";
+  });
+  $("dn-bank-q").addEventListener("input", dnFilterBanks);
+
+  // Enter must never submit the form from steps 1 and 2.
+  form.querySelector('[data-dn-step="1"]').addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter" && !ev.target.closest("button")) ev.preventDefault();
+  });
+  form.querySelector('[data-dn-step="2"]').addEventListener("keydown", (ev) => {
+    if (ev.key !== "Enter") return;
+    if (ev.target.closest("button")) return;
+    ev.preventDefault();
+    if (ev.target === number || ev.target === $("dn-name")) $("dn-next").click();
+  });
+
+  // Touch 'n Go amount entry: digits shift in from the right, 0.05 -> 0.52 -> 5.21.
+  const amount = $("duitnow-amount");
+  amount.addEventListener("input", () => {
+    const d = amount.value.replace(/\D/g, "").replace(/^0+/, "");
+    if (d.length <= 8) dnCents = d;
+    syncDuitnowAmount();
+    amount.setSelectionRange(amount.value.length, amount.value.length);
+  });
+  amount.addEventListener("focus", () => amount.setSelectionRange(amount.value.length, amount.value.length));
+})();
+
 /* ---------- loans: right-hand column, pay-instalment select ---------- */
 async function refreshLoans() {
   try {
@@ -2605,7 +2819,7 @@ function renderBankingViews() {
 }
 
 function openLoanPayment(loanId) {
-  setBankingTask("loans");
+  setBankingTask("loanpay");
   const sel = $("loan-pay-select");
   if (Array.from(sel.options).some((o) => o.value === loanId)) sel.value = loanId;
   fillLoanPayAmount(true);
@@ -2738,17 +2952,116 @@ function bindBankForm(formId, submitFn, opts = {}) {
       await refreshAll();
     } catch (e) { /* banner already shown by api() */ } finally {
       if (submitBtn) submitBtn.disabled = false;
+      if (opts.afterSubmit) opts.afterSubmit();
     }
   });
 }
 
+/* ---------- month picker in the app's own design (replaces the native month popup) ---------- */
+const monthFieldClosers = [];
+
+/* Writes both value and defaultValue so form.reset() keeps the chosen month. */
+function setMonthField(root, ym) {
+  const hidden = root.querySelector('input[type="hidden"]');
+  hidden.value = ym;
+  hidden.defaultValue = ym;
+  root.querySelector(".month-field__value").textContent = monthLabel(ym);
+}
+
+function initMonthField(root) {
+  const hidden = root.querySelector('input[type="hidden"]');
+  const btn = root.querySelector(".month-field__btn");
+  const pop = root.querySelector(".month-pop");
+  const yearEl = root.querySelector(".month-pop__year");
+  const grid = root.querySelector(".month-pop__grid");
+  let viewYear = 0;
+
+  const parse = (ym) => {
+    const m = /^(\d{4})-(\d{2})$/.exec(ym || "");
+    return m ? { y: Number(m[1]), m: Number(m[2]) } : null;
+  };
+  function render() {
+    const sel = parse(hidden.value);
+    const now = parse(currentMonthYM());
+    yearEl.textContent = String(viewYear);
+    const maxYear = new Date().getFullYear() + 5;
+    root.querySelector('[data-mp-year="-1"]').disabled = viewYear <= 2000;
+    root.querySelector('[data-mp-year="1"]').disabled = viewYear >= maxYear;
+    grid.innerHTML = MONTH_SHORT.map((name, i) => {
+      const pressed = !!sel && sel.y === viewYear && sel.m === i + 1;
+      const current = !!now && now.y === viewYear && now.m === i + 1;
+      return `<button type="button" class="month-pop__m${current ? " is-current" : ""}" data-m="${i}" aria-pressed="${pressed}">${esc(name)}</button>`;
+    }).join("");
+  }
+  function close(refocus) {
+    if (pop.hidden) return;
+    pop.hidden = true;
+    btn.setAttribute("aria-expanded", "false");
+    if (refocus) btn.focus();
+  }
+  function open() {
+    monthFieldClosers.forEach((c) => { if (c !== close) c(false); });
+    const sel = parse(hidden.value) || parse(currentMonthYM());
+    viewYear = sel.y;
+    render();
+    pop.style.left = "0";
+    pop.style.right = "auto";
+    pop.hidden = false;
+    btn.setAttribute("aria-expanded", "true");
+    if (pop.getBoundingClientRect().right > document.documentElement.clientWidth - 16) {
+      pop.style.left = "auto";
+      pop.style.right = "0";
+    }
+    const target = grid.querySelector('[aria-pressed="true"]') || grid.querySelector(".is-current") || grid.querySelector("button");
+    if (target) target.focus();
+  }
+  monthFieldClosers.push(close);
+
+  btn.addEventListener("click", () => { if (pop.hidden) open(); else close(true); });
+  grid.addEventListener("click", (ev) => {
+    const b = ev.target.closest("[data-m]");
+    if (!b) return;
+    setMonthField(root, viewYear + "-" + String(Number(b.dataset.m) + 1).padStart(2, "0"));
+    close(true);
+  });
+  root.querySelectorAll("[data-mp-year]").forEach((b) => {
+    b.addEventListener("click", () => {
+      viewYear = Math.max(2000, Math.min(new Date().getFullYear() + 5, viewYear + Number(b.dataset.mpYear)));
+      render();
+    });
+  });
+  root.querySelector("[data-mp-this]").addEventListener("click", () => {
+    setMonthField(root, currentMonthYM());
+    close(true);
+  });
+  root.addEventListener("keydown", (ev) => {
+    if (pop.hidden) return;
+    if (ev.key === "Escape") {
+      ev.preventDefault();
+      ev.stopPropagation();
+      close(true);
+      return;
+    }
+    const cur = ev.target.closest && ev.target.closest("[data-m]");
+    const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -4, ArrowDown: 4 }[ev.key];
+    if (!cur || step === undefined) return;
+    ev.preventDefault();
+    const next = Math.max(0, Math.min(11, Number(cur.dataset.m) + step));
+    const nb = grid.querySelector('[data-m="' + next + '"]');
+    if (nb) nb.focus();
+  });
+  document.addEventListener("pointerdown", (ev) => {
+    if (!pop.hidden && !root.contains(ev.target)) close(false);
+  });
+  root.addEventListener("focusout", (ev) => {
+    if (ev.relatedTarget && !root.contains(ev.relatedTarget)) close(false);
+  });
+}
+
 (function initDefaultMonths() {
-  const im = $("interest-form").elements.month;
-  im.defaultValue = prevMonthYM();
-  im.value = im.defaultValue;
-  const sm = $("statement-form").elements.month;
-  sm.defaultValue = currentMonthYM();
-  sm.value = sm.defaultValue;
+  document.querySelectorAll("[data-month-field]").forEach(initMonthField);
+  setMonthField($("interest-form").querySelector("[data-month-field]"), prevMonthYM());
+  setMonthField($("statement-form").querySelector("[data-month-field]"), currentMonthYM());
 })();
 
 /* Display-only labels: the button text follows the chosen action / typed amount. */
@@ -2757,14 +3070,8 @@ function syncCashLabel() {
   const withdraw = form.elements.action.value === "withdraw";
   $("cash-submit").textContent = withdraw ? "Withdraw" : "Deposit";
 }
-function syncDuitnowLabel() {
-  const v = parseFloat($("duitnow-amount").value);
-  $("duitnow-submit-label").textContent = v > 0 ? "Send " + fmtRM(v) : "Send DuitNow";
-}
 $("cash-form").addEventListener("change", syncCashLabel);
 $("cash-form").addEventListener("reset", () => setTimeout(syncCashLabel, 0));
-$("duitnow-amount").addEventListener("input", syncDuitnowLabel);
-$("duitnow-form").addEventListener("reset", () => setTimeout(syncDuitnowLabel, 0));
 $("loan-pay-select").addEventListener("change", () => fillLoanPayAmount(true));
 
 bindBankForm("cash-form", async (d) => {
@@ -2780,11 +3087,14 @@ bindBankForm("cash-form", async (d) => {
   );
 });
 
-bindBankForm("bill-form", async (d) => {
+/* Each biller radio carries its saved account number in data-account; the submit sends it. */
+
+bindBankForm("bill-form", async (d, form) => {
+  const picked = form.querySelector('input[name="biller"]:checked');
   await api("POST", "/api/payments/bill", {
     accountId: d.accountId || "",
     biller: d.biller,
-    billAccountNo: (d.billAccountNo || "").trim(),
+    billAccountNo: picked ? (picked.dataset.account || "") : "",
     amount: d.amount,
     allowOverBudget: !!d.allowOverBudget,
   });
@@ -2800,15 +3110,27 @@ bindBankForm("payee-form", async (d) => {
 });
 
 bindBankForm("duitnow-form", async (d) => {
+  if (dn.step !== 3 || !Number(dnCents)) {
+    showExceptionBanner("AmountMissing", 0, "Enter an amount to send.");
+    return false;
+  }
   const body = {
-    payeeId: d.payeeId || "",
     accountId: d.accountId || "",
-    amount: d.amount,
+    amount: (Number(dnCents) / 100).toFixed(2),
     allowOverBudget: !!d.allowOverBudget,
   };
+  if (dn.payeeId) {
+    body.payeeId = dn.payeeId;
+  } else {
+    body.recipientName = dn.name;
+    body.proxyType = dn.proxyType;
+    body.proxyValue = dn.proxyValue;
+    body.bankName = dn.bank;
+  }
   if (d.description && d.description.trim()) body.description = d.description.trim();
   await api("POST", "/api/payments/duitnow", body);
-});
+  dnReset();
+}, { afterSubmit: syncDuitnowAmount });
 
 bindBankForm("loan-form", async (d) => {
   await api("POST", "/api/loans", {
@@ -2940,6 +3262,8 @@ async function boot() {
     if (PAGE_KEYS.includes(saved)) initialTab = saved;
   } catch (_) {}
   selectTab(initialTab);
+  syncDuitnowAmount();
+  dnGo(1, { focus: false });
   await refreshAll();
   // Read configuration without triggering an AI action.
   try {
