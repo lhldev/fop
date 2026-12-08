@@ -264,6 +264,34 @@ input[type="checkbox"], input[type="radio"] {
 .side-link[aria-current="page"] svg.i { color: var(--graphite); }
 .side-link[aria-current="page"]::before { content: ""; position: absolute; left: -12px; top: 8px; bottom: 8px; width: 4px; border-radius: 0 4px 4px 0; background: var(--brass); box-shadow: inset -1px 0 0 rgba(48, 45, 41, .25); }
 .sidebar__list--utility .side-link { font-size: 16px; color: var(--muted); }
+/* Sub-items (Payments / Loans tasks) and the Accounts chip at the sidebar bottom. */
+.side-sub { list-style: none; margin: 2px 0 6px; padding: 0 0 0 22px; display: flex; flex-direction: column; gap: 1px; }
+.side-sublink {
+  display: flex; align-items: center; gap: 10px; width: 100%; height: 34px; padding: 0 12px; border: 0;
+  border-radius: var(--r-control); background: none; font: inherit; font-size: 15px; color: var(--muted);
+  text-align: left; cursor: pointer;
+}
+.side-sublink:hover { background: rgba(48, 45, 41, .06); }
+.side-sublink[aria-current="true"] { color: var(--graphite); font-weight: 600; background: rgba(48, 45, 41, .06); }
+.side-sublink svg.i { width: 15px; height: 15px; color: var(--muted); flex-shrink: 0; }
+.side-sublink[aria-current="true"] svg.i { color: var(--graphite); }
+.side-sublink:focus-visible { outline: 2px solid var(--brass-accent); outline-offset: 2px; }
+.sidebar__account { flex: none; margin-top: 8px; padding-top: 10px; border-top: 1px solid var(--hairline); }
+.side-account { height: auto; min-height: 52px; padding: 8px 10px; gap: 10px; border: 1px solid var(--hairline); border-radius: 12px; background: var(--panel); }
+.side-account .side-account__avatar svg.i { width: 16px; height: 16px; color: #fff; }
+.side-account__avatar {
+  display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 50%;
+  background: var(--graphite); color: #fff; flex: none;
+}
+.side-account__text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.side-account__name { font-size: 16px; font-weight: 600; color: var(--ink); }
+.side-account__meta { font-size: 13px; color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.side-account svg.side-account__chev { width: 16px; height: 16px; color: var(--muted); flex: none; }
+.side-account[aria-current="page"] svg.side-account__chev { color: var(--muted); }
+.side-account[aria-current="page"] { background: var(--panel); box-shadow: inset 0 0 0 1px var(--brass); border-color: var(--brass); }
+.side-account[aria-current="page"] .side-account__avatar svg.i { color: #fff; }
+.side-account[aria-current="page"]::before { content: none; }
+.side-account:focus-visible { outline: 2px solid var(--brass-accent); outline-offset: 2px; }
 /* The persona chip moved into the sidebar (one element, ids kept). */
 .sidebar .appbar__demo { order: 0; margin: 0 0 2px; color: var(--brass-text-light); border-color: var(--brass-rule); }
 .sidebar .appbar__demo-restore { color: var(--graphite); }
@@ -350,7 +378,7 @@ body[data-dest="officer"] .bank-nav { display: none; }
 }
 .exc-banner__dismiss:hover { background: rgba(178, 58, 40, .1); }
 
-.app-main { flex: 1 0 auto; width: 100%; outline: none; min-width: 0; }
+.app-main { flex: 1 0 auto; width: 100%; outline: none; min-width: 0; display: flex; flex-direction: column; min-height: 100vh; }
 .page-head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin: 32px 0 16px; }
 .page-head__text { min-width: 0; }
 .page-title { font-size: 30px; font-weight: 500; margin: 0; }
@@ -652,7 +680,7 @@ body[data-dest="officer"] .bank-nav { display: none; }
 .sw { width: 10px; height: 10px; border-radius: 2px; display: inline-block; flex-shrink: 0; }
 
 /* Management panels */
-.ledger-layout { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.ledger-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
 .crud-form { margin-top: 16px; padding-top: 16px; border-top: .5px solid var(--hairline); }
 .crud-form h3 { margin: 0 0 12px; font-size: 18px; }
 .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
@@ -1645,7 +1673,6 @@ button.director-hrow:hover { background: #F1EFEA; }
 
 /* ---------- responsive ---------- */
 @media (max-width: 1024px) {
-  .ledger-layout { grid-template-columns: minmax(0, 1fr); }
   .tx-table .col-desc { max-width: 220px; }
 }
 
@@ -1675,7 +1702,7 @@ button.director-hrow:hover { background: #F1EFEA; }
     margin-inline: calc(-1 * var(--page-pad)); padding-inline: var(--page-pad); scroll-padding-inline: var(--page-pad); padding-bottom: 6px;
   }
   .accounts-grid .bank-card { flex: 0 0 82%; scroll-snap-align: start; }
-  .lower-grid, .insights-grid, .ledger-layout { grid-template-columns: minmax(0, 1fr); }
+  .lower-grid, .insights-grid { grid-template-columns: minmax(0, 1fr); }
   .budgets-panel { contain: none; min-height: 0; }
   .budgets-panel .budget-stack { overflow-y: visible; padding-right: 0; margin-right: 0; }
   .tx-toolbar { flex-wrap: wrap; }
@@ -1767,6 +1794,7 @@ button.director-hrow:hover { background: #F1EFEA; }
   .sidebar { position: static; height: auto; flex-direction: row; align-items: center; justify-content: space-between; padding: calc(12px + env(safe-area-inset-top, 0px)) 16px 12px; border-right: 0; border-bottom: 1px solid var(--hairline); }
   .sidebar__brand { border: 0; margin: 0; padding: 0; }
   .sidebar__list { display: none; }
+  .sidebar__account { display: none; }
   .strip { grid-template-columns: minmax(0, 1fr); }
   .strip__cell { grid-column: auto; border-right: 0; }
   .strip__cell + .strip__cell { border-top: 1px solid var(--hairline); }
@@ -1901,3 +1929,24 @@ code { overflow-wrap: anywhere; }
 .acct-cell .ellipsis { min-width: 0; }
 .acct-cell__logo { display: inline-flex; flex-shrink: 0; }
 
+
+/* ---------- Part W: desktop-only layout fixes (appended so they win over the tab-panel rules above) ---------- */
+@media (min-width: 761px) {
+  .bank-nav { display: none; }
+  .bank-layout { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (min-width: 761px) {
+  .tab-panel:not(#tab-viz) { padding-top: 18px; }
+  .page-head { margin-top: 0; align-items: flex-start; }
+}
+
+/* Frozen History header only on windows tall enough to leave the table room; shorter ones scroll the page as before. */
+@media (min-width: 761px) and (min-height: 800px) {
+  #tab-history.active { display: flex; flex-direction: column; flex: 1 1 0; height: auto; min-height: 0; padding-bottom: 24px; }
+  .app-main:has(> #tab-history.active) { height: 100vh; min-height: 640px; }
+  #tab-history > .page-content { flex: 1; min-height: 0; }
+  #all-transactions { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  #all-transactions > .table-wrap { flex: 1; min-height: 0; overflow: auto; }
+  #all-transactions .tx-table thead th { position: sticky; top: 0; z-index: 1; background: var(--panel); box-shadow: inset 0 -1px 0 var(--hairline); }
+}

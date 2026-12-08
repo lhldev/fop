@@ -46,6 +46,10 @@ async function go(page, dest) {
   }
   await page.locator('.side-link[data-dest="' + dest + '"]').click();
 }
+async function task(page, t) {
+  if (await isPhone(page)) await page.locator('.bank-nav__btn[data-task="' + t + '"]').click();
+  else await page.locator('.side-sublink[data-task="' + t + '"]').click();
+}
 async function openAccounts(page) {
   await go(page, 'accounts');
 }
@@ -293,9 +297,18 @@ async function fillExpense(page, amount, description) {
     await page.evaluate(() => { sessionStorage.removeItem('campus-dest'); sessionStorage.setItem('campus-tab','history'); });
     await page.reload();
     assert.equal(await page.evaluate(() => document.body.dataset.dest),'transactions');
+    assert.equal(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight + 1), true, 'History page itself must not scroll');
+    await page.setViewportSize({width:1280, height:600});
+    await page.locator('#ledger-filters').evaluate(d => { d.open = true; });
+    assert.equal(await page.evaluate(() => [...document.querySelectorAll('#tab-history .table-wrap')].find(w => w.offsetParent).clientHeight >= 100), true, 'Short window still shows History rows');
+    await page.locator('#ledger-filters').evaluate(d => { d.open = false; });
+    await page.setViewportSize({width:1440, height:1000});
     await go(page, 'overview');
-    // Sidebar keyboard: Tab from Overview reaches Transactions next; Enter navigates; only one link is current.
+    // Sidebar keyboard: Tab from Overview reaches Budgets next; Enter navigates; only one link is current.
     await page.locator('.side-link[data-dest="overview"]').focus();
+    await page.keyboard.press('Tab');
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.dest),'budgets');
+    await page.locator('.side-link[data-dest="insights"]').focus();
     await page.keyboard.press('Tab');
     assert.equal(await page.evaluate(() => document.activeElement.dataset.dest),'transactions');
     await page.locator('.side-link[data-dest="budgets"]').focus();
@@ -304,12 +317,23 @@ async function fillExpense(page, amount, description) {
     assert.equal(await page.locator('.budget-admin-panel').isVisible(),true);
     assert.equal(await page.locator('#providers-panel').isVisible(),false);
     assert.equal(await page.locator('.side-link[aria-current="page"]').count(),1);
-    // Loans shows only the loan bank-nav buttons.
+    // Loans shows its two sub-items in the sidebar and no in-page task list.
     await go(page, 'loans');
-    assert.deepEqual(await page.locator('.bank-nav__btn:visible').evaluateAll(btns => btns.map(b => b.dataset.task)), ['loans','loanpay']);
+    assert.deepEqual(await page.locator('.side-sublink[data-dest="loans"]:visible').evaluateAll(btns => btns.map(b => b.dataset.task)), ['loans','loanpay']);
+    assert.equal(await page.locator('.bank-nav').isVisible(), false);
     // Reload keeps the saved dest (sessionStorage campus-dest).
     await page.reload();
     assert.equal(await page.evaluate(() => document.body.dataset.dest),'loans');
+    // Officer gets the full row (no 180px task column) and the footer stays right of the sidebar.
+    await go(page, 'officer');
+    assert.equal((await page.locator('.bank-panel[data-banking-task="officer"]').boundingBox()).width >= 600, true);
+    assert.equal(await page.evaluate(() => {
+      const footer = document.querySelector('#persistence-bar').getBoundingClientRect();
+      const sidebar = document.querySelector('#sidebar').getBoundingClientRect();
+      return footer.left >= sidebar.right;
+    }), true);
+    assert.deepEqual(await page.locator('#sidebar .side-link').evaluateAll(btns => btns.map(b => b.dataset.dest)),
+      ['overview','budgets','insights','transactions','payments','loans','officer','demos','accounts']);
     await go(page, 'overview');
     for (const width of [1440, 1024, 820, 768, 390, 320]) {
       await page.setViewportSize({width, height:900});
@@ -496,7 +520,7 @@ async function fillExpense(page, amount, description) {
     await page.locator('#bills-dialog').waitFor({state:'hidden'});
     assert.equal((await fetch(url + '/api/accounts/demo-wallet/deposit', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({amount:'200.00'})})).ok, true);
     await go(page, 'loans');
-    await page.locator('.bank-nav__btn[data-task="loanpay"]').click();
+    await task(page, 'loanpay');
     const payRadio = page.locator('#loan-pay-cards input[value="L001"]');
     await payRadio.waitFor({state:'attached'});
     assert.equal(await payRadio.isChecked(), true, 'single active loan is auto-checked');
@@ -520,7 +544,7 @@ async function fillExpense(page, amount, description) {
     assert.equal(await page.locator('#loan-pay-opts input[name="payOpt"]:checked').getAttribute('value'), 'monthly');
     assert.equal(await payAmount.inputValue(), '127.50');
     await go(page, 'payments');
-    await page.locator('.bank-nav__btn[data-task="bills"]').click();
+    await task(page, 'bills');
     await page.locator('#saved-bills-empty').waitFor({state:'visible'});
     assert.equal(await page.locator('#saved-bills input[name="savedBill"]').count(), 0);
     await page.locator('#btn-add-bill').click();
@@ -577,7 +601,7 @@ async function fillExpense(page, amount, description) {
     assert.equal(txHasTnb, true);
     await page.reload();
     await go(page, 'payments');
-    await page.locator('.bank-nav__btn[data-task="bills"]').click();
+    await task(page, 'bills');
     await checkText(page, '#saved-bills', 'Home');
     while (await page.locator('#saved-bills [data-delete-saved-bill]').count() > 0) {
       const beforeDelete = await page.locator('#saved-bills [data-delete-saved-bill]').count();

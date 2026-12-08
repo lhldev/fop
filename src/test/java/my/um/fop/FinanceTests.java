@@ -12,6 +12,7 @@ import java.math.RoundingMode;
 import java.util.Locale;
 import my.um.fop.exception.BudgetLimitExceededException;
 import my.um.fop.exception.CorruptedDataFileException;
+import my.um.fop.exception.EntityNotFoundException;
 import my.um.fop.exception.FinanceException;
 import my.um.fop.exception.InsufficientBalanceException;
 import my.um.fop.exception.InvalidTransactionAmountException;
@@ -82,6 +83,8 @@ final class FinanceTests {
         checkSavedBills();
         checkSavedBillStoreUpgrade();
         checkProviderLinks();
+        checkRecurringBudgets();
+        checkSeededTngLink();
     }
 
     private static void checkScheduledBills() throws IOException {
@@ -325,7 +328,7 @@ final class FinanceTests {
             LedgerService ledger = new LedgerService(dir);
             String fresh = ledger.providers();
             assert fresh.contains("\"code\":\"MAYBANK\"");
-            assert countOf(fresh, "\"status\":\"NOT_CONNECTED\"") == 4;
+            assert countOf(fresh, "\"status\":\"NOT_CONNECTED\"") == 13;
             // E5: a manual account with the connector account ID blocks the link and nothing is saved.
             account(ledger, "SAVINGS", "MBB-SAV", "10.00");
             try {
@@ -406,7 +409,7 @@ final class FinanceTests {
             Files.writeString(new File(upgrade, "savedbills.txt").toPath(), "", StandardCharsets.UTF_8);
             assert !new File(upgrade, "links.txt").exists();
             LedgerService ledger = new LedgerService(upgrade);
-            assert countOf(ledger.providers(), "\"status\":\"NOT_CONNECTED\"") == 4;
+            assert countOf(ledger.providers(), "\"status\":\"NOT_CONNECTED\"") == 13;
             account(ledger, "SAVINGS", "s2", "1.00");
             assert new File(upgrade, "links.txt").isFile() && new File(upgrade, ".finance-links").isFile();
         } finally {
@@ -425,6 +428,86 @@ final class FinanceTests {
                 throw new AssertionError("A corrupt link line must be rejected.");
             } catch (CorruptedDataFileException expected) {
                 assert expected.getMessage().contains("links.txt");
+            }
+        } finally {
+            deleteTree(dir);
+        }
+    }
+
+    /** D1 recurring budgets: a row repeats monthly until a newer row for the same category starts. */
+    private static void checkRecurringBudgets() throws IOException {
+        File dir = Files.createTempDirectory("fop-recurring-budgets-").toFile();
+        try {
+            LedgerService ledger = new LedgerService(dir);
+            account(ledger, "STUDENT_EWALLET", "wallet", "500.00");
+            ledger.edit("createBudget", null, new FinanceInput(
+                "{\"id\":\"food-nov\",\"category\":\"Food\",\"monthlyLimit\":\"100.00\",\"alertThresholdPct\":80,\"month\":\"2026-11\"}"));
+            ledger.edit("createBudget", null, new FinanceInput(
+                "{\"id\":\"bills-nov\",\"category\":\"Bills\",\"monthlyLimit\":\"50.00\",\"alertThresholdPct\":80,\"month\":\"2026-11\"}"));
+            ledger.edit("createBudget", null, new FinanceInput(
+                "{\"id\":\"food-dec\",\"category\":\"Food\",\"monthlyLimit\":\"200.00\",\"alertThresholdPct\":80,\"month\":\"2026-12\"}"));
+            ledger.edit("createTransaction", null, new FinanceInput(
+                "{\"id\":\"b-dec\",\"type\":\"EXPENSE\",\"accountId\":\"wallet\",\"category\":\"Bills\",\"amount\":\"30.00\",\"date\":\"2026-12-05\"}"));
+            ledger.edit("createTransaction", null, new FinanceInput(
+                "{\"id\":\"f-nov\",\"type\":\"EXPENSE\",\"accountId\":\"wallet\",\"category\":\"Food\",\"amount\":\"20.00\",\"date\":\"2026-11-10\"}"));
+            String december = ledger.summary("2026-12");
+            assert december.contains("\"id\":\"bills-nov\",\"category\":\"Bills\",\"month\":\"2026-12\"") : december;
+            int decBurn = december.indexOf("\"budgetBurnRates\":[");
+            String decBudgets = december.substring(decBurn, december.indexOf("]", decBurn));
+            assert countOf(decBudgets, "\"category\":\"Bills\"") == 1 : decBudgets;
+            int billsIdx = december.indexOf("{\"id\":\"bills-nov\"");
+            assert billsIdx >= 0 : december;
+            String billsEntry = december.substring(billsIdx, december.indexOf("}", billsIdx));
+            assert billsEntry.contains("\"spent\":\"30.00\"") : billsEntry;
+            int foodDec = december.indexOf("{\"id\":\"food-dec\"");
+            assert foodDec >= 0 : december;
+            String foodDecEntry = december.substring(foodDec, december.indexOf("}", foodDec));
+            assert foodDecEntry.contains("\"monthlyLimit\":\"200.00\"") : foodDecEntry;
+            assert countOf(decBudgets, "\"category\":\"Food\"") == 1 : decBudgets;
+            String october = ledger.summary("2026-10");
+            assert october.contains("\"budgetBurnRates\":[]") : october;
+            String november = ledger.summary("2026-11");
+            assert november.contains("\"id\":\"food-nov\"") && november.contains("\"monthlyLimit\":\"100.00\"");
+            assert november.contains("\"spent\":\"20.00\"");
+        } finally {
+            deleteTree(dir);
+        }
+    }
+
+    /** D2/D3: the seeded repo data links A002 to TNG and reconnect matches by remoteRef. */
+    private static void checkSeededTngLink() throws IOException {
+        File src = new File("data");
+        File dir = Files.createTempDirectory("fop-seeded-tng-").toFile();
+        try {
+            String[] files = {"accounts.txt", "transactions.txt", "budgets.txt", "loans.txt", "payees.txt",
+                "bills.txt", "payments.txt", "savedbills.txt", "links.txt"};
+            for (int i = 0; i < files.length; i++) Files.copy(new File(src, files[i]).toPath(),
+                new File(dir, files[i]).toPath());
+            String[] markers = {".finance-v2", ".finance-bills", ".finance-savedbills", ".finance-links"};
+            for (int i = 0; i < markers.length; i++) Files.copy(new File(src, markers[i]).toPath(),
+                new File(dir, markers[i]).toPath());
+            LedgerService ledger = new LedgerService(dir);
+            String providers = ledger.providers();
+            int tng = providers.indexOf("{\"code\":\"TNG\"");
+            assert tng >= 0 : providers;
+            assert providers.indexOf("\"status\":\"CONNECTED\"", tng) >= 0
+                && providers.indexOf("\"status\":\"CONNECTED\"", tng) < providers.indexOf("\"code\":\"BOOST\"", tng)
+                && providers.indexOf("\"accountId\":\"A002\"", tng) < providers.indexOf("\"code\":\"BOOST\"", tng);
+            String first = ledger.edit("syncProvider", "TNG", new FinanceInput("{}"));
+            assert first.contains("\"imported\":4") : first;
+            assert ledger.edit("syncProvider", "TNG", new FinanceInput("{}")).contains("\"imported\":0");
+            ledger.edit("unlinkProvider", "TNG", null);
+            ledger.edit("linkProvider", "TNG", new FinanceInput("{}"));
+            String after = ledger.providers();
+            int tng2 = after.indexOf("{\"code\":\"TNG\"");
+            assert after.indexOf("\"status\":\"CONNECTED\"", tng2) >= 0
+                && after.indexOf("\"status\":\"CONNECTED\"", tng2) < after.indexOf("\"code\":\"BOOST\"", tng2);
+            assert after.indexOf("\"accountId\":\"A002\"", tng2) < after.indexOf("\"code\":\"BOOST\"", tng2);
+            try {
+                ledger.find("accounts", "TNG-EW");
+                throw new AssertionError("Reconnecting the seeded TNG link must not create TNG-EW.");
+            } catch (EntityNotFoundException expected) {
+                assert expected.getMessage().contains("TNG-EW");
             }
         } finally {
             deleteTree(dir);

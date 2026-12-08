@@ -2,10 +2,12 @@ package my.um.fop.connector;
 
 import my.um.fop.exception.EntityNotFoundException;
 
-/** The fixed set of mock connectors, in display order: MAYBANK, CIMB, TNG, BOOST. */
+/** The fixed set of mock connectors, in display order: MAYBANK, CIMB, PBB, RHB, HLB, AMBANK, TNG, BOOST, SHOPEEPAY, GXBANK, BOOSTBANK, AEON, RYT. */
 public final class ConnectorDirectory {
     private static final BankConnector[] ALL = {new MaybankConnector(), new CimbConnector(),
-        new TngConnector(), new BoostConnector()};
+        new PublicBankConnector(), new RhbConnector(), new HongLeongConnector(), new AmBankConnector(),
+        new TngConnector(), new BoostConnector(), new ShopeePayConnector(), new GxBankConnector(),
+        new BoostBankConnector(), new AeonBankConnector(), new RytBankConnector()};
 
     private ConnectorDirectory() {}
 
