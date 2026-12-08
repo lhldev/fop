@@ -932,6 +932,12 @@ body > .exc-banner { padding-inline: var(--page-inline); }
 @keyframes blink { 50% { opacity: 0; } }
 @keyframes spin { to { transform: rotate(360deg); } }
 svg.i-spin { animation: spin 1s linear infinite; }
+.tx-ref {
+  display: inline; padding: 0 2px; margin: 0; border: 0; border-radius: 3px; background: none;
+  font: inherit; color: var(--brass-text-light); text-decoration: underline; text-underline-offset: 3px; cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.tx-ref:hover { background: var(--unusual-bg); }
 sup.cite { font-size: .72em; font-weight: 600; color: var(--brass-text-light); margin-left: 1px; line-height: 0; }
 .cite-line { margin-top: -4px; }
 .tips-head { margin: 14px 0 6px; }
@@ -1501,6 +1507,89 @@ button.log-row:hover { background: #F1EFEA; }
   .receipt-body { padding: 0 16px 16px; }
   #tx-form > .form-actions { padding: 12px 16px 16px; }
   #tx-form > .form-actions .btn { flex: 1; }
+}
+
+/* ---------- Phone layout (≤ 760px) ----------
+   One place for the phone shell so the design can change without touching desktop rules.
+   The header tabs move into a bottom bar with an Assistant item; the assistant opens as a
+   sheet above that bar, so one tap switches between the dashboard and the chat. The page
+   resizes for the on-screen keyboard (viewport meta: interactive-widget=resizes-content),
+   and the bar steps aside while the keyboard is up (body.keyboard-open, set in app.js).
+   Tune the tokens below first; the selectors after them only consume tokens. */
+:root {
+  --phone-nav-height: 62px;            /* bottom bar height, excluding the safe area */
+  --phone-nav-bg: var(--header-band);
+  --phone-nav-fg: var(--muted-on-ink);
+  --phone-nav-fg-active: #FFFFFF;
+  --phone-nav-accent: var(--brass-accent);
+  --phone-nav-label: 12px;
+  --phone-nav-icon: 22px;
+  --phone-touch: 44px;                 /* minimum touch target on phones */
+  --phone-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --phone-nav-space: calc(var(--phone-nav-height) + var(--phone-safe-bottom));
+}
+
+/* Desktop and tablet: phone-only parts stay out of the way. */
+.tab-btn__ico, .nav-assistant, .more-btn__label { display: none; }
+
+@media (max-width: 760px) {
+  :root { --control-height: var(--phone-touch); }
+
+  /* Header keeps the brand and demo chip; navigation moves to the bottom bar. */
+  .appbar { padding-top: calc(12px + env(safe-area-inset-top, 0px)); padding-bottom: 12px; }
+  .appbar__navwrap {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 56;
+    display: flex; align-items: stretch; gap: 0;
+    height: var(--phone-nav-space); padding: 0 env(safe-area-inset-right, 0px) var(--phone-safe-bottom) env(safe-area-inset-left, 0px);
+    background: var(--phone-nav-bg); border-top: 2px solid var(--brass-rule);
+    box-shadow: 0 -6px 18px rgba(22, 35, 58, .18);
+  }
+  .appbar__nav { flex: 3 1 0; display: flex; gap: 0; flex-wrap: nowrap; overflow: visible; margin: 0; }
+  .appbar__more { flex: 1 1 0; display: flex; }
+  .tab-btn, .nav-assistant, .more-btn {
+    position: relative; flex: 1 1 0; min-width: 0; height: 100%; min-height: var(--phone-touch);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    padding: 6px 2px 4px; margin: 0; border: 0; border-radius: 0; background: none;
+    color: var(--phone-nav-fg); font: inherit; font-size: var(--phone-nav-label); line-height: 1.1; cursor: pointer;
+  }
+  .tab-btn { border-top: 3px solid transparent; border-bottom: 0; }
+  .tab-btn > span, .nav-assistant > span:not(.unread-badge), .more-btn__label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  .tab-btn__ico, .nav-assistant svg.i, .more-btn svg.i { display: block; width: var(--phone-nav-icon); height: var(--phone-nav-icon); }
+  .more-btn__label { display: block; }
+  .nav-assistant { display: flex; }
+  .nav-assistant svg.i { color: var(--phone-nav-accent); }
+  .tab-btn.active, .tab-btn[aria-selected="true"], .more-btn.is-active, .nav-assistant[aria-expanded="true"] {
+    color: var(--phone-nav-fg-active); font-weight: 600; border-top: 3px solid var(--phone-nav-accent); border-bottom: 0; border-radius: 0;
+  }
+  .more-btn, .nav-assistant { border-top: 3px solid transparent; }
+  /* While the assistant sheet is open, it is the highlighted destination. */
+  body.assistant-sheet-open .tab-btn.active, body.assistant-sheet-open .more-btn.is-active {
+    color: var(--phone-nav-fg); font-weight: 400; border-top-color: transparent;
+  }
+  .nav-assistant__badge { position: absolute; top: 4px; left: calc(50% + 6px); background: var(--danger); color: #FFFFFF; border: 2px solid var(--phone-nav-bg); }
+  .more-menu { top: auto; bottom: calc(100% + 8px); right: 8px; max-width: calc(100vw - 16px); }
+
+  /* Room for the bar under the last content. */
+  .persist { padding-bottom: calc(var(--phone-nav-space) + 16px); }
+
+  /* Assistant: a sheet above the bar; the floating launcher is replaced by the bar item. */
+  .assistant-window { inset: 0 0 var(--phone-nav-space) 0; height: auto; }
+  .assistant-launcher { bottom: calc(var(--phone-nav-space) + 10px); right: 12px; }
+  .assistant-fab { display: none; }
+  .assistant-hint::after { right: calc(30vw - 12px - 6px); }
+
+  /* Keyboard open (body.keyboard-open, set by app.js): give the bar's space to the form. */
+  body.keyboard-open .appbar__navwrap, body.keyboard-open .assistant-launcher { display: none; }
+  body.keyboard-open .assistant-window { bottom: 0; }
+
+  /* Touch-sized controls that were desktop-small. */
+  .month-switch__btn, .assistant-head__btn, .icon-action { width: var(--phone-touch); height: var(--phone-touch); }
+  .composer__send { width: 40px; height: 40px; }
+  .view-tab { padding: 12px 0 10px; }
+  .section-link, .link-btn, .bills-link { min-height: var(--phone-touch); display: inline-flex; align-items: center; }
+  .tx-toolbar { flex-wrap: nowrap; }
+  .tx-toolbar .search-box { flex: 1 1 auto; }
+  .tx-toolbar .btn { flex: 0 0 auto; }
 }
 
 @media (prefers-reduced-motion: reduce) {
