@@ -43,6 +43,18 @@ public final class DemoDirectorService {
     /** Randomize preview: the index and amount chosen for the next event, or -1/null when unset. */
     private int nextRandomIndex = -1;
     private String nextRandomAmount;
+    /** Event outcome history (drop-oldest, newest last) shown in the Director History zone. */
+    private final DirectorOutcome[] history = new DirectorOutcome[LOG_LIMIT];
+    private int historyCount;
+    /** Last sequence number given to a history entry; never reset, so keys stay unique across personas. */
+    private long outcomeSeq;
+    /** Last outcome and amount of each script event (index = script index) in this demo session. */
+    private final String[] eventOutcome = new String[16];
+    private final String[] eventAmount = new String[16];
+    /** Net balance movement per account caused by Director events, in first-seen order. */
+    private final String[] netIds = new String[16];
+    private final BigDecimal[] netAmounts = new BigDecimal[16];
+    private int netCount;
 
     /** Checklist beats in display order; ticks come from the Java backend only. */
     private static final String[][] BEATS = {
@@ -175,6 +187,7 @@ public final class DemoDirectorService {
             scriptPosition = 0;
             clearPending();
             clearLog();
+            clearOutcomeState();
             tickingHoldoff = 0;
             nextRandomIndex = -1;
             nextRandomAmount = null;
@@ -197,6 +210,8 @@ public final class DemoDirectorService {
                 .append(",\"nextEvent\":").append(nextEventPreview())
                 .append(",\"pending\":").append(pendingJson())
                 .append(",\"log\":").append(logJson(20))
+                .append(",\"history\":").append(historyJson(20))
+                .append(",\"accountNet\":").append(accountNetJson())
                 .append(",\"checklist\":").append(checklistJson())
                 .append(",\"checklistDone\":").append(checklistDoneCount())
                 .append(",\"budgetHint\":").append(quote(budgetHintFor(activePersona)))
@@ -309,8 +324,16 @@ public final class DemoDirectorService {
             String amount = pendingAmount;
             logLocked("approved", "Approved: you accepted the " + event.label().toLowerCase() + " \u2014 recording it now", null, null, null);
             markBeatLocked("approval");
+            // The held entry is replaced by whatever commit() records (recorded/refused/failed).
+            removeHeldLocked(event.id());
             try {
                 return commit(event, amount);
+            } catch (FinanceException e) {
+                throw e; // commit() already recorded refused/failed for these
+            } catch (java.io.IOException | RuntimeException e) {
+                addHistoryLocked(outcomeFor(event, null, amount, "failed", null, "Could not record: " + e.getMessage()));
+                recordOutcomeLocked(event, amount, "failed");
+                throw e;
             } finally {
                 // A failed commit must never leave the event stuck pending.
                 clearPending();
@@ -325,6 +348,9 @@ public final class DemoDirectorService {
             if (pendingEventId == null) throw new FinanceException(422, "Nothing is waiting for approval.");
             logLocked("rejected", "Rejected: discarded \u2014 nothing was recorded, the ledger is unchanged", null, null, null);
             markBeatLocked("approval");
+            DirectorEvent rejectedEvent = findEvent(pendingEventId);
+            rejectHeldLocked(pendingEventId);
+            recordOutcomeLocked(rejectedEvent, pendingAmount, "rejected");
             clearPending();
             if (autoplay && activePersona != null) ticking = true;
             return status();
@@ -395,6 +421,15 @@ public final class DemoDirectorService {
             logLocked("event", "Event: " + event.label() + " RM" + amount, txId, balanceBefore, balanceAfter);
             logLocked("recorded", "Recorded: classified as " + category + " \u2192 entered the demo ledger ("
                 + accountName(accountId) + ", balance RM" + balanceBefore + " \u2192 RM" + balanceAfter + ")", txId, null, null);
+            addHistoryLocked(outcomeFor(event, accountId, amount, "recorded", txId, null));
+            recordOutcomeLocked(event, amount, "recorded");
+            if (balanceBefore != null && balanceAfter != null) {
+                try {
+                    addNetLocked(accountId, new BigDecimal(balanceAfter).subtract(new BigDecimal(balanceBefore)));
+                } catch (NumberFormatException unreadable) {
+                    // A "?" balance (unreadable ledger) simply contributes no net movement.
+                }
+            }
             markBeatLocked("director_event");
             return result;
         } catch (my.um.fop.exception.BudgetLimitExceededException ex) {
@@ -402,9 +437,14 @@ public final class DemoDirectorService {
             logLocked("event", "Event: " + event.label() + " RM" + amount, null, null, null);
             logLocked("rejected", "Rejected: the backend refused the expense \u2014 monthly limit exceeded for " + category
                 + ". This is the live BudgetLimitExceededException (HTTP 422) shown in the banner above.", null, null, null);
+            addHistoryLocked(outcomeFor(event, accountId, amount, "refused", null,
+                "Over the " + category + " budget (HTTP 422)"));
+            recordOutcomeLocked(event, amount, "refused");
             throw ex;
         } catch (FinanceException ex) {
             logLocked("event", "Event: " + event.label() + " RM" + amount + " \u2014 rejected by backend: " + ex.getMessage(), null, null, null);
+            addHistoryLocked(outcomeFor(event, accountId, amount, "failed", null, ex.getMessage()));
+            recordOutcomeLocked(event, amount, "failed");
             throw ex;
         }
     }
@@ -412,6 +452,14 @@ public final class DemoDirectorService {
     private void stagePending(DirectorEvent event, String amount) {
         pendingEventId = event.id();
         pendingAmount = amount;
+        String heldAccountId;
+        try {
+            heldAccountId = accountIdFor(event);
+        } catch (FinanceException unresolved) {
+            heldAccountId = null;
+        }
+        addHistoryLocked(outcomeFor(event, heldAccountId, amount, "held", null, null));
+        recordOutcomeLocked(event, amount, "held");
         logLocked("event", "Event: " + event.label() + " RM" + amount, null, null, null);
         logLocked("pending", "Pending: the amount exceeds the auto-record limit (RM" + AUTO_RECORD_LIMIT
             + "), so it is paused for approval \u2014 not recorded yet", null, null, null);
@@ -656,14 +704,174 @@ public final class DemoDirectorService {
     /** The active persona script as the GUI trigger-button list (plain labels, no emoji). */
     private String scriptJson() {
         DirectorEvent[] script = scriptFor(activePersona);
-        StringBuilder json = new StringBuilder(256);
+        // Resolve the next event once: with randomize on these calls fill the preview cache.
+        DirectorEvent next = eventAt(scriptPosition);
+        String nextAmount = amountFor(next);
+        StringBuilder json = new StringBuilder(512);
         json.append("[");
         for (int i = 0; i < script.length; i++) {
             if (i > 0) json.append(",");
-            json.append("{\"id\":").append(quote(script[i].id()))
+            String id = script[i].id();
+            String status;
+            if (id.equals(pendingEventId)) {
+                status = "held";
+            } else if (id.equals(next.id())) {
+                status = "next";
+            } else if (i < eventOutcome.length && eventOutcome[i] != null) {
+                status = eventOutcome[i];
+            } else {
+                status = "queued";
+            }
+            String amount;
+            if (i < eventAmount.length && eventAmount[i] != null) {
+                amount = eventAmount[i];
+            } else if (id.equals(next.id())) {
+                amount = nextAmount;
+            } else {
+                amount = script[i].mid().toPlainString();
+            }
+            json.append("{\"id\":").append(quote(id))
                 .append(",\"label\":").append(quote(script[i].label()))
                 .append(",\"needsApproval\":").append(script[i].needsApproval())
                 .append(",\"budgetBuster\":").append(script[i].budgetBuster())
+                .append(",\"type\":").append(quote(script[i].type()))
+                .append(",\"category\":").append(quote(script[i].category()))
+                .append(",\"min\":").append(quote(script[i].min().toPlainString()))
+                .append(",\"max\":").append(quote(script[i].max().toPlainString()))
+                .append(",\"amount\":").append(quote(amount))
+                .append(",\"status\":").append(quote(status))
+                .append("}");
+        }
+        return json.append("]").toString();
+    }
+
+    // ---------- outcome history ----------
+
+    private static String nowHhMm() {
+        LocalTime t = LocalTime.now();
+        return String.format("%02d:%02d", t.getHour(), t.getMinute());
+    }
+
+    private DirectorOutcome outcomeFor(DirectorEvent event, String accountId, String amount,
+                                       String outcome, String txId, String message) {
+        outcomeSeq++;
+        return new DirectorOutcome(outcomeSeq, event.id(), event.label(), event.type(), event.category(), accountId,
+            amount, outcome, txId, nowHhMm(), message);
+    }
+
+    /** Drop-oldest append, same pattern as logLocked. */
+    private void addHistoryLocked(DirectorOutcome o) {
+        if (historyCount == LOG_LIMIT) {
+            for (int i = 0; i < historyCount - 1; i++) {
+                history[i] = history[i + 1];
+            }
+            historyCount--;
+            history[historyCount] = null;
+        }
+        history[historyCount] = o;
+        historyCount++;
+    }
+
+    /** Index of the newest "held" history entry for the event, or -1. */
+    private int newestHeldIndexLocked(String eventId) {
+        for (int i = historyCount - 1; i >= 0; i--) {
+            if ("held".equals(history[i].outcome()) && history[i].eventId().equals(eventId)) return i;
+        }
+        return -1;
+    }
+
+    /** Removes the newest held entry for the event, shifting later entries left. */
+    private void removeHeldLocked(String eventId) {
+        int idx = newestHeldIndexLocked(eventId);
+        if (idx < 0) return;
+        for (int i = idx; i < historyCount - 1; i++) {
+            history[i] = history[i + 1];
+        }
+        historyCount--;
+        history[historyCount] = null;
+    }
+
+    /** Replaces the newest held entry for the event with an identical "rejected" one. */
+    private void rejectHeldLocked(String eventId) {
+        int idx = newestHeldIndexLocked(eventId);
+        if (idx < 0) return;
+        history[idx] = history[idx].withOutcome("rejected", "Rejected by you, nothing recorded");
+    }
+
+    /** Remembers the last outcome and amount of one script event for the script tiles. */
+    private void recordOutcomeLocked(DirectorEvent e, String amount, String outcome) {
+        DirectorEvent[] script = scriptFor(activePersona);
+        for (int i = 0; i < script.length && i < eventOutcome.length; i++) {
+            if (script[i].id().equals(e.id())) {
+                eventOutcome[i] = outcome;
+                eventAmount[i] = amount;
+                return;
+            }
+        }
+    }
+
+    /** Adds a signed balance movement to the account's slot, creating the slot if needed. */
+    private void addNetLocked(String accountId, BigDecimal delta) {
+        if (accountId == null) return;
+        for (int i = 0; i < netCount; i++) {
+            if (netIds[i].equals(accountId)) {
+                netAmounts[i] = netAmounts[i].add(delta);
+                return;
+            }
+        }
+        if (netCount == netIds.length) return;
+        netIds[netCount] = accountId;
+        netAmounts[netCount] = delta;
+        netCount++;
+    }
+
+    private void clearOutcomeState() {
+        for (int i = 0; i < history.length; i++) history[i] = null;
+        historyCount = 0;
+        for (int i = 0; i < eventOutcome.length; i++) {
+            eventOutcome[i] = null;
+            eventAmount[i] = null;
+        }
+        for (int i = 0; i < netIds.length; i++) {
+            netIds[i] = null;
+            netAmounts[i] = null;
+        }
+        netCount = 0;
+    }
+
+    /** History entries newest first, at most {@code limit}. */
+    private String historyJson(int limit) {
+        StringBuilder json = new StringBuilder(256);
+        json.append("[");
+        int shown = 0;
+        for (int i = historyCount - 1; i >= 0 && shown < limit; i--) {
+            DirectorOutcome o = history[i];
+            if (shown > 0) json.append(",");
+            json.append("{\"seq\":").append(o.seq())
+                .append(",\"eventId\":").append(quote(o.eventId()))
+                .append(",\"label\":").append(quote(o.label()))
+                .append(",\"type\":").append(quote(o.type()))
+                .append(",\"category\":").append(quote(o.category()))
+                .append(",\"accountId\":").append(o.accountId() == null ? "null" : quote(o.accountId()))
+                .append(",\"amount\":").append(quote(o.amount()))
+                .append(",\"outcome\":").append(quote(o.outcome()))
+                .append(",\"txId\":").append(o.txId() == null ? "null" : quote(o.txId()))
+                .append(",\"time\":").append(quote(o.time()))
+                .append(",\"message\":").append(o.message() == null ? "null" : quote(o.message()))
+                .append("}");
+            shown++;
+        }
+        return json.append("]").toString();
+    }
+
+    /** Signed net movement per account caused by Director events, in slot order. */
+    private String accountNetJson() {
+        StringBuilder json = new StringBuilder(64);
+        json.append("[");
+        for (int i = 0; i < netCount; i++) {
+            if (i > 0) json.append(",");
+            json.append("{\"accountId\":").append(quote(netIds[i]))
+                .append(",\"amount\":").append(quote(netAmounts[i].toPlainString()))
                 .append("}");
         }
         return json.append("]").toString();
