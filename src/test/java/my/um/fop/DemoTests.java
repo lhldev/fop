@@ -25,6 +25,7 @@ final class DemoTests {
     static void run() throws IOException {
         checkDeadlockAndGate();
         checkLoadKeepsWork();
+        checkDirectorHistory();
         checkAutoplayRearm();
         checkAutoplaySteps();
         checkPerPersonaScripts();
@@ -188,6 +189,101 @@ final class DemoTests {
             ledger.resetPersona("student");
             assert countTransactions(ledger) == templateCount
                 : "Reset should restore the template count " + templateCount;
+        } finally {
+            deleteTree(dir);
+        }
+    }
+
+    /** The script object of one event inside status(): from its "id" up to the closing brace. */
+    private static String eventJson(String status, String eventId) {
+        int idx = status.indexOf("\"id\":\"" + eventId + "\"");
+        assert idx >= 0 : "status() events must include " + eventId + ": " + status;
+        int end = status.indexOf('}', idx);
+        return status.substring(idx, end);
+    }
+
+    private static int countOf(String text, String needle) {
+        int count = 0;
+        int from = 0;
+        while (true) {
+            int at = text.indexOf(needle, from);
+            if (at < 0) return count;
+            count++;
+            from = at + needle.length();
+        }
+    }
+
+    private static void checkDirectorHistory() throws IOException {
+        File dir = tempDir("fop-demo-history-");
+        try {
+            LedgerService ledger = new LedgerService(dir);
+            DemoDirectorService director = director(ledger);
+            ledger.activatePersona("student");
+            String empty = director.status();
+            assert empty.contains("\"history\":[]") && empty.contains("\"accountNet\":[]")
+                : "A fresh persona must start with empty history and accountNet: " + empty;
+
+            // Trigger does not set the position to the event: it advances by one. A leading
+            // textbook trigger moves "next" off mamak_meal (a "next" tile shows next, not its outcome).
+            ignore(director.action(new FinanceInput("{\"action\":\"trigger\",\"event\":\"textbook\"}")));
+            ignore(director.action(new FinanceInput("{\"action\":\"trigger\",\"event\":\"mamak_meal\"}")));
+            String s = director.status();
+            assert s.contains("\"outcome\":\"recorded\"") && s.contains("\"eventId\":\"mamak_meal\"")
+                : "A recorded event must appear in history: " + s;
+            assert eventJson(s, "mamak_meal").contains("\"status\":\"recorded\"")
+                : "mamak_meal tile must be recorded: " + eventJson(s, "mamak_meal");
+            int netAt = s.indexOf("\"accountNet\":[");
+            assert netAt >= 0 : "status() must include accountNet.";
+            String net = s.substring(netAt, s.indexOf(']', netAt));
+            assert countOf(net, "\"accountId\"") == 1 && net.contains("\"amount\":\"-")
+                : "A recorded expense must leave one negative account net entry: " + net;
+
+            ignore(director.action(new FinanceInput("{\"action\":\"trigger\",\"event\":\"ptptn_refund\"}")));
+            s = director.status();
+            assert s.contains("\"outcome\":\"held\"") : "A held transfer must appear in history: " + s;
+            assert eventJson(s, "ptptn_refund").contains("\"status\":\"held\"")
+                : "ptptn_refund tile must be held: " + eventJson(s, "ptptn_refund");
+
+            s = director.reject();
+            assert !s.contains("\"outcome\":\"held\"") : "reject() must remove the held entry: " + s;
+            assert countOf(s, "\"outcome\":\"rejected\"") == 1 : "reject() must leave one rejected entry: " + s;
+
+            // Two other events first, so the script position is not parked on ptptn_refund.
+            ignore(director.action(new FinanceInput("{\"action\":\"trigger\",\"event\":\"grab_ride\"}")));
+            ignore(director.action(new FinanceInput("{\"action\":\"trigger\",\"event\":\"ptptn_refund\"}")));
+            ignore(director.approve());
+            s = director.status();
+            assert !s.contains("\"outcome\":\"held\"") : "approve() must remove the held entry: " + s;
+            assert eventJson(s, "ptptn_refund").contains("\"status\":\"recorded\"")
+                : "ptptn_refund tile must be recorded after approve: " + eventJson(s, "ptptn_refund");
+
+            boolean refused = false;
+            try {
+                ignore(director.action(new FinanceInput("{\"action\":\"trigger\",\"event\":\"gaming_splurge\"}")));
+            } catch (BudgetLimitExceededException expected) {
+                refused = true;
+            }
+            assert refused : "gaming_splurge must throw BudgetLimitExceededException.";
+            s = director.status();
+            assert s.contains("\"outcome\":\"refused\"") : "A refused event must appear in history: " + s;
+            assert eventJson(s, "gaming_splurge").contains("\"status\":\"refused\"")
+                : "gaming_splurge tile must be refused: " + eventJson(s, "gaming_splurge");
+
+            // Two consecutive triggers of the same event must give two entries with different seq keys.
+            ignore(director.action(new FinanceInput("{\"action\":\"trigger\",\"event\":\"mamak_meal\"}")));
+            ignore(director.action(new FinanceInput("{\"action\":\"trigger\",\"event\":\"mamak_meal\"}")));
+            s = director.status();
+            int seqAt1 = s.indexOf("\"seq\":");
+            int seqAt2 = seqAt1 < 0 ? -1 : s.indexOf("\"seq\":", seqAt1 + 1);
+            assert seqAt2 > 0 : "History must carry a seq on each entry: " + s;
+            String seq1 = s.substring(seqAt1, s.indexOf(',', seqAt1));
+            String seq2 = s.substring(seqAt2, s.indexOf(',', seqAt2));
+            assert !seq1.equals(seq2) : "Two history entries must have different seq values: " + seq1 + " / " + seq2;
+
+            ledger.resetPersona("student");
+            s = director.status();
+            assert s.contains("\"history\":[]") && s.contains("\"accountNet\":[]")
+                : "A persona reset must clear history and accountNet: " + s;
         } finally {
             deleteTree(dir);
         }
