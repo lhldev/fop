@@ -70,6 +70,7 @@ final class FinanceTests {
         checkReservedCategories();
         checkDepositAccount();
         checkFixedLocale();
+        checkDuitNowRecipients();
         checkMonthView();
         checkSameDateEntryOrder();
     }
@@ -249,6 +250,40 @@ final class FinanceTests {
             assert paid.contains("AIR_SELANGOR");
         } finally {
             Locale.setDefault(previous);
+            deleteTree(dir);
+        }
+    }
+
+    private static void checkDuitNowRecipients() throws IOException {
+        File dir = Files.createTempDirectory("fop-finance-duitnow-").toFile();
+        try {
+            LedgerService ledger = new LedgerService(dir);
+            account(ledger, "SAVINGS", "a", "500.00");
+            String paid = ledger.edit("payBill", null, new FinanceInput(
+                "{\"accountId\":\"a\",\"biller\":\"tnb\",\"billAccountNo\":\"220012345678\",\"amount\":\"10.00\",\"date\":\"2026-11-15\",\"allowOverBudget\":true}"));
+            assert paid.contains("\"extraField\":\"TNB · 220012345678\"");
+            String oneOff = ledger.edit("duitNowTransfer", null, new FinanceInput(
+                "{\"accountId\":\"a\",\"recipientName\":\"Siti Nur\",\"proxyType\":\"MOBILE\",\"proxyValue\":\"0123456789\",\"bankName\":\"CIMB Bank\",\"amount\":\"5.00\",\"date\":\"2026-11-15\",\"allowOverBudget\":true}"));
+            assert oneOff.contains("Siti Nur · Mobile 0123456789 · CIMB Bank");
+            assert oneOff.contains("\"description\":\"DuitNow to Siti Nur\"");
+            try {
+                ledger.edit("duitNowTransfer", null, new FinanceInput(
+                    "{\"accountId\":\"a\",\"recipientName\":\"Bad\",\"proxyType\":\"MOBILE\",\"proxyValue\":\"12345\",\"bankName\":\"CIMB Bank\",\"amount\":\"5.00\",\"allowOverBudget\":true}"));
+                assert false;
+            } catch (IllegalArgumentException expected) { }
+            try {
+                ledger.edit("duitNowTransfer", null, new FinanceInput(
+                    "{\"accountId\":\"a\",\"recipientName\":\"Bad\",\"proxyType\":\"MOBILE\",\"proxyValue\":\"0123456789\",\"amount\":\"5.00\",\"allowOverBudget\":true}"));
+                assert false;
+            } catch (IllegalArgumentException expected) { }
+            assert "[]".equals(ledger.list("payees"));
+            ledger.edit("addPayee", null, new FinanceInput(
+                "{\"id\":\"p1\",\"name\":\"Ali Ahmad\",\"proxyType\":\"ACCOUNT\",\"proxyValue\":\"123456789012\",\"bankName\":\"\"}"));
+            String saved = ledger.edit("duitNowTransfer", null, new FinanceInput(
+                "{\"accountId\":\"a\",\"payeeId\":\"p1\",\"description\":\"  \",\"amount\":\"5.00\",\"allowOverBudget\":true}"));
+            assert saved.contains("\"description\":\"DuitNow to Ali Ahmad\"");
+            assert !saved.contains("123456789012 · \"");
+        } finally {
             deleteTree(dir);
         }
     }

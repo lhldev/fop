@@ -276,7 +276,7 @@ async function fillExpense(page, amount, description) {
     // Banking now has its own tab; its controls only exist visually once that tab is selected.
     await page.locator('#tab-btn-banking').click();
     assert.equal(await page.locator('#banking-task').getAttribute('tabindex'),'-1');
-    for (const task of ['bills', 'payees', 'duitnow', 'loans', 'officer', 'statement', 'cash']) {
+    for (const task of ['bills', 'payees', 'duitnow', 'loans', 'loanpay', 'officer', 'statement', 'cash']) {
       await page.locator('#banking-task').selectOption(task);
       assert.deepEqual(await page.locator('#tab-banking [data-banking-task]:visible').evaluateAll(panels =>
         panels.map(panel => panel.dataset.bankingTask)), [task]);

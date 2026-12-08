@@ -552,7 +552,7 @@ public final class LedgerService {
                     throw new IllegalArgumentException("Bill account number must be 6-20 digits.");
                 Account account = draft.accounts.require(fields.get("accountId"));
                 Transaction tx = Transaction.create("EXPENSE", idOrNew(fields.get("id")), account, "Bills", fields.get("amount"),
-                    dateOrToday(fields.get("date")), biller + " bill", false, accountNo.trim());
+                    dateOrToday(fields.get("date")), biller + " bill", false, billerLabel(biller) + " · " + accountNo.trim());
                 alertTx = tx;
                 alertBefore = categoryMonthSpend(state, tx.category, YearMonth.from(tx.date));
                 post(draft, tx, fields.allowOverBudget());
@@ -570,11 +570,22 @@ public final class LedgerService {
                 result = deleted(id);
             }
             case "duitNowTransfer" -> {
-                Payee payee = draft.payees.require(fields.get("payeeId"));
+                String payeeId = fields.get("payeeId");
+                Payee payee;
+                if (payeeId != null && !payeeId.trim().isEmpty()) {
+                    payee = draft.payees.require(payeeId.trim());
+                } else {
+                    // One-off recipient typed in the DuitNow flow: validated like a payee, never stored.
+                    payee = new Payee("ONE-OFF", fields.get("recipientName"), fields.get("proxyType"),
+                        fields.get("proxyValue"), FinanceFields.required(fields.get("bankName"), "bankName"));
+                }
                 Account account = draft.accounts.require(fields.get("accountId"));
-                String description = fields.get("description") == null ? "DuitNow to " + payee.name : fields.get("description");
+                String d = fields.get("description");
+                String description = d == null || d.trim().isEmpty() ? "DuitNow to " + payee.name : d;
+                String recipient = payee.name + " · " + proxyLabel(payee.proxyType) + " " + payee.proxyValue
+                    + (payee.bankName.isEmpty() ? "" : " · " + payee.bankName);
                 Transaction tx = Transaction.create("EXPENSE", idOrNew(fields.get("id")), account, "DuitNow Transfer", fields.get("amount"),
-                    dateOrToday(fields.get("date")), description, false, payee.proxyType + ":" + payee.proxyValue);
+                    dateOrToday(fields.get("date")), description, false, recipient);
                 alertTx = tx;
                 alertBefore = categoryMonthSpend(state, tx.category, YearMonth.from(tx.date));
                 post(draft, tx, fields.allowOverBudget());
@@ -639,6 +650,28 @@ public final class LedgerService {
     }
 
     private static String dateOrToday(String date) { return date == null ? LocalDate.now().toString() : date; }
+
+    /** Display name of a biller code, used as the payment's recipient text. */
+    private static String billerLabel(String code) {
+        return switch (code) {
+            case "AIR_SELANGOR" -> "Air Selangor";
+            case "UNIFI" -> "Unifi";
+            case "MAXIS" -> "Maxis";
+            case "CELCOM" -> "Celcom";
+            case "DIGI" -> "Digi";
+            case "ASTRO" -> "Astro";
+            default -> code; // TNB
+        };
+    }
+
+    /** Display name of a DuitNow proxy type. */
+    private static String proxyLabel(String t) {
+        return switch (t) {
+            case "MOBILE" -> "Mobile";
+            case "NRIC" -> "NRIC";
+            default -> "Account";
+        };
+    }
 
     /** The billers the mock bank accepts payments for. */
     private static String biller(String biller) {
