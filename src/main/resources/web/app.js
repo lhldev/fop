@@ -351,6 +351,11 @@ function selectTab(name) {
     p.classList.toggle("active", p.id === "tab-" + page);
     p.hidden = p.id !== "tab-" + page;
   });
+  // Deferred so the persona code's `let personaActive` is initialised when selectTab runs early.
+  setTimeout(() => {
+    if (page === "insights") reportDemoSeen("insights");
+    if (page === "demos" && personaActive) refreshDirector();
+  }, 0);
 }
 
 /* ---------- three-dot more menu ---------- */
@@ -816,6 +821,7 @@ async function sendChat(prompt) {
   $("btn-new-chat").disabled = true;
   $("btn-chat-history").disabled = true;
   closeChatHistoryMenu();
+  const askedPersona = personaActive;
   const pageLabel = currentPageLabel();
   const userMsg = pushMsg("user", esc(prompt), pageLabel);
   userMsg.dataset.prompt = prompt;
@@ -974,6 +980,7 @@ async function sendChat(prompt) {
     renderToolActions(finalTools);
     hideExceptionBanner();
     hideAiErrorPanel();
+    if (askedPersona && askedPersona === personaActive) reportDemoSeen("assistant");
     chatHistory.push({ role: "user", content: prompt, page: pageLabel });
     chatHistory.push({ role: "assistant", content: finalAnswer });
     while (chatHistory.length > MAX_CHAT_HISTORY) {
@@ -3612,6 +3619,63 @@ let directorPlaying = false;
 let personaList = [];
 let personaConfirmFor = null;
 let personaConfirmTrigger = null;
+let lastChecklistKey = null;
+let directorSeq = 0;
+let directorApplied = 0;
+
+/* ---------- demo checklist ---------- */
+
+function renderDemoChecklist(s) {
+  const empty = $("demo-checklist-empty");
+  const list = $("demo-checklist-list");
+  const count = $("demo-checklist-count");
+  if (!s || !s.active) {
+    empty.hidden = false;
+    list.hidden = true;
+    count.textContent = "";
+    lastChecklistKey = null;
+    return;
+  }
+  if (!Array.isArray(s.checklist)) {
+    empty.hidden = true;
+    list.hidden = true;
+    count.textContent = "";
+    lastChecklistKey = null;
+    return;
+  }
+  const items = s.checklist;
+  empty.hidden = true;
+  list.hidden = false;
+  count.textContent = `${s.checklistDone} of ${s.checklist.length} done`;
+  const key = items.map(i => i.id + ":" + (i.done ? 1 : 0)).join(",") + "|" + (s.budgetHint || "");
+  if (key === lastChecklistKey) return;
+  lastChecklistKey = key;
+  list.textContent = "";
+  for (const item of items) {
+    const li = document.createElement("li");
+    li.className = "demo-check" + (item.done ? " is-done" : "");
+    const mark = document.createElement("span");
+    mark.className = "demo-check__mark";
+    mark.setAttribute("aria-hidden", "true");
+    if (item.done) mark.innerHTML = ico("check");
+    const text = document.createElement("span");
+    text.className = "demo-check__text";
+    text.textContent = item.label;
+    const sr = document.createElement("span");
+    sr.className = "sr-only";
+    sr.textContent = item.done ? " (done)" : " (to do)";
+    text.append(sr);
+    li.append(mark, text);
+    if (item.id === "budget_blocked" && s.budgetHint) {
+      const hint = document.createElement("small");
+      hint.className = "demo-check__hint";
+      hint.textContent = s.budgetHint;
+      li.append(hint);
+    }
+    list.append(li);
+  }
+}
+
 
 async function refreshPersonas() {
   try {
@@ -3625,6 +3689,9 @@ async function refreshPersonas() {
       hidePersonaConfirm(false);
     }
     personaActive = data.active;
+    // Boot does not await refreshPersonas, so an Insights tab restored on page load is
+    // reported as soon as the active persona is known.
+    if (personaActive && document.body.dataset.tab === "insights") reportDemoSeen("insights");
     personaList = data.personas || [];
     renderPersonaChip(data);
     renderPersonaCards(data);
@@ -3662,70 +3729,94 @@ function renderPersonaCards(data) {
   grid.textContent = "";
   for (const p of data.personas || []) {
     const active = p.id === data.active;
-    const row = document.createElement("article");
-    row.className = "persona-row persona-row--" + String(p.id).replace(/[^a-z0-9-]/gi, "") + (active ? " is-active" : "");
+    const safeId = String(p.id).replace(/[^a-z0-9-]/gi, "");
+    const card = document.createElement("article");
+    card.className = "persona-card persona-card--" + safeId + (active ? " is-active" : "");
 
-    const swatch = document.createElement("span");
-    swatch.className = "persona-row__swatch";
-    swatch.setAttribute("aria-hidden", "true");
-    swatch.textContent = personaInitials(p.name);
-
-    const text = document.createElement("div");
-    text.className = "persona-row__text";
-    const name = document.createElement("h3");
-    name.className = "persona-row__name";
-    const nameLabel = document.createElement("span");
-    nameLabel.className = "persona-row__label";
-    nameLabel.textContent = p.name;
-    name.append(nameLabel);
-    name.title = p.description ? `${p.name}: ${p.description}` : p.name;
-    text.append(name);
+    const top = document.createElement("div");
+    top.className = "persona-card__top";
+    const type = document.createElement("span");
+    type.className = "persona-card__type";
+    type.textContent = "Demo persona";
+    top.append(type);
     if (active) {
       const pill = document.createElement("span");
-      pill.className = "persona-row__loaded";
-      pill.textContent = "loaded";
-      name.append(pill);
+      pill.className = "persona-card__loaded";
+      pill.textContent = "Loaded";
+      top.append(pill);
     }
-    if (p.description) {
-      const desc = document.createElement("p");
-      desc.className = "persona-row__desc";
-      desc.textContent = p.description;
-      desc.title = p.description;
-      text.append(desc);
-    }
-    const stats = document.createElement("p");
-    stats.className = "persona-row__stats";
+
+    const mid = document.createElement("div");
+    mid.className = "persona-card__mid";
+    const initials = document.createElement("span");
+    initials.className = "persona-card__initials";
+    initials.setAttribute("aria-hidden", "true");
+    initials.textContent = personaInitials(p.name);
+    const name = document.createElement("h3");
+    name.className = "persona-card__name";
+    name.textContent = p.name;
+    name.title = p.name;
+    mid.append(initials, name);
+
+    const desc = document.createElement("p");
+    desc.className = "persona-card__desc";
+    desc.textContent = p.description || "";
+    if (p.description) desc.title = p.description;
+
+    const bottom = document.createElement("div");
+    bottom.className = "persona-card__bottom";
+    const stats = document.createElement("span");
+    stats.className = "persona-card__stats";
     const parts = [];
     // Counts are read from the persona's files, so a persona that is not materialised yet reports 0: omit them then.
     if (p.materialised !== false || p.accounts > 0) {
       if (Number.isFinite(p.accounts)) parts.push(plural(p.accounts, "account"));
       if (Number.isFinite(p.budgets)) parts.push(plural(p.budgets, "budget"));
     }
-    if (parts.length) {
-      stats.textContent = parts.join(" \u00b7 ");
-      text.append(stats);
-    }
+    stats.textContent = parts.join(" \u00b7 ");
 
     const btn = document.createElement("button");
     btn.type = "button";
     btn.dataset.personaBtn = p.id;
     if (active) {
-      btn.className = "persona-row__btn persona-row__btn--reset";
+      btn.className = "persona-card__btn";
       btn.textContent = "Reset";
       btn.setAttribute("aria-label", `Reset ${p.name}`);
       btn.title = "Rebuild this demo from its factory template";
       btn.addEventListener("click", () => showPersonaConfirm(p, btn));
     } else {
-      btn.className = "persona-row__btn";
+      btn.className = "persona-card__btn";
       btn.textContent = "Load";
       btn.setAttribute("aria-label", `Load ${p.name}`);
       btn.addEventListener("click", () => activatePersona(p));
     }
 
-    row.append(swatch, text, btn);
-    grid.append(row);
+    if (parts.length) bottom.append(stats);
+    bottom.append(btn);
+    card.append(top, mid, desc, bottom);
+    grid.append(card);
   }
 }
+
+
+/* Reports a UI beat (opening Insights, a successful Assistant answer) to the demo director
+   checklist. Uses fetch, not api(), so a failure never shows the red exception banner. */
+function reportDemoSeen(beat) {
+  if (!personaActive) return;
+  const seq = ++directorSeq;
+  fetch(API_BASE + "/api/system/personas/director", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "seen", beat })
+  }).then(r => r.ok ? r.json() : null)
+    .then(s => {
+      if (!s || !s.active || s.persona !== personaActive) return;
+      if (seq < directorApplied) return;
+      directorApplied = seq;
+      renderDemoChecklist(s);
+    })
+    .catch(() => {});
+}
+
 
 function focusPersonaButton(id) {
   const btn = Array.from(document.querySelectorAll("[data-persona-btn]")).find(b => b.dataset.personaBtn === id);
@@ -3762,12 +3853,6 @@ $("btn-persona-confirm-yes").addEventListener("click", async () => {
 $("persona-confirm").addEventListener("keydown", (event) => {
   if (event.key === "Escape") { event.preventDefault(); hidePersonaConfirm(true); }
 });
-$("btn-walkthrough").addEventListener("click", () => {
-  const list = $("demo-walkthrough");
-  list.hidden = !list.hidden;
-  $("btn-walkthrough").setAttribute("aria-expanded", list.hidden ? "false" : "true");
-});
-
 async function activatePersona(p) {
   try {
     await api("POST", "/api/system/personas", {action: "activate", persona: p.id, confirm: true});
@@ -3818,6 +3903,7 @@ function renderDirectorIdle() {
   $("director-empty").hidden = false;
   $("director-left").hidden = true;
   $("director-right").hidden = true;
+  renderDemoChecklist(null);
 }
 
 function setToggleButton(btn, on, iconName, label) {
@@ -3881,7 +3967,10 @@ function renderDirectorTriggers(s) {
 
 async function refreshDirector() {
   try {
+    const seq = ++directorSeq;
     const s = await api("GET", "/api/system/personas/director");
+    if (seq < directorApplied) return;
+    directorApplied = seq;
     if (!s.active) { renderDirectorIdle(); return; }
     directorPlaying = !!s.autoplay;
     const total = Array.isArray(s.events) ? s.events.length : 0;
@@ -3920,6 +4009,7 @@ async function refreshDirector() {
     const fullChip = directorPlaying ? chipLabel + " · Director: playing" : chipLabel;
     $("persona-chip-text").textContent = fullChip;
     $("persona-chip-text").title = fullChip;
+    renderDemoChecklist(s);
   } catch (e) { /* banner already shown by api() */ }
 }
 
@@ -4073,7 +4163,15 @@ $("btn-director-reject").addEventListener("click", async () => {
   $("btn-director-next").focus();
 });
 
-setInterval(() => { if (personaActive) refreshDirector(); }, 5000);
+function scheduleDirectorPoll() {
+  setTimeout(async () => {
+    if (personaActive) {
+      try { await Promise.race([refreshDirector(), new Promise(r => setTimeout(r, 10000))]); } catch (_) {}
+    }
+    scheduleDirectorPoll();
+  }, directorPlaying ? 2000 : 5000);
+}
+scheduleDirectorPoll();
 refreshPersonas();
 
 $("btn-first-account").addEventListener("click", () => {
