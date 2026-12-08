@@ -321,6 +321,7 @@ async function fillExpense(page, amount, description) {
     await go(page, 'loans');
     assert.deepEqual(await page.locator('.side-sublink[data-dest="loans"]:visible').evaluateAll(btns => btns.map(b => b.dataset.task)), ['loans','loanpay']);
     assert.equal(await page.locator('.bank-nav').isVisible(), false);
+    assert.equal(await page.locator('.side-sublink[data-dest="payments"]:visible').count(), 0, 'Payments sub-items stay collapsed off the Payments page');
     // Reload keeps the saved dest (sessionStorage campus-dest).
     await page.reload();
     assert.equal(await page.evaluate(() => document.body.dataset.dest),'loans');
@@ -335,6 +336,7 @@ async function fillExpense(page, amount, description) {
     assert.deepEqual(await page.locator('#sidebar .side-link').evaluateAll(btns => btns.map(b => b.dataset.dest)),
       ['overview','budgets','insights','transactions','payments','loans','officer','demos','accounts']);
     await go(page, 'overview');
+    assert.equal(await page.locator('.side-sublink:visible').count(), 0, 'No sub-items expanded on Overview');
     for (const width of [1440, 1024, 820, 768, 390, 320]) {
       await page.setViewportSize({width, height:900});
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth

@@ -2,7 +2,7 @@ package my.um.fop.connector;
 
 /** Mock ShopeePay connection: one wallet and its recent statement. */
 public final class ShopeePayConnector extends BankConnector {
-    public ShopeePayConnector() { super("SHOPEEPAY", "ShopeePay", "EWALLET", ""); }
+    public ShopeePayConnector() { super("SHOPEEPAY", "ShopeePay", "EWALLET", "banks/shopeepay.png"); }
 
     @Override public ConnectorAccount[] accounts() {
         return new ConnectorAccount[] {new ConnectorAccount("SPAY-EW", "spay-main", "STUDENT_EWALLET",
