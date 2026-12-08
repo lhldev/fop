@@ -112,4 +112,11 @@ final class BillSchedule {
             if (link.billId.equals(billId) || link.transactionId.equals(transactionId)) state.billLinks.remove(link.id);
         }
     }
+
+    boolean hasPayments(String billId) {
+        for (int i = 0; i < state.billLinks.size(); i++) {
+            if (state.billLinks.at(i).billId.equals(billId)) return true;
+        }
+        return false;
+    }
 }

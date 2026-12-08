@@ -77,6 +77,7 @@ final class FinanceTests {
         checkMonthView();
         checkSameDateEntryOrder();
         checkScheduledBills();
+        checkPaidBillEdits();
     }
 
     private static void checkScheduledBills() throws IOException {
@@ -102,6 +103,27 @@ final class FinanceTests {
             ledger = new LedgerService(dir);
             assert ledger.list("bills").contains("\"unpaidTotal\":\"25.00\"");
             assert ledger.summary("").contains("\"safeToSpendPerDay\":\"" + daily + "\"");
+            String[] blockedEdits = {
+                "{\"name\":\"Internet\",\"amount\":\"50.00\",\"recurrence\":\"MONTHLY\",\"dueDate\":\"" + dueDate + "\"}",
+                "{\"name\":\"Internet\",\"amount\":\"40.00\",\"recurrence\":\"ONCE\",\"dueDate\":\"" + dueDate + "\"}",
+                "{\"name\":\"Internet\",\"amount\":\"40.00\",\"recurrence\":\"MONTHLY\",\"dueDate\":\""
+                    + month.plusMonths(1).atEndOfMonth() + "\"}",
+            };
+            for (String edit : blockedEdits) {
+                try {
+                    ledger.edit("updateBill", billId, new FinanceInput(edit));
+                    throw new AssertionError("A bill with payments must reject schedule changes: " + edit);
+                } catch (FinanceException expected) {
+                    assert expected.status == 409;
+                }
+                assert ledger.list("bills").contains("\"unpaidTotal\":\"25.00\"");
+            }
+            ledger.edit("updateBill", billId, new FinanceInput(
+                "{\"name\":\"Fibre\",\"amount\":\"40.0\",\"recurrence\":\"MONTHLY\",\"dueDate\":\"" + dueDate + "\"}"));
+            ledger = new LedgerService(dir);
+            assert ledger.list("bills").contains("\"name\":\"Fibre\"");
+            assert ledger.list("bills").contains("\"amount\":\"40.00\"");
+            assert ledger.list("bills").contains("\"unpaidTotal\":\"25.00\"");
             try {
                 ledger.edit("payBill", null, new FinanceInput("{\"amount\":\"26.00\"," + paymentFields + "}"));
                 throw new AssertionError("A scheduled bill must reject payments above its outstanding amount.");
@@ -111,8 +133,61 @@ final class FinanceTests {
             assert ledger.find("accounts", "wallet").contains("\"balance\":\"85.00\"");
             ledger.edit("deleteTransaction", "partial", null);
             assert ledger.list("bills").contains("\"unpaidTotal\":\"40.00\"");
+            ledger.edit("updateBill", billId, new FinanceInput(
+                "{\"name\":\"Fibre\",\"amount\":\"50.00\",\"recurrence\":\"MONTHLY\",\"dueDate\":\"" + dueDate + "\"}"));
+            assert ledger.list("bills").contains("\"unpaidTotal\":\"50.00\"");
             ledger.edit("deleteBill", billId, null);
             assert new LedgerService(dir).list("bills").contains("\"bills\":[]");
+        } finally {
+            deleteTree(dir);
+        }
+    }
+
+    private static void checkPaidBillEdits() throws IOException {
+        File dir = Files.createTempDirectory("fop-paid-bill-edits-").toFile();
+        try {
+            LedgerService ledger = new LedgerService(dir);
+            account(ledger, "STUDENT_EWALLET", "wallet", "1000.00");
+            LocalDate today = LocalDate.now(ZoneId.of("Asia/Kuala_Lumpur"));
+            YearMonth first = YearMonth.from(today).minusMonths(2);
+            LocalDate due = first.atDay(Math.min(31, first.lengthOfMonth()));
+            YearMonth last = YearMonth.from(today).plusMonths(6);
+            String id = new FinanceInput(ledger.edit("createBill", null, new FinanceInput(
+                "{\"name\":\"Rent\",\"amount\":\"100.00\",\"recurrence\":\"MONTHLY\",\"dueDate\":\"" + today + "\"}"))).get("id");
+            File billFile = new File(dir, "bills.txt");
+            Files.write(billFile.toPath(), ("BILL|" + id + "|Rent|true|100.00|" + due + "|31|" + last + "\n")
+                .getBytes(StandardCharsets.UTF_8));
+            ledger = new LedgerService(dir);
+            ledger.edit("payBill", null, new FinanceInput("{\"accountId\":\"wallet\",\"amount\":\"100.00\","
+                + "\"allowOverBudget\":true,\"scheduledBillId\":\"" + id + "\",\"scheduledDueDate\":\"" + due + "\"}"));
+            String before = ledger.list("bills");
+            String total = before.substring(before.indexOf("\"unpaidTotal\""));
+            assert total.equals("\"unpaidTotal\":\"200.00\"}") : total;
+            String[] blocked = {
+                "{\"name\":\"Rent\",\"amount\":\"120.00\",\"recurrence\":\"MONTHLY\",\"dueDate\":\"" + due + "\"}",
+                "{\"name\":\"Rent\",\"amount\":\"100.00\",\"recurrence\":\"MONTHLY\",\"dueDate\":\""
+                    + first.plusMonths(1).atDay(15) + "\"}",
+                "{\"name\":\"Rent\",\"amount\":\"100.00\",\"recurrence\":\"ONCE\",\"dueDate\":\"" + due + "\"}",
+            };
+            for (String edit : blocked) {
+                try {
+                    ledger.edit("updateBill", id, new FinanceInput(edit));
+                    throw new AssertionError("A paid bill must reject schedule changes: " + edit);
+                } catch (FinanceException expected) {
+                    assert expected.status == 409;
+                }
+                String after = ledger.list("bills");
+                assert after.substring(after.indexOf("\"unpaidTotal\"")).equals(total);
+            }
+            ledger.edit("updateBill", id, new FinanceInput(
+                "{\"name\":\"Room rent\",\"amount\":\"100\",\"recurrence\":\"MONTHLY\",\"dueDate\":\"" + due + "\"}"));
+            ledger = new LedgerService(dir);
+            String renamed = ledger.list("bills");
+            assert renamed.contains("\"name\":\"Room rent\"");
+            assert renamed.contains("\"scheduledDay\":31");
+            assert renamed.contains("\"lastMonth\":\"" + last + "\"");
+            assert renamed.contains("\"amount\":\"100.00\"");
+            assert renamed.substring(renamed.indexOf("\"unpaidTotal\"")).equals(total);
         } finally {
             deleteTree(dir);
         }
