@@ -420,10 +420,10 @@
         <!-- b. Pay a bill -->
         <section class="bank-panel" data-banking-task="bills" hidden aria-labelledby="bank-title-bills">
           <h2 class="bank-title" id="bank-title-bills">Pay a bill</h2>
-          <p class="bank-sub">Pay one of seven billers from an account.</p>
+          <p class="bank-sub">Choose the account to pay from.</p>
           <form id="bill-form" class="bank-form">
             <div id="bill-scheduled-context" class="bill-scheduled-context" role="status" aria-live="polite" hidden><span>Paying scheduled bill <strong id="bill-scheduled-name"></strong><small id="bill-scheduled-remaining"></small></span><button type="button" id="bill-scheduled-clear" class="bill-scheduled-clear">Clear link</button></div>
-            <div class="bank-pair">
+            <div class="bank-pair" id="utility-bill-fields">
               <label class="bank-field">Biller
                 <select name="biller">
                   <option value="TNB">TNB</option>
@@ -671,7 +671,7 @@
           <label>Biller or service<input id="bill-name" name="name" required maxlength="100" placeholder="Internet"></label>
           <div class="bills-form__row">
             <label>Amount<input id="bill-amount" name="amount" type="number" inputmode="decimal" min="0.01" step="0.01" required placeholder="69.00"></label>
-            <label>Next due date<input id="bill-due-date" name="dueDate" type="date" required></label>
+            <label>First due date<input id="bill-due-date" name="dueDate" type="date" required></label>
           </div>
           <label>Recurrence<select id="bill-recurrence" name="recurrence"><option value="MONTHLY">Monthly</option><option value="ONCE">One time</option></select></label>
           <p id="bills-form-error" class="bills-form-error" role="alert"></p>

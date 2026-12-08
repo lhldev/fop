@@ -433,9 +433,13 @@ public final class LedgerService {
                     case "ONCE" -> false;
                     default -> throw new IllegalArgumentException("Choose one-time or monthly recurrence.");
                 };
-                if (id != null) draft.bills.require(id);
+                Bill existing = id == null ? null : draft.bills.require(id);
                 Bill bill = Bill.create(id == null ? idOrNew(null) : id, fields.get("name"), monthly,
                     fields.get("amount"), fields.get("dueDate"));
+                if (bill.dueDate.isBefore(BillSchedule.today()) && (existing == null
+                        || !bill.dueDate.equals(existing.dueDate) || (monthly && !existing.monthly))) {
+                    throw new IllegalArgumentException("First due date must be today or later for a new or rescheduled bill.");
+                }
                 if (id == null) draft.bills.add(bill);
                 else draft.bills.replace(draft.bills.indexOf(id), bill);
                 result = bill.toJson();
@@ -567,21 +571,28 @@ public final class LedgerService {
                 result = "{\"month\":" + quote(month) + ",\"credited\":" + creditedCount + ",\"transactions\":[" + credited + "]}";
             }
             case "payBill" -> {
-                String biller = biller(fields.get("biller"));
-                String accountNo = fields.get("billAccountNo");
-                if (accountNo == null || !accountNo.trim().matches("[0-9]{6,20}"))
-                    throw new IllegalArgumentException("Bill account number must be 6-20 digits.");
+                String scheduledBillId = fields.get("scheduledBillId");
+                String scheduledDueDate = fields.get("scheduledDueDate");
+                boolean scheduled = scheduledBillId != null || scheduledDueDate != null;
+                String description;
+                String reference = "";
+                if (scheduled) {
+                    description = draft.bills.require(FinanceFields.id(scheduledBillId)).name;
+                    scheduledDueDate = FinanceFields.required(scheduledDueDate, "scheduledDueDate");
+                } else {
+                    description = biller(fields.get("biller")) + " bill";
+                    reference = FinanceFields.required(fields.get("billAccountNo"), "billAccountNo");
+                    if (!reference.matches("[0-9]{6,20}")) throw new IllegalArgumentException("Bill account number must be 6-20 digits.");
+                }
+                String paymentDate = fields.get("date");
                 Account account = draft.accounts.require(fields.get("accountId"));
                 Transaction tx = Transaction.create("EXPENSE", idOrNew(fields.get("id")), account, "Bills", fields.get("amount"),
-                    dateOrToday(fields.get("date")), biller + " bill", false, accountNo.trim());
+                    paymentDate == null ? BillSchedule.today().toString() : paymentDate, description, false, reference);
                 alertTx = tx;
                 alertBefore = categoryMonthSpend(state, tx.category, YearMonth.from(tx.date));
                 post(draft, tx, fields.allowOverBudget());
-                String scheduledBillId = fields.get("scheduledBillId");
-                String scheduledDueDate = fields.get("scheduledDueDate");
-                if (scheduledBillId != null || scheduledDueDate != null) {
-                    new BillSchedule(draft).linkPayment(FinanceFields.id(scheduledBillId),
-                        FinanceFields.required(scheduledDueDate, "scheduledDueDate"), tx.id, tx.amount);
+                if (scheduled) {
+                    new BillSchedule(draft).linkPayment(scheduledBillId.trim(), scheduledDueDate, tx.id, tx.amount);
                 }
                 result = pair(tx, account);
             }

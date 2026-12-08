@@ -2096,6 +2096,12 @@ function showBillsList(focus) {
 function openBillEditor(bill) {
   const form = $("bills-form");
   form.reset();
+  const todayMY = new Date().toLocaleDateString("sv-SE", {timeZone: "Asia/Kuala_Lumpur"});
+  const firstDue = $("bill-due-date");
+  firstDue.min = bill && bill.dueDate < todayMY ? bill.dueDate : todayMY;
+  firstDue.oninput = () => {
+    firstDue.min = bill && firstDue.value === bill.dueDate && bill.dueDate < todayMY ? bill.dueDate : todayMY;
+  };
   $("bills-form-error").textContent = "";
   if (bill) {
     form.dataset.mode = "edit";
@@ -2110,7 +2116,7 @@ function openBillEditor(bill) {
   } else {
     form.dataset.mode = "create";
     delete form.dataset.editId;
-    $("bill-due-date").value = localToday();
+    firstDue.value = todayMY;
     $("bills-form-title").textContent = "Schedule a bill";
     $("bills-dialog-title").textContent = "Schedule a bill";
     $("bills-form-submit").textContent = "Save schedule";
@@ -2198,12 +2204,20 @@ function startScheduledBillPayment(occurrence) {
   $("bill-scheduled-amount-help").textContent = "Amount must not exceed the outstanding " + fmtRM(amount) + ".";
   $("bill-scheduled-amount-help").hidden = false;
   amountInput.setCustomValidity("");
-  $("bill-form").elements.biller.focus();
+  setUtilityFieldsVisible(false);
+  amountInput.focus();
+}
+
+function setUtilityFieldsVisible(visible) {
+  $("utility-bill-fields").hidden = !visible;
+  $("bill-form").elements.biller.disabled = !visible;
+  $("bill-form").elements.billAccountNo.disabled = !visible;
 }
 
 function clearScheduledBillPayment() {
   if (!scheduledPaymentContext) return;
   scheduledPaymentContext = null;
+  setUtilityFieldsVisible(true);
   $("bill-scheduled-context").hidden = true;
   $("bill-scheduled-name").textContent = "";
   $("bill-scheduled-remaining").textContent = "";
@@ -3060,14 +3074,15 @@ bindBankForm("bill-form", async (d) => {
   }
   const body = {
     accountId: d.accountId || "",
-    biller: d.biller,
-    billAccountNo: (d.billAccountNo || "").trim(),
     amount: d.amount,
     allowOverBudget: !!d.allowOverBudget,
   };
   if (scheduledPaymentContext) {
     body.scheduledBillId = scheduledPaymentContext.billId;
     body.scheduledDueDate = scheduledPaymentContext.dueDate;
+  } else {
+    body.biller = d.biller;
+    body.billAccountNo = (d.billAccountNo || "").trim();
   }
   await api("POST", "/api/payments/bill", body);
   clearScheduledBillPayment();
