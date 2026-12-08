@@ -13,7 +13,7 @@ services:
       - FOP_BIND_ADDRESS=0.0.0.0
       - ILMU_API_KEY=${ILMU_API_KEY:-}
       - ILMU_MODEL=${ILMU_MODEL:-ilmu/ilmu-glm-5.3}
-      - PI_CODING_AGENT_DIR=${PI_CODING_AGENT_DIR:-pi-config}
+      - PI_CODING_AGENT_DIR=${PI_CODING_AGENT_DIR:-/tmp/pi-config}
       - FOP_DATA_DIR=${FOP_DATA_DIR:-data}
       - FOP_KNOWLEDGE_DIR=${FOP_KNOWLEDGE_DIR:-knowledge}
     command:
@@ -26,17 +26,26 @@ services:
         let jvm = null;
         let debounceTimer = null;
 
+        function syncPiConfig() {
+          spawnSync(
+            "sh",
+            ["-c", "mkdir -p /tmp/pi-config && cp -f pi-config/*.json pi-config/*.md /tmp/pi-config/ 2>/dev/null || true"],
+            { stdio: "inherit" }
+          );
+        }
+
         function buildAndRun() {
+          syncPiConfig();
           const build = spawnSync(
             "sh",
-            ["-c", "rm -rf out && mkdir -p out && javac -encoding UTF-8 -d out $$(find src/main/java -name '*.java')"],
+            ["-c", "rm -rf /tmp/out && mkdir -p /tmp/out && javac -encoding UTF-8 -d /tmp/out $$(find src/main/java -name '*.java')"],
             { stdio: "inherit" }
           );
 
           if (build.status === 0) {
             jvm = spawn(
               "java",
-              ["-Dfile.encoding=UTF-8", "-cp", "out:src/main/resources", "my.um.fop.Main"],
+              ["-Dfile.encoding=UTF-8", "-cp", "/tmp/out:src/main/resources", "my.um.fop.Main"],
               { stdio: "inherit" }
             );
           }
