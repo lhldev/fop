@@ -436,6 +436,17 @@ public final class LedgerService {
                 Bill existing = id == null ? null : draft.bills.require(id);
                 Bill bill = Bill.create(id == null ? idOrNew(null) : id, fields.get("name"), monthly,
                     fields.get("amount"), fields.get("dueDate"));
+                if (existing != null && new BillSchedule(draft).hasPayments(existing.id)) {
+                    if (bill.amount.compareTo(existing.amount) != 0 || bill.monthly != existing.monthly
+                            || !bill.dueDate.equals(existing.dueDate)) {
+                        throw new FinanceException(409, "This bill already has payments, so its amount, first due date and "
+                            + "recurrence cannot change. Delete it and schedule a new bill instead.");
+                    }
+                    // Rename only: keep every stored schedule field, including scheduledDay and lastMonth.
+                    bill = new Bill(existing.id, bill.name, existing.monthly, existing.amount.toPlainString(),
+                        existing.dueDate.toString(), existing.scheduledDay,
+                        existing.lastMonth == null ? null : existing.lastMonth.toString());
+                }
                 if (bill.dueDate.isBefore(BillSchedule.today()) && (existing == null
                         || !bill.dueDate.equals(existing.dueDate) || (monthly && !existing.monthly))) {
                     throw new IllegalArgumentException("First due date must be today or later for a new or rescheduled bill.");
