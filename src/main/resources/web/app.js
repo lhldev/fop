@@ -24,55 +24,61 @@ const fmtTime = (value) => value ? new Date(value).toLocaleString("en-MY", {
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g,
   (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
-/* Inline SVG icons (consistent 14px stroke icons replace emoji glyphs, which
-   render inconsistently across platforms). Decorative: hidden from a11y tree. */
+/* Inline SVG icons for chat tool calls (decorative, hidden from the a11y tree). */
 const ICONS = {
-  edit: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 16-1 5 5-1L20 8a2.8 2.8 0 0 0-4-4zM14 6l4 4"/></svg>',
-  trash: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></svg>',
   warn: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
   bulb: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.65 4.65 0 0 1 8.91 14h6.18z"/></svg>',
   gear: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
-  brain: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z"/><path d="M12 5a3 3 0 1 1 5.997.125 4 4 0 0 1 2.526 5.77 4 4 0 0 1-.556 6.588A4 4 0 1 1 12 18Z"/><path d="M12 5v13"/></svg>',
-  moon: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>',
-  sun: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>'
+  external: '<svg class="source-ext" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><path d="M15 3h6v6"/><path d="M10 14L21 3"/></svg>',
+  brain: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z"/><path d="M12 5a3 3 0 1 1 5.997.125 4 4 0 0 1 2.526 5.77 4 4 0 0 1-.556 6.588A4 4 0 1 1 12 18Z"/><path d="M12 5v13"/></svg>'
 };
 const icon = (name) => ICONS[name] || "";
 
-/* ---------------- theme (light/dark) ---------------- */
-const THEME_KEY = "campus-theme";
-const root = document.documentElement;
+/* Shared icon sprite (same-origin icons.svg). Decorative: pair with an aria-label on the control. */
+const ico = (name, cls) => '<svg class="i' + (cls ? " " + cls : "") + '" aria-hidden="true"><use href="icons.svg#i-' + name + '"/></svg>';
 
-function applyTheme(theme) {
-  root.setAttribute("data-theme", theme);
-  const btn = $("btn-theme-toggle");
-  if (btn) {
-    btn.innerHTML = icon(theme === "dark" ? "sun" : "moon");
-    btn.setAttribute("aria-label", theme === "dark" ? "Switch to light mode" : "Switch to dark mode");
-    btn.title = btn.getAttribute("aria-label");
-  }
-}
+const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const MONTH_SHORT = MONTH_NAMES.map((m) => m.slice(0, 3));
+const WEEKDAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const parseISODate = (iso) => {
+  const p = String(iso || "").slice(0, 10).split("-").map(Number);
+  return p.length === 3 && p.every(Number.isFinite) ? new Date(p[0], p[1] - 1, p[2]) : null;
+};
+const fmtDayHeader = (iso) => {
+  const d = parseISODate(iso);
+  return d ? WEEKDAY_SHORT[d.getDay()] + " " + d.getDate() + " " + MONTH_SHORT[d.getMonth()] : String(iso || "");
+};
+const fmtDay = (iso) => {
+  const d = parseISODate(iso);
+  return d ? d.getDate() + " " + MONTH_SHORT[d.getMonth()] + " " + d.getFullYear() : String(iso || "");
+};
+const fmtStamp = (value) => {
+  const d = value ? new Date(value) : null;
+  if (!d || isNaN(d.getTime())) return "";
+  return d.getDate() + " " + MONTH_SHORT[d.getMonth()] + " " + d.getFullYear() + ", " +
+    String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+};
+/* Signed money for balances that can be negative: "RM 42.10" or "-RM 42.10". */
+const fmtSigned = (n) => (Number(n) < 0 ? "-" : "") + fmtRM(Math.abs(Number(n)));
+const prettyType = (t) => {
+  const s = String(t || "Account").toLowerCase().replace(/_/g, " ");
+  return s.charAt(0).toUpperCase() + s.slice(1);
+};
 
-function initTheme() {
-  let saved = null;
-  try { saved = localStorage.getItem(THEME_KEY); } catch (_) {}
-  const prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
-  applyTheme(saved === "dark" || saved === "light" ? saved : (prefersDark ? "dark" : "light"));
-  const btn = $("btn-theme-toggle");
-  if (btn) {
-    btn.addEventListener("click", () => {
-      const next = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
-      try { localStorage.setItem(THEME_KEY, next); } catch (_) {}
-      applyTheme(next);
-    });
-  }
-  if (window.matchMedia) {
-    window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", (ev) => {
-      let saved = null;
-      try { saved = localStorage.getItem(THEME_KEY); } catch (_) {}
-      if (!saved) applyTheme(ev.matches ? "dark" : "light");
-    });
-  }
+/* Category palette key and icon (display only; categories are free text on the server). */
+function catKey(category, type) {
+  if (type === "INCOME") return "income";
+  if (type === "TRANSFER") return "transfer";
+  const c = String(category || "").trim().toLowerCase();
+  if (/^(food|meals?|dining|groceries)/.test(c)) return "food";
+  if (/^(bills?|utilit)/.test(c)) return "bills";
+  if (/^(transport|travel|commute)/.test(c)) return "transport";
+  if (/^(entertainment|games?|leisure|fun)/.test(c)) return "ent";
+  return "other";
 }
+const CAT_ICONS = { food: "utensils", bills: "bolt", transport: "bus", ent: "movie", income: "arrow-down-left", transfer: "arrows-left-right", other: "tag" };
+const catIcon = (key) => CAT_ICONS[key] || "tag";
+
 
 /* ---------------- inline form validation ----------------
    Replaces the browser's native white validation bubbles with
@@ -89,18 +95,25 @@ function fieldMessage(field) {
   return field.validationMessage;
 }
 
+function fieldHost(field) {
+  const wrap = field.closest(".field-prefix");
+  return wrap ? wrap.parentElement : field.parentElement;
+}
+
 function showFieldError(field) {
   clearFieldError(field);
-  if (!field.parentElement) return;
+  const host = fieldHost(field);
+  if (!host) return;
   const msg = el("p", { class: "field-error", role: "alert" }, fieldMessage(field));
   field.setAttribute("aria-invalid", "true");
-  field.parentElement.appendChild(msg);
+  host.appendChild(msg);
 }
 
 function clearFieldError(field) {
   field.removeAttribute("aria-invalid");
-  if (!field.parentElement) return;
-  const existing = field.parentElement.querySelectorAll(".field-error");
+  const host = fieldHost(field);
+  if (!host) return;
+  const existing = host.querySelectorAll(":scope > .field-error");
   for (let i = 0; i < existing.length; i++) existing[i].remove();
 }
 
@@ -256,11 +269,9 @@ async function api(method, path, body, extraHeaders) {
 
 function showExceptionBanner(className, status, message) {
   const banner = $("exception-banner");
-  const code = className ? `<code>${esc(className)}</code>` : "";
-  const st = status ? ` <code>HTTP ${status}</code>` : "";
-  $("exception-banner-text").innerHTML = `${code}${st} — ${esc(message)}`;
+  const title = [className || "Error", status ? "HTTP " + status : ""].filter(Boolean).join(" · ");
+  $("exception-banner-text").innerHTML = `<strong class="exc-banner__title">${esc(title)}</strong>${esc(message)}`;
   banner.classList.remove("hidden");
-
 }
 function hideExceptionBanner() { $("exception-banner").classList.add("hidden"); }
 $("exception-banner-close").addEventListener("click", hideExceptionBanner);
@@ -271,12 +282,13 @@ async function refreshPersistence() {
   const t = $("persistence-status-text");
   try {
     const s = await api("GET", "/api/system/persistence-status");
-    const parts = Object.values(s.files || s).map((f) => {
-      if (f && f.path) return `${f.path.split(/[\\/]/).pop()}: ${f.count} rec`;
-      return "";
-    }).filter(Boolean).join(" · ");
-    t.textContent = `Files: ${parts || `${s.accounts} accounts · ${s.transactions} transactions · ${s.budgets} budgets`} · Saved ${fmtTime(s.lastSaveTime || s.lastSave)} · Loaded ${fmtTime(s.lastLoad)}`
-      + (s.lastSaveError ? ` · lastSaveError: ${s.lastSaveError}` : "");
+    const counts = ["account", "transaction", "budget", "loan", "payee"]
+      .filter((k) => s[k + "s"] != null)
+      .map((k) => s[k + "s"] + " " + (Number(s[k + "s"]) === 1 ? k : k + "s"));
+    const saved = fmtStamp(s.lastSave || s.lastSaveTime);
+    const loaded = fmtStamp(s.lastLoad);
+    const head = saved ? "Saved " + saved : (loaded ? "Loaded " + loaded : "Not saved yet");
+    t.textContent = [head].concat(counts).join(" · ") + (s.lastSaveError ? " · lastSaveError: " + s.lastSaveError : "");
     t.title = t.textContent;
     bar.classList.toggle("err", !!s.lastSaveError);
     bar.classList.toggle("ok", !s.lastSaveError);
@@ -293,75 +305,489 @@ $("btn-reload-data").addEventListener("click", async () => {
   } catch (e) { /* banner already shown by api() */ }
 });
 
-/* ---------------- tabs ---------------- */
+/* ---------------- tabs & pages ---------------- */
+const TAB_ORDER = ["viz", "banking", "history"];
+const PAGE_KEYS = ["viz", "banking", "history", "accounts", "insights", "demos"];
+const MENU_ITEMS = ["menu-accounts", "menu-insights", "menu-demos"];
 document.querySelectorAll(".tab-btn").forEach((btn) => {
   btn.addEventListener("click", () => selectTab(btn.dataset.tab));
   btn.addEventListener("keydown", (event) => {
     if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
     event.preventDefault();
-    const name = event.key === "Home" ? "viz" : event.key === "End" ? "ai" : btn.dataset.tab === "ai" ? "viz" : "ai";
+    const n = TAB_ORDER.length;
+    const i = TAB_ORDER.indexOf(btn.dataset.tab);
+    const next = event.key === "Home" ? 0
+      : event.key === "End" ? n - 1
+      : event.key === "ArrowRight" ? (i + 1) % n
+      : (i - 1 + n) % n;
+    const name = TAB_ORDER[next];
     selectTab(name);
     $("tab-btn-" + name).focus();
   });
 });
+
+/* Selects any of the six pages. The three tab buttons stay a tablist; a menu page
+   leaves no tab selected but keeps Overview reachable in the roving order. */
 function selectTab(name) {
-  try { sessionStorage.setItem("campus-tab", name); } catch (_) {}
+  const page = PAGE_KEYS.includes(name) ? name : "viz";
+  try { sessionStorage.setItem("campus-tab", page); } catch (_) {}
+  document.body.dataset.tab = page;
+  const menuPage = !TAB_ORDER.includes(page);
   document.querySelectorAll(".tab-btn").forEach((b) => {
-    const on = b.dataset.tab === name;
+    const on = b.dataset.tab === page && !menuPage;
     b.classList.toggle("active", on);
     b.setAttribute("aria-selected", on ? "true" : "false");
-    b.tabIndex = on ? 0 : -1;
+    b.tabIndex = menuPage ? (b.id === "tab-btn-viz" ? 0 : -1) : (on ? 0 : -1);
+  });
+  const moreBtn = $("btn-more");
+  if (moreBtn) moreBtn.classList.toggle("is-active", menuPage);
+  document.querySelectorAll(".more-menu__item").forEach((item) => {
+    if (item.dataset.tab === page) item.setAttribute("aria-current", "page");
+    else item.removeAttribute("aria-current");
   });
   document.querySelectorAll(".tab-panel").forEach((p) => {
-    p.classList.toggle("active", p.id === "tab-" + name);
-    p.hidden = p.id !== "tab-" + name;
+    p.classList.toggle("active", p.id === "tab-" + page);
+    p.hidden = p.id !== "tab-" + page;
   });
 }
 
+/* ---------- three-dot more menu ---------- */
+let moreOpen = false;
+function menuItems() { return MENU_ITEMS.map((id) => $(id)); }
+function menuFocus(dir) {
+  const items = menuItems();
+  const i = items.indexOf(document.activeElement);
+  const next = i < 0 ? (dir > 0 ? 0 : items.length - 1)
+    : dir > 0 ? (i + 1) % items.length : (i - 1 + items.length) % items.length;
+  items[next].focus();
+}
+function setMoreMenu(open) {
+  moreOpen = open;
+  $("more-menu").hidden = !open;
+  $("btn-more").setAttribute("aria-expanded", open ? "true" : "false");
+}
+function closeMoreMenu(returnFocus) {
+  if (!moreOpen) return;
+  setMoreMenu(false);
+  if (returnFocus) $("btn-more").focus();
+}
+function chooseMoreItem(item) {
+  const page = item.dataset.tab;
+  setMoreMenu(false);
+  selectTab(page);
+  const h1 = document.querySelector("#tab-" + page + " h1");
+  if (h1) h1.focus();
+}
+const moreBtn = $("btn-more");
+moreBtn.addEventListener("click", () => {
+  if (moreOpen) { closeMoreMenu(true); return; }
+  setMoreMenu(true);
+  menuFocus(1);
+});
+moreBtn.addEventListener("keydown", (event) => {
+  if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    event.preventDefault();
+    if (!moreOpen) { setMoreMenu(true); menuFocus(event.key === "ArrowDown" ? 1 : -1); }
+  }
+});
+$("more-menu").addEventListener("keydown", (event) => {
+  if (!moreOpen) return;
+  if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); menuFocus(event.key === "ArrowDown" ? 1 : -1); }
+  else if (event.key === "Home") { event.preventDefault(); menuItems()[0].focus(); }
+  else if (event.key === "End") { event.preventDefault(); menuItems()[menuItems().length - 1].focus(); }
+  else if (event.key === "Escape") { event.preventDefault(); closeMoreMenu(true); }
+  else if (event.key === "Tab") { setMoreMenu(false); }
+});
+const appbarMoreWrap = document.querySelector(".appbar__more");
+if (appbarMoreWrap) {
+  appbarMoreWrap.addEventListener("focusout", (event) => {
+    if (event.relatedTarget && !appbarMoreWrap.contains(event.relatedTarget)) setMoreMenu(false);
+  });
+}
+document.querySelectorAll(".more-menu__item").forEach((item) => {
+  item.addEventListener("click", () => chooseMoreItem(item));
+});
+document.addEventListener("click", (event) => {
+  if (!moreOpen) return;
+  if (event.target.closest(".appbar__more")) return;
+  setMoreMenu(false);
+});
+
+/* ---------- cross-page links ---------- */
+$("btn-goto-accounts").addEventListener("click", () => selectTab("accounts"));
+$("btn-goto-history").addEventListener("click", () => selectTab("history"));
+
 /* ============================================================
-   TAB 1 — AI Financial Harness
+   TAB 1 — Assistant (minimal AI-chat layout + notices sidebar)
    ============================================================ */
 const chatLog = $("chat-log");
-const chatHistory = [];
-const MAX_CHAT_HISTORY = 24;
+const chatEmpty = $("chat-empty");
 
-function pushMsg(role, html, meta) {
+/* Empty state shows the heading, composer and suggestion tiles; any message replaces it. */
+function syncEmptyState() {
+  const empty = !chatLog.querySelector(".chat-msg");
+  chatEmpty.hidden = !empty;
+  if (typeof updateComposerPlaceholder === "function") updateComposerPlaceholder();
+}
+/* True when the chat log is pinned near its bottom; measured BEFORE the DOM grows. */
+function isNearBottom() {
+  return chatLog.scrollHeight - chatLog.scrollTop - chatLog.clientHeight <= 80;
+}
+/* Follows the stream only when the chat panel is on screen and the reader was already pinned. */
+function scrollChatToEnd(force, pinned) {
+  if ($("assistant-window").hidden || $("apanel-chat").hidden) return;
+  if (!force && !pinned) return;
+  chatLog.scrollTop = chatLog.scrollHeight;
+}
+
+function pushMsg(role, html, pageLabel) {
   const wrap = el("div", { class: "chat-msg " + role });
+  if (role === "user" && pageLabel) {
+    const from = el("div", { class: "msg-from" });
+    from.innerHTML = ico("file-text") + "<span>Asked from " + esc(pageLabel) + "</span>";
+    wrap.appendChild(from);
+  }
   const body = el("div", { class: "msg-body" });
   body.innerHTML = html;
   wrap.appendChild(body);
-  if (meta) {
-    const m = el("div", { class: "msg-meta" });
-    m.textContent = meta;
-    wrap.appendChild(m);
-  }
   chatLog.appendChild(wrap);
-  chatLog.scrollTop = chatLog.scrollHeight;
+  syncEmptyState();
   return wrap;
 }
 
-const CHAT_STORAGE_KEY = "campus-chat";
+/* ---------- tool rows (shared by the folded turn line and the sidebar) ---------- */
+function toolParts(a) {
+  const full = String(a.tool || a.name || "tool");
+  const m = full.match(/^mcp__(.+?)__(.+)$/);
+  return m ? { server: m[1], name: m[2] } : { server: a.server || "", name: full };
+}
+const fmtDur = (ms) => (typeof ms === "number" && ms >= 0 ? (ms / 1000).toFixed(1) + "s" : "");
+function toolState(a) {
+  const s = a.status || (a.isError ? "error" : "done");
+  if (s === "running") return "running";
+  return s === "error" || a.isError ? "failed" : "done";
+}
+const TOOL_ICON = { done: "circle-check", running: "loader", failed: "circle-x" };
+const TOOL_STATE_LABEL = { done: "Done", running: "Running", failed: "Failed" };
+function toolRowHtml(a) {
+  const st = toolState(a);
+  const p = toolParts(a);
+  const full = String(a.tool || a.name || p.name);
+  const dur = fmtDur(a.durationMs);
+  return '<span class="tool-st tool-st--' + st + '">' + ico(TOOL_ICON[st], st === "running" ? "i-spin" : "") +
+    '<span class="sr-only">' + TOOL_STATE_LABEL[st] + '</span></span>' +
+    '<span class="tool-main"><span class="tool-name ellipsis" title="' + esc(full) + '">' + esc(p.name) + '</span>' +
+    (p.server ? '<span class="tool-server ellipsis" title="' + esc(p.server) + '">' + esc(p.server) + '</span>' : "") + '</span>' +
+    '<span class="tool-dur num">' + (st === "running" ? "running" : esc(dur)) + '</span>';
+}
+const normTools = (actions) => (actions || []).filter(Boolean).map((a) => (typeof a === "string" ? { tool: a } : a));
 
-function saveChatHistory() {
+/* Pretty-print a tool's args/result for display only (JSON text is re-indented; anything else shows as sent). */
+function prettyJson(v) {
+  if (v == null || v === "") return "";
+  if (typeof v !== "string") {
+    try { return JSON.stringify(v, null, 2); } catch (_) { return String(v); }
+  }
+  try { return JSON.stringify(JSON.parse(v), null, 2); } catch (_) { return v; }
+}
+/* One tool row in the expanded fold: a <details> with the args and result when there are any. */
+function toolDetailHtml(a, idx) {
+  const args = prettyJson(a.args);
+  const result = prettyJson(a.result);
+  const hasArgs = args && args !== "{}";
+  if (!hasArgs && !result) return '<li class="tool-row">' + toolRowHtml(a) + '</li>';
+  const key = String(a.toolCallId || idx);
+  return '<li class="tool-item"><details class="tool-det" data-key="' + esc(key) + '">' +
+    '<summary class="tool-row">' + toolRowHtml(a) + ico("chevron-down", "tool-chev") + '</summary><div class="tool-det__body">' +
+    (hasArgs ? '<p class="fold-label">Arguments</p><pre class="tool-pre">' + esc(args) + '</pre>' : "") +
+    (result ? '<p class="fold-label">Result</p><pre class="tool-pre">' + esc(result) + '</pre>' : "") +
+    '</div></details></li>';
+}
+
+function renderToolActions(actions) {
+  const ul = $("mcp-activity");
+  ul.innerHTML = "";
+  const list = normTools(actions);
+  setCount("tool-count", list.length);
+  if (!list.length) {
+    ul.appendChild(el("li", { class: "side-empty" }, "No tools used yet."));
+    return;
+  }
+  list.forEach((a) => {
+    const li = el("li", { class: "tool-row" });
+    li.innerHTML = toolRowHtml(a);
+    ul.appendChild(li);
+  });
+}
+
+function setCount(id, n) {
+  const b = $(id);
+  b.textContent = String(n);
+  b.hidden = !n;
+}
+
+/* ---------- mode badge ---------- */
+function setModeBadge(mode, live) {
+  const cleaned = String(mode || "").replace(/\bRAG\b/gi, "Knowledge").trim();
+  const label = live === true ? "Live" : cleaned || (live === false ? "Offline" : "unknown");
+  const cls = live === true ? "mode-live" : live === false ? "mode-offline" : "mode-unknown";
+  ["ai-mode-badge"].forEach((id) => {
+    const badge = $(id);
+    if (!badge) return;
+    badge.className = "mode-badge mode-badge--ink " + cls;
+    const lab = badge.querySelector(".mode-label");
+    if (lab) lab.textContent = label;
+    badge.title = cleaned || "AI engine mode";
+  });
+}
+
+/* ---------- AI service error panel (backend fails fast; AI errors surface here) ---------- */
+const AI_SETUP_HINT = "To fix this, set <code>ILMU_API_KEY</code> to your ilmu.ai key in <code>.env</code> (Docker Compose) or in <code>config.txt</code> (running Java directly), then restart the server.";
+let aiKeyConfigured = null;
+const AI_FAILURE_HINT = "The AI service failed for this request. Check that the <code>pi</code> CLI is installed and see the server log, then try again.";
+function isKeyMissingMessage(message) { return /ILMU_API_KEY is not configured/i.test(String(message || "")); }
+function showAiErrorPanel(errName, message) {
+  const body = $("ai-error-panel-body");
+  const name = errName ? '<code class="ai-error-code">' + esc(errName) + '</code> ' : "";
+  body.innerHTML = '<p>' + name + esc(message || "The AI service could not be reached.") + '</p><p>' + ((aiKeyConfigured === false || isKeyMissingMessage(message)) ? AI_SETUP_HINT : AI_FAILURE_HINT) + '</p>';
+  $("ai-error-panel").hidden = false;
+}
+function hideAiErrorPanel() { $("ai-error-panel").hidden = true; }
+
+/* ---------- sources (citations arrive as "source|title|url" strings or objects) ---------- */
+function parseCitations(citations) {
+  return (citations || []).filter(Boolean).map((c) => {
+    if (typeof c === "string") {
+      const p = c.split("|").map((s) => s.trim());
+      if (p.length >= 2) return { name: p[1] || p[0], sub: p[0], url: p[2] || "" };
+      return { name: c, sub: "", url: "" };
+    }
+    const sub = [c.source || c.file || c.filename || "", c.section || ""].filter(Boolean).join(" · ");
+    return { name: c.title || c.passage || c.source || "knowledge", sub, url: String(c.url || c.link || "") };
+  });
+}
+
+function renderCitations(sources) {
+  const ol = $("knowledge-citations");
+  ol.innerHTML = "";
+  setCount("source-count", sources.length);
+  if (!sources.length) {
+    ol.appendChild(el("li", { class: "side-empty" }, "Sources appear after an answer that cites the guides."));
+    return;
+  }
+  sources.forEach((s, i) => {
+    const li = el("li", { class: "source-row", id: "source-" + (i + 1) });
+    const nameHtml = /^https?:\/\//i.test(s.url || "")
+      ? '<span class="source-name"><a class="source-link" href="' + esc(s.url) + '" target="_blank" rel="noopener noreferrer" title="' + esc(s.url) + '"><span class="ellipsis">' + esc(s.name) + '</span>' + icon("external") + '</a></span>'
+      : '<span class="source-name ellipsis" title="' + esc(s.name) + '">' + esc(s.name) + '</span>';
+    li.innerHTML = '<span class="source-n num">' + (i + 1) + '</span><span class="source-main">' +
+      nameHtml +
+      (s.sub ? '<span class="source-sub ellipsis muted" title="' + esc(s.sub) + '">' + esc(s.sub) + '</span>' : "") + '</span>';
+    ol.appendChild(li);
+  });
+}
+
+/* Inline [n] markers become superscripts; with no inline positions, markers follow the last paragraph. */
+function withCiteMarkers(html, raw, sources) {
+  if (!sources.length) return html;
+  if (/\[\d{1,2}\]/.test(raw)) {
+    return html.replace(/\[(\d{1,2})\](?!\()/g, (m, n) => (+n >= 1 && +n <= sources.length
+      ? '<sup class="cite" title="' + esc(sources[+n - 1].name) + '">[' + n + ']</sup>' : m));
+  }
+  const marks = sources.map((s, i) => '<sup class="cite" title="' + esc(s.name) + '">[' + (i + 1) + ']</sup>').join(" ");
+  return html + '<p class="cite-line">' + marks + '</p>';
+}
+
+/* ---------- one assistant turn: folded activity line, unboxed answer, action row ---------- */
+function newAssistantTurn() {
+  const wrap = el("div", { class: "chat-msg assistant" });
+  const fold = el("div", { class: "turn-fold" });
+  const btn = el("button", { type: "button", class: "fold-btn", "aria-expanded": "false" });
+  btn.innerHTML = '<span class="fold-ico"></span><span class="fold-text"></span>' + ico("chevron-down", "fold-chev");
+  const panel = el("div", { class: "fold-body" });
+  panel.hidden = true;
+  btn.addEventListener("click", () => {
+    const open = panel.hidden;
+    panel.hidden = !open;
+    btn.setAttribute("aria-expanded", open ? "true" : "false");
+  });
+  fold.appendChild(btn);
+  fold.appendChild(panel);
+  const body = el("div", { class: "msg-body" });
+  wrap.appendChild(fold);
+  wrap.appendChild(body);
+  chatLog.appendChild(wrap);
+  syncEmptyState();
+  return { wrap, fold, btn, panel, body };
+}
+
+function renderFold(t, s) {
+  const tools = normTools(s.tools);
+  const n = tools.length;
+  const plural = n === 1 ? "tool" : "tools";
+  const running = tools.find((a) => toolState(a) === "running");
+  let text = "";
+  let state = "";
+  if (s.failed) {
+    state = "failed";
+    text = "Request failed" + (n ? " · " + n + " " + plural + " used" : "");
+  } else if (s.streaming) {
+    state = "running";
+    if (running) {
+      const nm = toolParts(running).name;
+      text = /^(search_knowledge|get_document)$/.test(nm) ? "Searching the guides…" : nm + "…";
+    } else {
+      text = n ? "Used " + n + " " + plural + "…" : (s.writing ? "Writing answer…" : "Thinking…");
+    }
+  } else {
+    const parts = [];
+    if (n) parts.push("Used " + n + " " + plural);
+    if (n || s.thinking) parts.push("thought for " + s.secs + "s");
+    text = parts.join(" · ");
+  }
+  t.fold.hidden = !text;
+  t.fold.dataset.state = state;
+  t.btn.querySelector(".fold-ico").innerHTML = state ? ico(state === "failed" ? "circle-x" : "loader", state === "running" ? "i-spin" : "") : "";
+  t.btn.querySelector(".fold-text").textContent = text;
+  let inner = "";
+  if (n) inner += '<ul class="tool-list">' + tools.map((a, i) => toolDetailHtml(a, i)).join("") + '</ul>';
+  if (s.thinking) inner += '<p class="fold-label">Thinking</p><pre class="fold-thinking">' + esc(s.thinking) + '</pre>';
+  // The fold re-renders while streaming; keep any tool rows the reader already opened.
+  const openKeys = Array.from(t.panel.querySelectorAll("details[open]")).map((d) => d.dataset.key);
+  t.panel.innerHTML = inner;
+  t.panel.querySelectorAll("details.tool-det").forEach((d) => { if (openKeys.indexOf(d.dataset.key) >= 0) d.open = true; });
+}
+
+function prevUserPrompt(wrap) {
+  let n = wrap.previousElementSibling;
+  while (n) {
+    if (n.classList.contains("user")) return n.dataset.prompt || "";
+    n = n.previousElementSibling;
+  }
+  return "";
+}
+
+function addMsgActions(wrap, raw) {
+  const old = wrap.querySelector(".msg-actions");
+  if (old) old.remove();
+  const row = el("div", { class: "msg-actions" });
+  if (raw) {
+    const copy = el("button", { type: "button", class: "icon-btn", "aria-label": "Copy answer", title: "Copy answer" });
+    copy.innerHTML = ico("copy");
+    copy.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(raw);
+        copy.innerHTML = ico("check");
+        copy.setAttribute("aria-label", "Copied");
+        setTimeout(() => { copy.innerHTML = ico("copy"); copy.setAttribute("aria-label", "Copy answer"); }, 1500);
+      } catch (_) { /* clipboard blocked: nothing to do */ }
+    });
+    row.appendChild(copy);
+  }
+  const regen = el("button", { type: "button", class: "icon-btn", "aria-label": "Regenerate answer", title: "Regenerate answer" });
+  regen.innerHTML = ico("refresh");
+  regen.addEventListener("click", () => {
+    const p = prevUserPrompt(wrap);
+    if (p) sendChat(p);
+  });
+  row.appendChild(regen);
+  wrap.appendChild(row);
+}
+
+/* ---------- chat persistence: up to 10 named conversations (sessionStorage) ---------- */
+const CHATS_KEY = "campus-chats";
+const ACTIVE_CHAT_KEY = "campus-chat-active";
+const OLD_CHAT_KEY = "campus-chat";
+const MAX_CONVERSATIONS = 10;
+const MAX_CHAT_HISTORY = 24;
+let chatHistory = [];      // items of the active conversation: {role, content, page}
+let activeChatId = "";     // "" while no conversation has been saved yet
+
+function currentPageLabel() {
+  const k = document.body.dataset.tab || "viz";
+  return (PAGE_PRESETS[k] || PAGE_PRESETS.viz).label;
+}
+function chatTitleOf(items) {
+  const first = (items || []).find((m) => m && m.role === "user");
+  const t = String(first ? first.content : "").trim();
+  return t.length > 60 ? t.slice(0, 59) + "\u2026" : (t || "New chat");
+}
+function loadStoredChats() {
+  let list = [];
+  try { const raw = sessionStorage.getItem(CHATS_KEY); const p = raw ? JSON.parse(raw) : null; if (Array.isArray(p)) list = p; } catch (_) {}
+  return list.filter((c) => c && typeof c === "object" && Array.isArray(c.items));
+}
+function storeChats(list) {
   try {
-    let items = chatHistory.slice();
+    let trimmed = list.slice(0, MAX_CONVERSATIONS);
     while (true) {
       try {
-        if (items.length === 0) sessionStorage.removeItem(CHAT_STORAGE_KEY);
-        else sessionStorage.setItem(CHAT_STORAGE_KEY, JSON.stringify(items));
+        if (trimmed.length) sessionStorage.setItem(CHATS_KEY, JSON.stringify(trimmed));
+        else sessionStorage.removeItem(CHATS_KEY);
         return;
       } catch (_) {
-        if (items.length === 0) return;
-        items = items.slice(2);
+        if (!trimmed.length) return;
+        trimmed = trimmed.slice(0, trimmed.length - 1);
       }
     }
   } catch (_) {}
 }
+function setActiveChatId(id) {
+  activeChatId = id || "";
+  try {
+    if (activeChatId) sessionStorage.setItem(ACTIVE_CHAT_KEY, activeChatId);
+    else sessionStorage.removeItem(ACTIVE_CHAT_KEY);
+  } catch (_) {}
+}
+/* Saves the current conversation (if it has messages) and keeps the list newest-first. */
+function saveCurrentChat() {
+  if (!chatHistory.length) return;
+  const list = loadStoredChats();
+  const id = activeChatId || ("chat-" + Date.now() + "-" + Math.floor(Math.random() * 1e6));
+  const idx = list.findIndex((c) => c.id === id);
+  const entry = {
+    id,
+    title: chatTitleOf(chatHistory),
+    page: currentPageLabel(),
+    updated: Date.now(),
+    items: chatHistory.map((m) => ({ role: m.role, content: m.content, page: m.page || "" }))
+  };
+  if (idx >= 0) list[idx] = entry; else list.unshift(entry);
+  list.sort((a, b) => (b.updated || 0) - (a.updated || 0));
+  storeChats(list);
+  setActiveChatId(id);
+}
+function saveChatHistory() { saveCurrentChat(); } // kept name: called after each turn
 
+function renderChatItems(items) {
+  chatLog.querySelectorAll(".chat-msg").forEach((n) => n.remove());
+  (items || []).forEach((m) => {
+    const wrap = pushMsg(m.role, m.role === "user" ? esc(m.content) : renderMarkdown(m.content), m.page || "");
+    wrap.classList.add("restored");
+    if (m.role === "user") wrap.dataset.prompt = m.content;
+    else addMsgActions(wrap, m.content);
+  });
+  syncEmptyState();
+  chatLog.scrollTop = chatLog.scrollHeight;
+}
+
+/* Loads the active conversation, migrating a legacy single-chat key once. */
 function restoreChatHistory() {
+  migrateOldChatKey();
+  let list = loadStoredChats();
+  let activeId = "";
+  try { activeId = sessionStorage.getItem(ACTIVE_CHAT_KEY) || ""; } catch (_) {}
+  let entry = list.find((c) => c.id === activeId);
+  if (!entry) return;
+  activeChatId = entry.id;
+  chatHistory = entry.items.map((m) => ({ role: m.role, content: m.content, page: m.page || "" }));
+  renderChatItems(chatHistory);
+}
+function migrateOldChatKey() {
   let raw = null;
-  try { raw = sessionStorage.getItem(CHAT_STORAGE_KEY); } catch (_) { return; }
+  try { raw = sessionStorage.getItem(OLD_CHAT_KEY); } catch (_) { return; }
   if (raw == null) return;
+  try { sessionStorage.removeItem(OLD_CHAT_KEY); } catch (_) {}
   let items = null;
   try {
     const parsed = JSON.parse(raw);
@@ -370,157 +796,38 @@ function restoreChatHistory() {
       items = parsed.slice(-MAX_CHAT_HISTORY);
     }
   } catch (_) {}
-  if (!items) {
-    try { sessionStorage.removeItem(CHAT_STORAGE_KEY); } catch (_) {}
-    return;
-  }
-  for (const m of items) {
-    chatHistory.push({ role: m.role, content: m.content });
-    const wrap = pushMsg(m.role, m.role === "user" ? esc(m.content) : renderMarkdown(m.content));
-    wrap.classList.add("restored");
-  }
+  if (!items || !items.length) return;
+  const list = loadStoredChats();
+  const entry = { id: "chat-migrated", title: chatTitleOf(items), page: "", updated: Date.now(), items };
+  list.unshift(entry);
+  storeChats(list);
+  setActiveChatId(entry.id);
 }
-
-function setModeBadge(mode, live) {
-  const badge = $("ai-mode-badge");
-  // The backend's live mode string contains an internal acronym that must never reach the UI.
-  const label = (mode || "unknown").replace(/\bRAG\b/gi, "Knowledge").trim() || "unknown";
-  badge.textContent = "● " + label;
-  const cls = live === true ? "mode-live" : live === false ? "mode-offline" : "mode-unknown";
-  badge.className = "mode-badge " + cls;
-}
-
-const AI_SETUP_HINT = "To fix this, set <code>ILMU_API_KEY</code> to your ilmu.ai key in <code>.env</code> " +
-  "(when running via Docker Compose) or in <code>config.txt</code> (when self-launching Java directly), then restart the server.";
-
-function showAiErrorPanel(errName, message) {
-  const body = $("ai-error-panel-body");
-  const name = errName ? `<code class="ai-error-code">${esc(errName)}</code> ` : "";
-  body.innerHTML =
-    `<p class="ai-error-message">${name}${esc(message || "The AI service could not be reached.")}</p>` +
-    `<p class="ai-error-hint">${AI_SETUP_HINT}</p>`;
-  $("ai-error-panel").classList.remove("hidden");
-}
-
-function hideAiErrorPanel() {
-  $("ai-error-panel").classList.add("hidden");
-}
-
-function renderCitations(citations) {
-  const ul = $("knowledge-citations");
-  ul.innerHTML = "";
-  if (!citations || !citations.length) {
-    ul.appendChild(el("li", { class: "citation-empty" }, "No citations yet — ask the AI a question."));
-    return;
-  }
-  citations.forEach((c) => {
-    const li = document.createElement("li");
-    if (typeof c === "string") {
-      if (c.includes("|")) {
-        const parts = c.split("|");
-        const src = parts[0] || "knowledge";
-        const title = parts[1] || "";
-        const url = parts.slice(2).join("|");
-        li.innerHTML =
-          `<span class="cite-src">${esc(src)}</span> — ` +
-          `<span class="cite-title">${esc(title)}</span>` +
-          (url ? ` <a href="${esc(url)}" target="_blank" rel="noopener">↗</a>` : "");
-      } else {
-        li.textContent = c;
-      }
-      ul.appendChild(li);
-      return;
-    }
-    li.innerHTML =
-      `<span class="cite-src">${esc(c.source || c.file || "knowledge")}</span> — ` +
-      `<span class="cite-title">${esc(c.title || c.passage || "")}</span>` +
-      (c.url ? ` <a href="${esc(c.url)}" target="_blank" rel="noopener">↗</a>` : "");
-    ul.appendChild(li);
-  });
-}
-
-function formatJsonMaybe(str) {
-  if (!str) return "";
-  try {
-    return JSON.stringify(JSON.parse(str), null, 2);
-  } catch (_) {
-    return String(str);
-  }
-}
-
-function renderInlineToolCalls(actions) {
-  if (!actions || !actions.length) return "";
-  const items = actions.map((a) => {
-    const name = esc(a.tool || a.name || "tool");
-    const status = a.status || (a.isError ? "error" : "done");
-    const isRunning = status === "running";
-    const isErr = status === "error" || !!a.isError;
-    const statusCls = isRunning ? "running" : (isErr ? "err" : "ok");
-    const dur = typeof a.durationMs === "number" && a.durationMs >= 0 ? ` · ${a.durationMs}ms` : "";
-    const statusLabel = isRunning ? "⏳ Running…" : (isErr ? `✗ Error${dur}` : `✓ OK${dur}`);
-    const argsText = formatJsonMaybe(a.args);
-    const resText = a.result ? formatJsonMaybe(a.result) : "";
-    const openAttr = isRunning ? " open" : "";
-    return `<details class="tool-call-item ${statusCls}"${openAttr}>` +
-      `<summary>` +
-        `<span class="tool-call-name">${icon("gear")} ${esc(name)}</span>` +
-        `<span class="tool-call-badge ${statusCls}">${statusLabel}</span>` +
-      `</summary>` +
-      `<div class="tool-call-body">` +
-        (argsText ? `<div class="tool-call-sec"><strong>Args:</strong><pre>${esc(argsText)}</pre></div>` : "") +
-        (resText ? `<div class="tool-call-sec"><strong>Result:</strong><pre>${esc(resText)}</pre></div>` : "") +
-      `</div>` +
-    `</details>`;
-  }).join("");
-  return `<div class="tool-calls-box"><div class="tool-calls-head">Tool Calls (${actions.length})</div>${items}</div>`;
-}
-
-function renderToolActions(actions) {
-  const ul = $("mcp-activity");
-  ul.innerHTML = "";
-  if (!actions || !actions.length) {
-    ul.appendChild(el("li", { class: "mcp-empty" }, "No tool calls for this turn."));
-    return;
-  }
-  actions.forEach((a) => {
-    const li = document.createElement("li");
-    if (typeof a === "string") {
-      li.textContent = a;
-      ul.appendChild(li);
-      return;
-    }
-    const name = esc(a.tool || a.name || "mcp_tool");
-    const statusVal = a.status || (a.isError ? "error" : "done");
-    const isRunning = statusVal === "running";
-    const isErr = statusVal === "error" || !!a.isError;
-    const dur = typeof a.durationMs === "number" && a.durationMs >= 0 ? ` (${a.durationMs}ms)` : "";
-    const status = isRunning
-      ? '<span class="mcp-run">⏳</span>'
-      : (isErr ? '<span class="mcp-err">✗</span>' : '<span class="mcp-ok">✓</span>');
-    const argsStr = a.args && a.args !== "{}" ? ` <span class="mcp-args">${esc(a.args)}</span>` : "";
-    const resPreview = a.result ? `<div class="mcp-res">${esc(String(a.result).slice(0, 180))}${String(a.result).length > 180 ? "…" : ""}</div>` : "";
-    li.innerHTML = `${status} <span class="mcp-tool">${name}</span><span class="mcp-dur">${dur}</span>${argsStr}${resPreview}`;
-    ul.appendChild(li);
-  });
-}
-
+/* ---------- sending ---------- */
 async function sendChat(prompt) {
   const input = $("ai-chat-input");
   const send = $("ai-chat-send");
-  const newChatBtn = $("btn-new-chat");
-  if (send.disabled) return;
+  if (send.disabled) return; // one stream at a time: extra sends are ignored, not queued
   input.value = "";
+  autosizeComposer();
   send.disabled = true;
-  if (newChatBtn) newChatBtn.disabled = true;
-  pushMsg("user", esc(prompt));
-  const think = pushMsg("assistant", '<span class="msg-think">Connecting to Pi agent…</span>');
-  const msgBody = think.querySelector(".msg-body");
+  $("btn-new-chat").disabled = true;
+  $("btn-chat-history").disabled = true;
+  closeChatHistoryMenu();
+  const pageLabel = currentPageLabel();
+  const userMsg = pushMsg("user", esc(prompt), pageLabel);
+  userMsg.dataset.prompt = prompt;
+  const turn = newAssistantTurn();
+  scrollChatToEnd(true);
 
   const liveTools = [];
   let liveThinking = "";
   let liveText = "";
   let donePayload = null;
-  let streamAiPanelShown = false;
+  let streamError = null;
+  const t0 = Date.now();
+  let tText = 0;
+  const secs = () => Math.max(1, Math.round(((tText || Date.now()) - t0) / 1000));
 
   const upsertTool = (t, status) => {
     const idx = t.toolCallId ? liveTools.findIndex((x) => x.toolCallId === t.toolCallId) : -1;
@@ -541,31 +848,23 @@ async function sendChat(prompt) {
     renderToolActions(liveTools);
   };
 
-  const renderLive = (streaming) => {
-    let html = "";
-    if (liveThinking) {
-      html += `<details class="thinking-box"><summary>${icon("brain")} Thinking</summary><pre>${esc(liveThinking)}</pre></details>`;
-    }
-    if (liveTools.length) {
-      html += renderInlineToolCalls(liveTools);
-    }
-    if (liveText) {
-      html += renderMarkdown(liveText) + (streaming ? '<span class="stream-cursor">▍</span>' : "");
-    } else if (streaming && !liveTools.length && !liveThinking) {
-      html += '<span class="msg-think">Thinking… (streaming from Pi agent)</span>';
-    } else if (streaming && liveTools.length) {
-      html += '<span class="msg-think">Executing tools…</span>';
-    }
-    msgBody.innerHTML = html;
-    chatLog.scrollTop = chatLog.scrollHeight;
+  const renderLive = (streaming, failed) => {
+    const pinned = isNearBottom();
+    renderFold(turn, { tools: liveTools, thinking: liveThinking, streaming, failed, secs: secs(), writing: !!liveText });
+    turn.body.innerHTML = liveText
+      ? renderMarkdown(liveText) + (streaming ? '<span class="stream-cursor" aria-hidden="true">▍</span>' : "")
+      : "";
+    scrollChatToEnd(false, pinned);
   };
 
   try {
     renderToolActions([]);
+    renderCitations([]);
+    renderLive(true, false);
     const res = await fetch(API_BASE + "/api/ai/chat/stream", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ prompt: prompt, history: chatHistory })
+      body: JSON.stringify({ prompt: prompt, history: chatHistory.map(({ role, content }) => ({ role, content })) })
     });
     if (!res.ok) {
       const errText = await res.text();
@@ -598,24 +897,28 @@ async function sendChat(prompt) {
       if (evType === "mode") {
         setModeBadge(payload.mode, /live/i.test(payload.mode || ""));
       } else if (evType === "error") {
-        showExceptionBanner(payload.error, 503, payload.message || "AI service error.");
+        streamError = payload;
+        const keyMissing = isKeyMissingMessage(payload.message);
+        if (keyMissing) aiKeyConfigured = false;
+        showExceptionBanner(payload.error || "AIServiceException", keyMissing ? 503 : 502, payload.message || "AI service error.");
         showAiErrorPanel(payload.error, payload.message || "");
-        streamAiPanelShown = true;
+        setModeBadge(aiKeyConfigured === false ? "API key missing" : "AI error", false);
       } else if (evType === "thinking_delta") {
         liveThinking += payload.delta || "";
-        renderLive(true);
+        renderLive(true, false);
       } else if (evType === "tool_start") {
         upsertTool(payload, "running");
-        renderLive(true);
+        renderLive(true, false);
       } else if (evType === "tool_update") {
         upsertTool(payload, "running");
-        renderLive(true);
+        renderLive(true, false);
       } else if (evType === "tool_end") {
         upsertTool(payload, payload.isError ? "error" : "done");
-        renderLive(true);
+        renderLive(true, false);
       } else if (evType === "text_delta") {
+        if (!tText) tText = Date.now();
         liveText += payload.delta || "";
-        renderLive(true);
+        renderLive(true, false);
       } else if (evType === "text_break") {
         if (liveText && !liveText.endsWith("\n\n")) liveText += "\n\n";
       } else if (evType === "done") {
@@ -635,95 +938,402 @@ async function sendChat(prompt) {
       }
     }
     if (buf.trim()) handleSseBlock(buf);
-
-    const r = donePayload || {};
-    if (r.error) {
-      // The backend emits a terminal "error" SSE frame with the full message before this;
-      // only fall back to a generic notice when that frame never arrived.
-      if (!streamAiPanelShown) {
-        showExceptionBanner(r.error, 503, "The AI service returned an error for this request.");
-        showAiErrorPanel(r.error, "The AI service returned an error for this request.");
-      }
-      msgBody.innerHTML = '<span class="msg-think">AI request failed — see the red panel above for setup instructions.</span>';
-      return;
+    if (streamError) {
+      const aiErr = new Error(streamError.message || "AI service error.");
+      aiErr.aiPanelShown = true;
+      throw aiErr;
     }
+    if (!donePayload) throw new Error("The answer stream ended early.");
+    if (donePayload.error) {
+      showExceptionBanner(donePayload.error, 503, "The AI service returned an error for this request.");
+      showAiErrorPanel(donePayload.error, "The AI service returned an error for this request.");
+      const aiErr = new Error(donePayload.error);
+      aiErr.aiPanelShown = true;
+      throw aiErr;
+    }
+
+    const r = donePayload;
     const live = /live/i.test(r.mode || "");
     if (r.mode) setModeBadge(r.mode, live);
     const finalTools = (r.toolActions && r.toolActions.length) ? r.toolActions : liveTools;
     const finalAnswer = (r.answer && (!liveText || !live)) ? r.answer : (liveText || r.answer || "(empty answer)");
-    let finalHtml = "";
-    if (liveThinking) {
-      finalHtml += `<details class="thinking-box"><summary>${icon("brain")} Thinking</summary><pre>${esc(liveThinking)}</pre></details>`;
+    const sources = parseCitations(r.citations);
+    let finalHtml = withCiteMarkers(renderMarkdown(finalAnswer), finalAnswer, sources);
+    if (r.savingsTips && r.savingsTips.length) {
+      finalHtml += '<p class="tips-head"><strong>Savings tips</strong></p>' +
+        renderMarkdown(r.savingsTips.map((t) => "- " + t).join("\n"));
     }
-    finalHtml += renderInlineToolCalls(finalTools) + renderMarkdown(finalAnswer) +
-      (r.savingsTips && r.savingsTips.length
-        ? '<p class="tips-head">' + icon("bulb") + ' <strong>Savings tips</strong></p>' +
-          renderMarkdown(r.savingsTips.map((t) => "- " + t).join("\n"))
-        : "");
-    msgBody.innerHTML = finalHtml;
-    if (r.meta) msgBody.appendChild(el("p", null, r.meta));
-    renderCitations(r.citations);
-    const sources = $("knowledge-citations").cloneNode(true);
-    sources.removeAttribute("id");
-    sources.setAttribute("aria-label", "Sources for this answer");
-    think.appendChild(sources);
+    const pinnedAtEnd = isNearBottom();
+    turn.body.innerHTML = finalHtml;
+    if (r.meta) turn.body.appendChild(el("p", null, r.meta));
+    renderFold(turn, { tools: finalTools, thinking: liveThinking, streaming: false, failed: false, secs: secs() });
+    addMsgActions(turn.wrap, finalAnswer);
+    renderCitations(sources);
     renderToolActions(finalTools);
     hideExceptionBanner();
     hideAiErrorPanel();
-    chatHistory.push({ role: "user", content: prompt });
+    chatHistory.push({ role: "user", content: prompt, page: pageLabel });
     chatHistory.push({ role: "assistant", content: finalAnswer });
     while (chatHistory.length > MAX_CHAT_HISTORY) {
       chatHistory.shift();
     }
     saveChatHistory();
+    scrollChatToEnd(false, pinnedAtEnd);
     await refreshAll();
   } catch (e) {
-    if ((e && e.aiPanelShown) || streamAiPanelShown) {
-      msgBody.innerHTML = '<span class="msg-think">AI request failed — see the red panel above for setup instructions.</span>';
-    } else {
-      msgBody.innerHTML = '<span class="msg-think">Request failed — see the error banner above.</span>';
-    }
+    // Partial text stays; the folded line ends in a failed state; the banner (if any) is already up.
+    const running = liveTools.map((a) => (toolState(a) === "running" ? { ...a, status: "error", isError: true } : a));
+    renderFold(turn, { tools: running, thinking: liveThinking, streaming: false, failed: true, secs: secs() });
+    renderToolActions(running);
+    if (liveText) turn.body.innerHTML = renderMarkdown(liveText);
+    else turn.body.innerHTML = (e && e.aiPanelShown) ? '<p class="msg-think">The assistant could not answer. See the red panel above for how to fix it.</p>' : '<p class="msg-think">Request failed. See the error banner above.</p>';
+    addMsgActions(turn.wrap, liveText);
   } finally {
     send.disabled = false;
-    if (newChatBtn) newChatBtn.disabled = false;
-    input.focus();
+    $("btn-new-chat").disabled = false;
+    $("btn-chat-history").disabled = false;
+    if (!$("assistant-window").hidden && !$("apanel-chat").hidden) input.focus();
   }
 }
 
+/* New chat: keep the current conversation in the past-chats list, then start an empty one. */
 function newChat() {
-  if ($("ai-chat-send").disabled) return;
-  const chatLog = $("chat-log");
-  Array.from(chatLog.children).forEach((child) => {
-    if (!child.classList.contains("chat-welcome")) {
-      child.remove();
-    }
-  });
-  chatHistory.length = 0;
-  saveChatHistory();
+  if ($("ai-chat-send").disabled) return; // a stream is still running
+  saveCurrentChat();
+  chatLog.querySelectorAll(".chat-msg").forEach((n) => n.remove());
+  chatHistory = [];
+  setActiveChatId("");
   renderCitations([]);
-  const mcpList = $("mcp-activity");
-  mcpList.innerHTML = "";
-  mcpList.appendChild(el("li", { class: "mcp-empty" }, "No tool calls yet."));
-  hideAiErrorPanel();
+  renderToolActions([]);
+  if (aiKeyConfigured !== false) hideAiErrorPanel();
+  syncEmptyState();
+  renderChatHistoryMenu();
+  $("ai-chat-input").focus();
+}
+$("btn-new-chat").addEventListener("click", newChat);
+
+/* ---------- composer: Enter sends, Shift+Enter adds a line, textarea grows, counter from 400 ---------- */
+function autosizeComposer() {
   const input = $("ai-chat-input");
-  input.value = "";
-  input.focus();
+  input.style.height = "auto";
+  input.style.height = Math.min(input.scrollHeight, 160) + "px";
+  const n = input.value.length;
+  const c = $("ai-char-count");
+  c.classList.toggle("hidden", n < 400);
+  c.textContent = n + " / 500";
 }
-
-const btnNewChat = $("btn-new-chat");
-if (btnNewChat) {
-  btnNewChat.addEventListener("click", newChat);
-}
-
+$("ai-chat-input").addEventListener("input", autosizeComposer);
+$("ai-chat-input").addEventListener("keydown", (ev) => {
+  if (ev.key === "Enter" && !ev.shiftKey && !ev.isComposing) {
+    ev.preventDefault();
+    $("ai-chat-form").requestSubmit();
+  }
+});
 $("ai-chat-form").addEventListener("submit", (ev) => {
   ev.preventDefault();
   const v = $("ai-chat-input").value.trim();
   if (v) sendChat(v);
 });
-document.querySelectorAll("#quick-chips .chip").forEach((c) => {
-  c.addEventListener("click", () => sendChat(c.dataset.prompt));
+document.addEventListener("click", (ev) => {
+  const tile = ev.target.closest && ev.target.closest("#quick-chips .suggest-tile[data-prompt]");
+  if (tile) sendChat(tile.dataset.prompt);
 });
 
+/* ============================================================
+   Assistant floating window: launcher, hint, open/close,
+   page-aware presets, view tabs and the past-chats menu
+   ============================================================ */
+const assistantWindow = $("assistant-window");
+const HINT_KEY = "campus-assistant-hint";
+const OPEN_KEY = "campus-assistant-open";
+
+/* Page-aware presets: three suggestions per page, keyed by document.body.dataset.tab. */
+const PRESET_503020 = ["coin", "Am I on track with 50/30/20?", "Am I on track with the 50/30/20 budgeting rule this month? Show category breakdown."];
+const PRESET_PTPTN = ["building-bank", "How does PTPTN repayment work?", "How does PTPTN repayment work? Search the Malaysian finance knowledge base, explain when repayment starts, and cite the passage you used."];
+const PRESET_LHDN = ["receipt", "Which LHDN reliefs apply to me?", "Which LHDN lifestyle tax reliefs might apply to a Malaysian student? Cite the local material you use."];
+const PRESET_UNUSUAL = ["alert-triangle", "Anything unusual this month?", "Is any spending category more than 2x its average this month? Run the anomaly check and explain why."];
+const PRESET_FOOD = ["utensils", "How is my food budget doing?", "Audit my food budget and flag any anomalous expenses above twice the category average."];
+const PRESET_FOOD_AUDIT = ["utensils", "Audit my food spending", "Audit my food budget and flag any anomalous expenses above twice the category average."];
+const PAGE_PRESETS = {
+  viz: { label: "Overview", tiles: [PRESET_FOOD, PRESET_503020, PRESET_UNUSUAL] },
+  banking: { label: "Transfer", tiles: [
+    ["send", "How does DuitNow work?", "How do DuitNow QR and FPX transfers work with Malaysian e-wallets? Cite the local guide you use."],
+    PRESET_PTPTN,
+    ["arrows-shuffle", "Sync the DuitNow and TNG feed", "Sync the DuitNow / TNG e-wallet feed via MCP and tell me what changed."]
+  ] },
+  history: { label: "History", tiles: [
+    ["search", "What did I spend most on?", "Which spending category is highest this month? Show category breakdown."],
+    PRESET_UNUSUAL,
+    PRESET_FOOD_AUDIT
+  ] },
+  accounts: { label: "Accounts", tiles: [
+    ["wallet", "Which budget is closest to its limit?", "Which of my budgets is closest to its limit this month? Show category breakdown."],
+    PRESET_503020,
+    ["building-bank", "Where are my savings protected?", "How does PIDM deposit protection work for my savings? Cite the local guide you use."]
+  ] },
+  insights: { label: "Insights", tiles: [
+    ["coin", "Explain my cash flow", "Explain my cash flow this month using the 50/30/20 budgeting framework. Show category breakdown."],
+    PRESET_UNUSUAL,
+    PRESET_LHDN
+  ] },
+  demos: { label: "Demos", tiles: [PRESET_PTPTN, PRESET_503020, PRESET_LHDN] }
+};
+
+function pagePreset() {
+  return PAGE_PRESETS[document.body.dataset.tab] || PAGE_PRESETS.viz;
+}
+/* Rebuilds the suggestion list for the current page (only while the log is empty). */
+function renderPagePresets() {
+  const preset = pagePreset();
+  const label = $("page-suggest-label");
+  const grid = $("quick-chips");
+  if (label) {
+    label.innerHTML = ico("file-text") + "<span>Suggestions for <b>" + esc(preset.label) + "</b></span>";
+  }
+  if (!grid) return;
+  grid.innerHTML = "";
+  preset.tiles.forEach(([ic, text, prompt]) => {
+    const btn = el("button", { type: "button", class: "suggest-tile", "data-prompt": prompt, title: text });
+    btn.innerHTML = ico(ic) + '<span class="suggest-tile__label ellipsis">' + esc(text) + "</span>" + ico("chevron-right", "suggest-tile__chev");
+    grid.appendChild(btn);
+  });
+}
+function updateComposerPlaceholder() {
+  const input = $("ai-chat-input");
+  if (!input) return;
+  const hasChat = !!chatLog.querySelector(".chat-msg");
+  const preset = pagePreset();
+  input.placeholder = hasChat ? "Reply" : "Ask about " + preset.label.toLowerCase() + " or anything else";
+}
+
+/* ---------- open / close ---------- */
+function assistantWindowOpen() {
+  return !assistantWindow.hidden;
+}
+function openAssistant(opts) {
+  if (assistantWindowOpen()) return;
+  assistantWindow.hidden = false;
+  document.body.classList.add("assistant-sheet-open");
+  hideAssistantHint(true);
+  renderPagePresets();
+  updateComposerPlaceholder();
+  syncAssistantLauncher();
+  try { sessionStorage.setItem(OPEN_KEY, "1"); } catch (_) {}
+  if (!(opts && opts.noFocus)) $("ai-chat-input").focus();
+}
+function closeAssistant() {
+  if (!assistantWindowOpen()) return;
+  assistantWindow.hidden = true;
+  document.body.classList.remove("assistant-sheet-open");
+  closeChatHistoryMenu();
+  syncAssistantLauncher();
+  try { sessionStorage.removeItem(OPEN_KEY); } catch (_) {}
+  $("btn-assistant").focus();
+}
+function syncAssistantLauncher() {
+  const btn = $("btn-assistant");
+  const open = assistantWindowOpen();
+  btn.setAttribute("aria-expanded", open ? "true" : "false");
+  btn.querySelector(".assistant-fab__label").textContent = open ? "Close" : "Assistant";
+  btn.querySelector(".assistant-fab__ico").innerHTML = '<svg class="i" aria-hidden="true"><use href="icons.svg#i-' + (open ? "x" : "sparkle") + '"/></svg>';
+  const badge = $("assistant-unread-badge");
+  if (badge) badge.classList.toggle("hidden", open || !badge.textContent || badge.textContent === "0");
+  requestAnimationFrame(() => tuckHint());
+}
+$("btn-assistant").addEventListener("click", () => {
+  if (assistantWindowOpen()) closeAssistant(); else openAssistant();
+});
+$("btn-assistant-close").addEventListener("click", closeAssistant);
+document.addEventListener("keydown", (ev) => {
+  if (ev.key !== "Escape") return;
+  const pc = $("preview-card"); if (pc && pc.contains(document.activeElement)) { closePreview(); selectAssistantView("notices", true); return; }
+  if (!$("chat-history-menu").hidden) { closeChatHistoryMenu(); $("btn-chat-history").focus(); return; }
+  if (assistantWindowOpen() && assistantWindow.contains(document.activeElement)) closeAssistant();
+});
+
+/* ---------- hint bubble ---------- */
+function hideAssistantHint(persist) {
+  const hint = $("assistant-hint");
+  if (hint) hint.hidden = true;
+  if (persist) { try { localStorage.setItem(HINT_KEY, "off"); } catch (_) {} }
+}
+$("assistant-hint-close").addEventListener("click", () => hideAssistantHint(true));
+function maybeShowAssistantHint() {
+  const hint = $("assistant-hint");
+  if (!hint) return;
+  let off = false;
+  try { off = localStorage.getItem(HINT_KEY) === "off"; } catch (_) {}
+  let open = false;
+  try { open = sessionStorage.getItem(OPEN_KEY) === "1"; } catch (_) {}
+  hint.hidden = off || open;
+}
+maybeShowAssistantHint();
+
+/* Keep the launcher off page text: the hint hides and the pill shrinks to its icon
+   while they would cover visible text (or, for the hint, the persistence bar). */
+let fabFullWidth = 0;
+function isLauncherPart(node) {
+  return !!(node.closest && (node.closest(".assistant-launcher") || node.closest("#assistant-window")));
+}
+function pointOnContent(x, y) {
+  const stack = document.elementsFromPoint(x, y);
+  const top = stack.find((n) => !isLauncherPart(n));
+  if (!top || top === document.documentElement || top === document.body) return false;
+  if (top.closest("img, canvas, input, select, textarea, button")) return true;
+  if (top.closest("svg") && top.tagName.toLowerCase() !== "svg") return true;
+  for (const child of top.childNodes) {
+    if (child.nodeType !== 3 || !child.textContent.trim()) continue;
+    const range = document.createRange();
+    range.selectNodeContents(child);
+    for (const r of range.getClientRects()) {
+      if (x >= r.left - 2 && x <= r.right + 2 && y >= r.top - 2 && y <= r.bottom + 2) return true;
+    }
+  }
+  return false;
+}
+function rectOnContent(left, top, right, bottom) {
+  const cols = 5, rows = 3;
+  for (let i = 0; i < cols; i++) {
+    for (let j = 0; j < rows; j++) {
+      const x = left + 4 + (right - left - 8) * (i / (cols - 1));
+      const y = top + 4 + (bottom - top - 8) * (j / (rows - 1));
+      if (x < 0 || y < 0 || x >= window.innerWidth || y >= window.innerHeight) continue;
+      if (pointOnContent(x, y)) return true;
+    }
+  }
+  return false;
+}
+function tuckHint() {
+  const hintEl = $("assistant-hint");
+  const barEl = $("persistence-bar");
+  const fab = $("btn-assistant");
+  const fr = fab ? fab.getBoundingClientRect() : null;
+  if (fr && fr.width > 0) {
+    if (!fab.classList.contains("is-compact")) fabFullWidth = fr.width;
+    const width = fabFullWidth || fr.width;
+    const compact = rectOnContent(fr.right - width, fr.top, fr.right, fr.bottom);
+    fab.classList.toggle("is-compact", compact);
+    fab.title = compact ? fab.querySelector(".assistant-fab__label").textContent : "";
+  }
+  if (!hintEl || !barEl) return;
+  if (hintEl.hidden) { hintEl.classList.remove("is-tucked"); return; }
+  hintEl.classList.remove("is-tucked");
+  const a = hintEl.getBoundingClientRect();
+  const b = barEl.getBoundingClientRect();
+  const overBar = a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+  hintEl.classList.toggle("is-tucked", overBar || rectOnContent(a.left, a.top, a.right, a.bottom));
+}
+let tuckFrame = 0;
+function scheduleTuck() {
+  if (tuckFrame) return;
+  tuckFrame = requestAnimationFrame(() => { tuckFrame = 0; tuckHint(); });
+}
+window.addEventListener("scroll", scheduleTuck, { passive: true });
+window.addEventListener("resize", scheduleTuck, { passive: true });
+if (typeof ResizeObserver === "function") new ResizeObserver(() => scheduleTuck()).observe(document.body);
+scheduleTuck();
+
+/* ---------- view tabs (Chat / Notices / Sources / Tools) ---------- */
+const VIEW_ORDER = ["chat", "notices", "sources", "tools"];
+function selectAssistantView(name, focus) {
+  if (!VIEW_ORDER.includes(name)) return;
+  VIEW_ORDER.forEach((v) => {
+    const tab = $("atab-" + v);
+    const panel = $("apanel-" + v);
+    if (!tab || !panel) return;
+    const on = v === name;
+    tab.classList.toggle("active", on);
+    tab.setAttribute("aria-selected", on ? "true" : "false");
+    tab.tabIndex = on ? 0 : -1;
+    panel.hidden = !on;
+  });
+  if (focus) $("atab-" + name).focus();
+}
+VIEW_ORDER.forEach((v) => {
+  const tab = $("atab-" + v);
+  if (!tab) return;
+  tab.addEventListener("click", () => selectAssistantView(v));
+  tab.addEventListener("keydown", (ev) => {
+    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(ev.key)) return;
+    ev.preventDefault();
+    const n = VIEW_ORDER.length;
+    const i = VIEW_ORDER.indexOf(v);
+    const next = ev.key === "Home" ? 0
+      : ev.key === "End" ? n - 1
+      : ev.key === "ArrowRight" ? (i + 1) % n
+      : (i - 1 + n) % n;
+    selectAssistantView(VIEW_ORDER[next], true);
+  });
+});
+
+/* ---------- past chats menu ---------- */
+function renderChatHistoryMenu() {
+  const menu = $("chat-history-menu");
+  if (!menu) return;
+  menu.innerHTML = "";
+  const list = loadStoredChats();
+  if (!list.length) {
+    menu.appendChild(el("div", { class: "chat-history-empty side-empty" }, "No earlier chats"));
+    return;
+  }
+  list.forEach((c) => {
+    const row = el("button", { type: "button", class: "chat-history-row", role: "menuitem", title: c.title || "" });
+    if (c.id === activeChatId) row.classList.add("is-active");
+    row.appendChild(el("span", { class: "chat-history-row__title ellipsis" }, c.title || "New chat"));
+    row.addEventListener("click", () => {
+      loadConversation(c.id);
+      closeChatHistoryMenu();
+      $("ai-chat-input").focus();
+    });
+    menu.appendChild(row);
+  });
+}
+function toggleChatHistoryMenu() {
+  const menu = $("chat-history-menu");
+  if (!menu) return;
+  if (menu.hidden) {
+    renderChatHistoryMenu();
+    menu.hidden = false;
+    $("btn-chat-history").setAttribute("aria-expanded", "true");
+    const first = menu.querySelector("button");
+    if (first) first.focus();
+  } else {
+    closeChatHistoryMenu();
+  }
+}
+function closeChatHistoryMenu() {
+  const menu = $("chat-history-menu");
+  if (!menu || menu.hidden) return;
+  menu.hidden = true;
+  $("btn-chat-history").setAttribute("aria-expanded", "false");
+}
+$("btn-chat-history").addEventListener("click", toggleChatHistoryMenu);
+document.addEventListener("click", (ev) => {
+  const menu = $("chat-history-menu");
+  if (!menu || menu.hidden) return;
+  if (!menu.contains(ev.target) && ev.target !== $("btn-chat-history") && !$("btn-chat-history").contains(ev.target)) closeChatHistoryMenu();
+});
+/* Loads a stored conversation into the log (blocked while a stream runs). */
+function loadConversation(id) {
+  if ($("ai-chat-send").disabled) return; // a stream is still running
+  const entry = loadStoredChats().find((c) => c.id === id);
+  if (!entry) return;
+  saveCurrentChat();
+  activeChatId = entry.id;
+  setActiveChatId(entry.id);
+  chatHistory = entry.items.map((m) => ({ role: m.role, content: m.content, page: m.page || "" }));
+  renderChatItems(chatHistory);
+  renderChatHistoryMenu();
+}
+
+/* Page switch while the window is open: refresh presets + placeholder. */
+const selectTabInner = selectTab;
+selectTab = function (name) {
+  selectTabInner(name);
+  renderPagePresets();
+  updateComposerPlaceholder();
+  tuckHint();
+};
 /* ============================================================
    Proactive assistant — inbox, unread badge, what-if previews
    (thin client: all decisions and math live in the Java backend)
@@ -732,52 +1342,111 @@ let assistantFeedCache = [];
 
 function updateUnreadBadge(unread) {
   const badge = $("assistant-unread-badge");
+  if (!badge) return;
   badge.textContent = unread > 9 ? "9+" : String(unread);
-  badge.classList.toggle("hidden", !unread);
+  badge.classList.toggle("hidden", !unread || assistantWindowOpen());
   badge.setAttribute("aria-label", unread + " unread assistant messages");
+}
+
+const NOTICE_KINDS = {
+  BUDGET_ALERT: { pill: "pill--near", label: "near limit" },
+  OVER_BUDGET: { pill: "pill--over", label: "over" },
+  UNUSUAL_EXPENSE: { pill: "pill--unusual", label: "unusual spending" },
+  WEEKLY_REVIEW: { pill: "pill--ok", label: "weekly" },
+  MONTHLY_REVIEW: { pill: "pill--ok", label: "monthly" }
+};
+
+const noticeTxCache = {};
+/* The stored notice has no description or amount; fetch the entry once to show "description · amount · date". */
+function fillNoticeSubject(node, m) {
+  if (!m.transactionId) return;
+  const apply = (tx) => {
+    if (!tx) return;
+    const parts = [tx.description, tx.amount != null ? fmtRM(tx.amount) : "", tx.date ? fmtDay(tx.date) : ""].filter(Boolean);
+    if (parts.length) { node.textContent = parts.join(" · "); node.title = node.textContent; node.hidden = false; }
+  };
+  if (noticeTxCache[m.transactionId] !== undefined) { apply(noticeTxCache[m.transactionId]); return; }
+  fetch(API_BASE + "/api/transactions/" + encodeURIComponent(m.transactionId))
+    .then((r) => (r.ok ? r.json() : null))
+    .catch(() => null)
+    .then((tx) => { noticeTxCache[m.transactionId] = tx; apply(tx); });
+}
+
+function getNoticeTx(txId) {
+  if (noticeTxCache[txId] !== undefined) return Promise.resolve(noticeTxCache[txId]);
+  return fetch(API_BASE + "/api/transactions/" + encodeURIComponent(txId))
+    .then((r) => (r.ok ? r.json() : null))
+    .catch(() => null)
+    .then((tx) => { noticeTxCache[txId] = tx; return tx; });
 }
 
 function renderAssistantInbox(feed) {
   assistantFeedCache = feed.messages || [];
+  paintFlagged();
   const ul = $("assistant-inbox");
   ul.innerHTML = "";
+  setCount("notice-count", feed.unread || 0);
   $("btn-mark-all-read").hidden = !(feed.unread > 0);
   if (!assistantFeedCache.length) {
-    ul.appendChild(el("li", { class: "inbox-empty" }, "No notices yet — budget alerts and reviews appear here."));
+    ul.appendChild(el("li", { class: "side-empty" }, "No notices. Budgets and unusual spending show up here."));
     return;
   }
   assistantFeedCache.forEach((m) => {
+    const d = m.data || {};
+    const kind = NOTICE_KINDS[m.kind] || { pill: "pill--ok", label: "notice" };
+    const isReview = m.kind === "WEEKLY_REVIEW" || m.kind === "MONTHLY_REVIEW";
+    const key = catKey(d.category);
     const li = document.createElement("li");
-    li.className = "inbox-item " + (m.kind || "").toLowerCase() + (m.read ? "" : " unread");
-    const head = el("div", { class: "inbox-item-head" });
-    head.appendChild(el("span", { class: "inbox-kind kind-" + (m.kind || "").toLowerCase() }, inboxKindLabel(m.kind)));
-    if (!m.read) head.appendChild(el("span", { class: "inbox-dot", "aria-hidden": "true" }, "●"));
-    head.appendChild(el("span", { class: "inbox-title" }, m.title || ""));
+    li.className = "notice " + (isReview || !d.category ? "notice--neutral" : "cat-" + key) + (m.read ? " is-read" : " is-unread");
+    li.dataset.kind = m.kind || "";
+    li.dataset.noticeId = m.id == null ? "" : String(m.id);
+    li.tabIndex = -1;
+
+    const head = el("div", { class: "notice__head" });
+    const circle = el("span", { class: "icon-circle icon-circle--24", "aria-hidden": "true" });
+    circle.innerHTML = ico(isReview ? "file-text" : (d.category ? catIcon(key) : "tag"));
+    head.appendChild(circle);
+    const title = el("span", { class: "notice__title", title: m.title || "" }, m.title || "");
+    head.appendChild(title);
     li.appendChild(head);
-    const body = el("div", { class: "inbox-body" });
+
+    let subject = "";
+    if (d.category && d.limit) subject = d.category + " · " + fmtRM(d.spent) + " of " + fmtRM(d.limit);
+    else if (d.category) subject = d.category;
+    if (m.createdAt && !isReview) subject += (subject ? " · " : "") + fmtDay(String(m.createdAt).slice(0, 10));
+    const subj = el("div", { class: "notice__subject" }, subject);
+    if (!subject) subj.hidden = true;
+    li.appendChild(subj);
+    if (!isReview) fillNoticeSubject(subj, m);
+
+    const pills = el("div", { class: "notice__pills" });
+    pills.appendChild(el("span", { class: "pill " + kind.pill }, kind.label));
+    if (!m.read) pills.appendChild(el("span", { class: "notice__new" }, "new"));
+    li.appendChild(pills);
+
+    const body = el("p", { class: "notice__msg" });
     body.textContent = m.body || "";
     li.appendChild(body);
 
-    const actions = el("div", { class: "inbox-actions-row" });
+    const actions = el("div", { class: "notice__actions" });
     if (m.transactionId) {
-      const view = el("button", { class: "btn btn-ghost btn-small" }, "View entry");
-      view.addEventListener("click", () => revealTransaction(m.transactionId));
+      const view = el("button", { type: "button", class: "link-btn" }, "View entry");
+      view.addEventListener("click", () => { if (window.matchMedia("(max-width: 760px)").matches) closeAssistant(); revealTransaction(m.transactionId); });
       actions.appendChild(view);
     }
-    const d = m.data || {};
     if (d.category && d.limit && !d.over) {
-      const whatIf = el("button", { class: "btn btn-ghost btn-small" }, "What if I spend more?");
+      const whatIf = el("button", { type: "button", class: "link-btn" }, "What if");
       whatIf.addEventListener("click", () => openPreview(m));
       actions.appendChild(whatIf);
     }
     if (!m.read) {
-      const read = el("button", { class: "btn btn-ghost btn-small" }, "Mark read");
+      const read = el("button", { type: "button", class: "link-btn" }, "Mark read");
       read.addEventListener("click", async () => {
         try { await api("POST", "/api/assistant/messages/" + encodeURIComponent(m.id) + "/read"); await refreshAssistant(); } catch (_) {}
       });
       actions.appendChild(read);
     }
-    const dismiss = el("button", { class: "btn btn-ghost btn-small" }, "Dismiss");
+    const dismiss = el("button", { type: "button", class: "link-btn" }, "Dismiss");
     dismiss.addEventListener("click", async () => {
       try { await api("POST", "/api/assistant/messages/" + encodeURIComponent(m.id) + "/dismiss"); await refreshAssistant(); } catch (_) {}
     });
@@ -785,17 +1454,6 @@ function renderAssistantInbox(feed) {
     li.appendChild(actions);
     ul.appendChild(li);
   });
-}
-
-function inboxKindLabel(kind) {
-  switch (kind) {
-    case "BUDGET_ALERT": return "Budget";
-    case "OVER_BUDGET": return "Over budget";
-    case "UNUSUAL_EXPENSE": return "Unusual";
-    case "WEEKLY_REVIEW": return "Weekly";
-    case "MONTHLY_REVIEW": return "Monthly";
-    default: return "Notice";
-  }
 }
 
 async function refreshAssistant() {
@@ -809,25 +1467,29 @@ async function refreshAssistant() {
   } catch (_) { /* backend offline; banner already shown */ }
 }
 
-/* Reviews settings (opt-in). Saving never calls the live model. */
+/* Reviews settings (opt-in). Each switch saves on change; saving never calls the live model. */
 $("btn-assistant-settings").addEventListener("click", () => {
   const form = $("assistant-settings-form");
   form.classList.toggle("hidden");
-  if (!form.classList.contains("hidden")) $("pref-weekly").focus();
+  const open = !form.classList.contains("hidden");
+  $("btn-assistant-settings").setAttribute("aria-expanded", open ? "true" : "false");
+  if (open) $("pref-weekly").focus();
 });
-$("assistant-settings-form").addEventListener("submit", async (ev) => {
-  ev.preventDefault();
+async function saveReviewPrefs() {
   const hint = $("assistant-settings-hint");
   try {
     await api("PUT", "/api/assistant/settings", {
       weeklyReview: $("pref-weekly").checked, monthlyReview: $("pref-monthly").checked,
     });
     hint.textContent = "Saved. Reviews appear after each period closes.";
-    await refreshAssistant();
   } catch (e) {
     hint.textContent = "Could not save preferences.";
   }
-});
+  await refreshAssistant();
+}
+$("assistant-settings-form").addEventListener("submit", (ev) => ev.preventDefault());
+$("pref-weekly").addEventListener("change", saveReviewPrefs);
+$("pref-monthly").addEventListener("change", saveReviewPrefs);
 
 $("btn-mark-all-read").addEventListener("click", async () => {
   try { await api("POST", "/api/assistant/read-all"); await refreshAssistant(); } catch (_) {}
@@ -842,9 +1504,9 @@ async function revealTransaction(txId) {
   $("tx-filter-q").value = txId;
   txFilterState = { accountId: "", category: "", type: "", q: txId, sortBy: "date", order: "desc" };
   updateMonthHeading();
-  selectTab("viz");
+  selectTab("history");
   await refreshAll();
-  const row = document.querySelector('[data-transaction-id="' + CSS.escape(txId) + '"]');
+  const row = document.querySelector('#transactions-tbody [data-transaction-id="' + CSS.escape(txId) + '"]');
   if (row) {
     row.classList.add("saved-row");
     row.scrollIntoView({ block: "center" });
@@ -852,45 +1514,59 @@ async function revealTransaction(txId) {
   }
 }
 
-/* What-if preview dialog */
+/* What-if preview, shown in the Notices panel (same endpoint as before). */
 function openPreview(message) {
   const d = message.data || {};
+  const cat = d.category || "this category";
   closePreview();
-  const card = document.createElement("div");
-  card.id = "preview-card";
-  card.className = "preview-card";
-  card.setAttribute("role", "dialog");
-  card.setAttribute("aria-label", "Preview a hypothetical expense");
-  const form = document.createElement("form");
-  form.id = "preview-form";
-  form.innerHTML =
-    '<h3>Preview a purchase — ' + esc(d.category || "category") + '</h3>' +
-    '<p class="form-hint">Hypothetical amount. This is a preview: nothing is recorded.</p>' +
-    '<label>Amount RM <input name="amount" type="number" inputmode="decimal" step="0.01" min="0.01" required placeholder="15.00" autofocus></label>' +
-    '<p id="preview-result" class="preview-result" role="status"></p>' +
-    '<div class="form-actions">' +
-    '<button type="submit" class="btn btn-small btn-primary">Preview</button>' +
-    '<button type="button" class="btn btn-small btn-ghost" id="preview-close">Close</button></div>';
+  const card = el("section", { id: "preview-card", class: "preview-card", "aria-labelledby": "preview-title" });
+  card.innerHTML =
+    '<div class="preview-head"><h3 id="preview-title" class="preview-title"></h3>' +
+    '<button type="button" class="icon-btn icon-btn--sm" id="preview-close" aria-label="Close preview" title="Close preview">' + ico("x") + '</button></div>' +
+    '<form id="preview-form" class="preview-form">' +
+    '<label class="sr-only" for="preview-amount">Extra amount in RM</label>' +
+    '<div class="field-prefix"><span aria-hidden="true">RM</span>' +
+    '<input id="preview-amount" name="amount" type="number" inputmode="decimal" step="0.01" min="0.01" required placeholder="50.00"></div>' +
+    '<button type="submit" class="btn btn--ink">Preview</button></form>' +
+    '<div id="preview-result" class="preview-result" role="status"></div>' +
+    '<p class="preview-note muted">Preview only. Nothing is saved.</p>';
+  $("preview-slot").appendChild(card);
+  const form = $("preview-form");
+  const titleEl = $("preview-title");
+  const setTitle = () => {
+    const v = form.elements.amount.value;
+    titleEl.textContent = "What if you spend " + (v ? "RM " + v + " " : "") + "more on " + cat + "?";
+  };
+  setTitle();
+  form.elements.amount.addEventListener("input", setTitle);
   form.addEventListener("submit", async (ev) => {
     ev.preventDefault();
-    const amount = form.elements.amount.value;
     const result = $("preview-result");
+    result.classList.remove("preview-over");
     result.textContent = "Calculating…";
     try {
-      const r = await api("POST", "/api/assistant/preview", { category: d.category, month: d.month, amount });
-      result.textContent = r.message || "Computed.";
-      result.classList.remove("preview-over");
+      const r = await api("POST", "/api/assistant/preview", { category: d.category, month: d.month, amount: form.elements.amount.value });
+      const rows = [];
+      if (Number.isFinite(Number(r.spentAfter)) && Number.isFinite(Number(r.limit))) {
+        rows.push([cat + " after", fmtRM(r.spentAfter) + " of " + fmtRM(r.limit)]);
+        if (r.overBudget) rows.push(["Over budget by", fmtRM(Math.abs(Number(r.remainingAfter)))]);
+        else rows.push(["Still left", fmtRM(r.remainingAfter)]);
+        if (!r.overBudget && r.dailyAllowance != null && r.daysRemaining) {
+          rows.push(["Per day", fmtRM(r.dailyAllowance) + " for " + r.daysRemaining + (r.daysRemaining === 1 ? " day" : " days")]);
+        }
+      }
+      result.innerHTML = rows.length
+        ? rows.map((x) => '<div class="preview-row"><span>' + esc(x[0]) + '</span><span class="num">' + esc(x[1]) + '</span></div>').join("")
+        : esc(r.message || "Computed.");
       result.classList.toggle("preview-over", !!r.overBudget);
     } catch (e) {
       result.textContent = "Could not preview: " + (e.message || "error");
       result.classList.add("preview-over");
     }
   });
-  card.appendChild(form);
-  const inbox = $("assistant-inbox").closest(".assistant-inbox-card") || $("assistant-inbox");
-  inbox.closest(".card").appendChild(card);
   $("preview-close").addEventListener("click", closePreview);
-  card.scrollIntoView({ block: "center" });
+  selectAssistantView("notices");
+  card.scrollIntoView({ block: "nearest" });
   form.elements.amount.focus();
 }
 function closePreview() {
@@ -898,7 +1574,7 @@ function closePreview() {
   if (existing) existing.remove();
 }
 document.addEventListener("keydown", (ev) => {
-  if (ev.key === "Escape") closePreview();
+  if (ev.key === "Escape") { const pc = $("preview-card"); if (pc && pc.contains(document.activeElement)) closePreview(); }
 });
 
 /* Compact notice next to the saved transaction (stays on the Ledger tab). */
@@ -912,13 +1588,20 @@ async function pollForAssistantAlert(afterTxId) {
     const notice = $("assistant-notice");
     notice.innerHTML = "";
     notice.classList.remove("hidden");
-    notice.appendChild(el("span", { class: "notice-icon" }, "🔔"));
+    const bell = el("span", { class: "notice-icon" });
+    bell.innerHTML = ico("bell");
+    notice.appendChild(bell);
     notice.appendChild(document.createTextNode(" " + (match.title || "Assistant alert") + " " + (match.data && match.data.daily ? "RM" + match.data.remaining + " left · RM" + match.data.daily + "/day " : "")));
     const open = el("button", { class: "btn btn-ghost btn-small" }, "Open");
     open.addEventListener("click", () => {
-      selectTab("ai");
-      const row = document.querySelector(".inbox-item");
-      if (row) row.scrollIntoView({ block: "center" });
+      openAssistant();
+      selectAssistantView("notices", true);
+      const row = Array.from(document.querySelectorAll("#assistant-inbox .notice"))
+        .find((n) => n.dataset.noticeId === String(match.id));
+      if (row) {
+        row.scrollIntoView({ block: "center" });
+        row.focus({ preventScroll: true });
+      }
     });
     const dismiss = el("button", { class: "btn btn-ghost btn-small", "aria-label": "Dismiss notice" }, "Dismiss");
     dismiss.addEventListener("click", () => notice.classList.add("hidden"));
@@ -936,37 +1619,44 @@ function svgNode(tag, attrs) {
   return n;
 }
 const cssVar = (name, fallback) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
-const PALETTE = ["#2e8b57", "#4a9dbf", "#d9a441", "#c26a5e", "#738dbd", "#5fae8f", "#d08a55", "#7ba05b"];
-const INK = () => cssVar("--text", "#20251f");
-const INK_DIM = () => cssVar("--text-dim", "#62685e");
-const RULE = () => cssVar("--border", "#d7d4c8");
-const CARD = () => cssVar("--bg-card", "#fffdf8");
-const POS_INK = () => cssVar("--pos", "#2e8b57");
-const NEG_INK = () => cssVar("--neg", "#a23228");
+const INK = () => cssVar("--ink", "#1A1F2E");
+const INK_DIM = () => cssVar("--muted", "#6B6658");
+const RULE = () => cssVar("--hairline", "#E4E0D6");
+const POS_INK = () => cssVar("--income", "#1E6B45");
+const NEG_INK = () => cssVar("--danger", "#B23A28");
+const catColor = (key) => cssVar("--cat-" + key + "-fg", "#6B6658");
+const COMP_VARS = { SAVINGS: "--comp-savings", STUDENT_EWALLET: "--comp-ewallet", STABLECOIN: "--comp-usdt" };
+const COMP_LABELS = { SAVINGS: "Savings", STUDENT_EWALLET: "E-wallet", STABLECOIN: "USDT" };
+const compColor = (type) => cssVar(COMP_VARS[type] || "--comp-other", "#8B93A7");
+const compLabel = (type) => COMP_LABELS[type] || prettyType(type);
+const shortLabel = (s, n) => { const t = String(s || "?"); return t.length > n ? t.slice(0, n - 1) + "…" : t; };
 
 function clearSvg(svg) { while (svg.firstChild) svg.removeChild(svg.firstChild); }
 
-/* Horizontal bar chart: category spending */
+/* Horizontal bar chart: category spending, in category colours */
+const spentCategories = (categories) => (categories || []).filter((c) => (+c.spent || 0) > 0);
+
 function drawCategoryChart(svg, categories) {
   clearSvg(svg);
-  const W = 340, H = 220, L = 70, R = 90, T = 10, B = 8;
-  const items = (categories || []).slice(0, 8);
+  const W = 400, H = 230, L = 104, R = 86, T = 8, B = 8;
+  const items = spentCategories(categories).slice(0, 8);
   const max = Math.max(1, ...items.map((c) => +c.spent || 0));
   const rowH = items.length ? (H - T - B) / items.length : 20;
   const barMax = W - L - R;
-  svg.appendChild(svgNode("text", { x: L, y: 14, fill: INK_DIM(), "font-size": "10", "font-family": "monospace" })).textContent = "spend RM";
   if (!items.length) {
-    svg.appendChild(svgNode("text", { x: W / 2, y: H / 2, fill: INK_DIM(), "font-size": "12", "text-anchor": "middle" })).textContent = "No expense data";
+    svg.appendChild(svgNode("text", { x: W / 2, y: H / 2, fill: INK_DIM(), "font-size": "14", "text-anchor": "middle" })).textContent = "No expense data";
     return;
   }
   items.forEach((c, i) => {
     const y = T + i * rowH;
     const w = Math.max(2, ((+c.spent || 0) / max) * barMax);
-    svg.appendChild(svgNode("rect", { x: L, y: y + rowH * 0.18, width: w, height: rowH * 0.56, rx: 3, fill: PALETTE[i % PALETTE.length] }));
-    const label = svgNode("text", { x: L - 6, y: y + rowH * 0.62, fill: INK(), "font-size": "10", "text-anchor": "end", "font-family": "monospace" });
-    label.textContent = (c.category || "?").slice(0, 10);
+    const key = catKey(c.category, "EXPENSE");
+    svg.appendChild(svgNode("rect", { x: L, y: y + rowH * 0.2, width: w, height: rowH * 0.6, rx: 3, fill: catColor(key) }));
+    const label = svgNode("text", { x: L - 8, y: y + rowH * 0.62, fill: INK(), "font-size": "13", "text-anchor": "end" });
+    label.textContent = shortLabel(c.category, 14);
+    label.appendChild(svgNode("title", {})).textContent = c.category || "";
     svg.appendChild(label);
-    const val = svgNode("text", { x: L + w + 5, y: y + rowH * 0.62, fill: INK_DIM(), "font-size": "9.5", "font-family": "monospace" });
+    const val = svgNode("text", { x: L + w + 6, y: y + rowH * 0.62, fill: INK_DIM(), "font-size": "12.5" });
     val.textContent = fmtRM(+c.spent || 0);
     svg.appendChild(val);
   });
@@ -975,104 +1665,247 @@ function drawCategoryChart(svg, categories) {
 /* Grouped bar chart: monthly income vs expense */
 function drawCashflowChart(svg, months) {
   clearSvg(svg);
-  const W = 340, H = 220, L = 56, R = 10, T = 14, B = 26;
+  const W = 400, H = 230, L = 46, R = 8, T = 12, B = 28;
   const items = (months || []).slice(-6);
   const legend = $("chart-cashflow-legend");
-  legend.replaceChildren(...items.map(m => el("li", null,
-    m.month + " · Income " + fmtRM(m.income) + " · Expenses " + fmtRM(m.expense))));
+  legend.innerHTML = '<li><span class="sw" style="background:' + POS_INK() + '"></span>Income</li><li><span class="sw" style="background:' + NEG_INK() + '"></span>Expenses</li>';
+  svg.setAttribute("aria-label", "Monthly income versus expense chart. " + items.map((m) =>
+    m.month + ": income " + fmtRM(m.income) + ", expenses " + fmtRM(m.expense)).join("; "));
   const max = Math.max(1, ...items.flatMap((m) => [+m.income || 0, +m.expense || 0]));
   const plotW = W - L - R, plotH = H - T - B;
-  // gridlines
   for (let g = 0; g <= 4; g++) {
     const y = T + plotH - (g / 4) * plotH;
-    svg.appendChild(svgNode("line", { x1: L, y1: y, x2: W - R, y2: y, stroke: RULE(), "stroke-width": "0.7" }));
-    const t = svgNode("text", { x: L - 5, y: y + 3, fill: INK_DIM(), "font-size": "8.5", "text-anchor": "end", "font-family": "monospace" });
+    svg.appendChild(svgNode("line", { x1: L, y1: y, x2: W - R, y2: y, stroke: RULE(), "stroke-width": "0.8" }));
+    const t = svgNode("text", { x: L - 6, y: y + 4, fill: INK_DIM(), "font-size": "11.5", "text-anchor": "end" });
     t.textContent = Math.round((g / 4) * max);
     svg.appendChild(t);
   }
   if (!items.length) {
-    svg.appendChild(svgNode("text", { x: W / 2, y: H / 2, fill: INK_DIM(), "font-size": "12", "text-anchor": "middle" })).textContent = "No monthly data";
+    svg.appendChild(svgNode("text", { x: W / 2, y: H / 2, fill: INK_DIM(), "font-size": "14", "text-anchor": "middle" })).textContent = "No monthly data";
     return;
   }
   const slot = plotW / items.length;
   items.forEach((m, i) => {
     const cx = L + slot * i + slot / 2;
-    const bw = Math.min(16, slot * 0.32);
+    const bw = Math.min(22, slot * 0.34);
     const ih = ((+m.income || 0) / max) * plotH;
     const eh = ((+m.expense || 0) / max) * plotH;
     svg.appendChild(svgNode("rect", { x: cx - bw - 2, y: T + plotH - ih, width: bw, height: ih, rx: 2, fill: POS_INK() }));
-    svg.appendChild(svgNode("rect", { x: cx + 2, y: T + plotH - eh, width: bw, height: eh, rx: 2, fill: NEG_INK() }));
-    const lab = svgNode("text", { x: cx, y: H - 8, fill: INK_DIM(), "font-size": "9", "text-anchor": "middle", "font-family": "monospace" });
-    lab.textContent = (m.month || "?").slice(2);
+    svg.appendChild(svgNode("rect", { x: cx + 2, y: T + plotH - eh, width: bw, height: eh, rx: 2, fill: NEG_INK(), "fill-opacity": "0.85" }));
+    const mm = Number(String(m.month || "").slice(5, 7));
+    const lab = svgNode("text", { x: cx, y: H - 8, fill: INK_DIM(), "font-size": "12.5", "text-anchor": "middle" });
+    lab.textContent = MONTH_SHORT[mm - 1] || String(m.month || "?");
     svg.appendChild(lab);
   });
 }
 
-/* Donut chart: account distribution by polymorphic type */
-function drawAccountDonut(svg, accounts, netWorth) {
+/* Account distribution: one stacked bar plus a row per account type */
+function drawAccountChart(svg, dist) {
   clearSvg(svg);
-  $("chart-accounts-legend").innerHTML = "";
-  const W = 340, H = 220, cx = W / 2 - 30, cy = H / 2, r = 78, inner = 46;
-  const items = (accounts || []).filter((a) => (+a.balance || 0) > 0);
-  const total = Number(netWorth);
-  if (!total) {
-    svg.appendChild(svgNode("text", { x: W / 2, y: H / 2, fill: INK_DIM(), "font-size": "12", "text-anchor": "middle" })).textContent = "No account balances";
-    return;
-  }
-  let a0 = -Math.PI / 2;
-  items.forEach((a, i) => {
-    const frac = (+a.balance || 0) / total;
-    const a1 = a0 + frac * Math.PI * 2;
-    const large = a1 - a0 > Math.PI ? 1 : 0;
-    const p = (ang, rad) => [cx + rad * Math.cos(ang), cy + rad * Math.sin(ang)];
-    const [x0o, y0o] = p(a0, r), [x1o, y1o] = p(a1, r);
-    const [x1i, y1i] = p(a1, inner), [x0i, y0i] = p(a0, inner);
-    const d = `M ${x0o} ${y0o} A ${r} ${r} 0 ${large} 1 ${x1o} ${y1o} L ${x1i} ${y1i} A ${inner} ${inner} 0 ${large} 0 ${x0i} ${y0i} Z`;
-    if (frac === 1) {
-      svg.appendChild(svgNode("circle", { cx, cy, r: (r + inner) / 2, fill: "none", stroke: PALETTE[i % PALETTE.length], "stroke-width": r - inner }));
-    } else {
-      svg.appendChild(svgNode("path", { d, fill: PALETTE[i % PALETTE.length], stroke: CARD(), "stroke-width": "1.5" }));
-    }
-    a0 = a1;
-  });
-  const c1 = svgNode("text", { x: cx, y: cy - 2, fill: INK(), "font-size": "13", "font-weight": "bold", "text-anchor": "middle", "font-family": "monospace" });
-  c1.textContent = fmtRM(total);
-  svg.appendChild(c1);
-  const c2 = svgNode("text", { x: cx, y: cy + 14, fill: INK_DIM(), "font-size": "9.5", "text-anchor": "middle" });
-  c2.textContent = "By account type";
-  svg.appendChild(c2);
-  // side labels
   const legend = $("chart-accounts-legend");
   legend.innerHTML = "";
-  items.forEach((a, i) => {
+  const rows = (dist || []).map((d) => ({ type: d.type, count: d.count, balance: Number(d.balance) || 0 }));
+  const total = rows.reduce((a, r) => a + (r.balance > 0 ? r.balance : 0), 0);
+  const W = 800, gap = 3;
+  if (!rows.length || !(total > 0)) {
+    svg.appendChild(svgNode("text", { x: 0, y: 18, fill: INK_DIM(), "font-size": "16" })).textContent = "No account balances";
+  } else {
+    const shown = rows.filter((r) => r.balance > 0);
+    const usable = W - gap * (shown.length - 1);
+    let x = 0;
+    shown.forEach((r) => {
+      const w = Math.max(4, (r.balance / total) * usable);
+      svg.appendChild(svgNode("rect", { x, y: 2, width: w, height: 24, rx: 4, fill: compColor(r.type) }));
+      x += w + gap;
+    });
+  }
+  rows.forEach((r) => {
     const li = document.createElement("li");
-    li.innerHTML = `<span class="sw" style="background:${PALETTE[i % PALETTE.length]}"></span>${esc(a.type || a.recordType || "ACCOUNT")} · ${a.count != null ? esc(a.count) + " acct · " : ""}${fmtRM(+a.balance || 0)}`;
+    const count = r.count != null ? " · " + r.count + (Number(r.count) === 1 ? " account" : " accounts") : "";
+    li.innerHTML = '<span><span class="sw" style="background:' + compColor(r.type) + '"></span> ' + esc(compLabel(r.type)) + esc(count) +
+      '</span><span class="num">' + esc(fmtSigned(r.balance)) + " · " + pctLabel(r.balance, total) + "</span>";
     legend.appendChild(li);
   });
 }
 
-/* Budget progress bars show the server's burn rate and alert threshold. */
-function drawGauges(container, budgets) {
-  container.innerHTML = "";
-  if (!budgets || !budgets.length) {
-    container.appendChild(el("p", { class: "form-hint" }, "No budgets for this month. Add a category budget below."));
-    return;
-  }
-  budgets.forEach((b) => {
-    const state = b.overBudget ? "over" : b.burnRatePct >= b.alertThresholdPct ? "warn" : "";
-    const item = el("section", { class: "budget-line " + state });
-    item.innerHTML = '<h3>' + esc(b.category) + '</h3><p>' + fmtRM(b.spent) + ' of ' + fmtRM(b.monthlyLimit) + '</p>' +
-      '<svg viewBox="0 0 300 14" role="img" aria-label="' + esc(b.category) + ': ' + esc(b.burnRatePct) + '% used, alert at ' + esc(b.alertThresholdPct) + '%">' +
-      '<rect x="0" y="4" width="300" height="6" rx="3" fill="var(--border)"/>' +
-      '<rect x="0" y="4" width="' + Math.max(0, Math.min(100, Number(b.burnRatePct))) * 3 + '" height="6" rx="3" class="budget-fill"/>' +
-      '<line x1="' + Number(b.alertThresholdPct) * 3 + '" x2="' + Number(b.alertThresholdPct) * 3 + '" y1="0" y2="14" stroke="var(--text)"/></svg>' +
-      '<p class="budget-state">' + esc(b.burnRatePct) + '% used · ' + (b.overBudget ? 'Over budget' : state ? 'Alert threshold reached' : 'Within budget') + '</p>' +
-      '<p class="form-hint">Alert at ' + esc(b.alertThresholdPct) + '%</p>';
-    container.appendChild(item);
-  });
+function pctLabel(balance, total) {
+  if (!(balance > 0) || !(total > 0)) return "0%";
+  const p = (balance / total) * 100;
+  return p < 1 ? "<1%" : Math.round(p) + "%";
 }
 
-function svgNodeNSHelper(w, h) { return svgNode("svg", { viewBox: `0 0 ${w} ${h}` }); }
+/* Hero: net worth figure ("-RM" for negative), composition bar and legend */
+function renderNetWorth(value) {
+  const fig = $("nw-figure");
+  if (value == null || value === "" || isNaN(Number(value))) {
+    fig.classList.remove("nw-figure--neg");
+    fig.innerHTML = '<span class="nw-whole">Unavailable</span>';
+    return;
+  }
+  const n = Number(value);
+  const neg = n < 0;
+  const parts = Math.abs(n).toFixed(2).split(".");
+  fig.classList.toggle("nw-figure--neg", neg);
+  fig.innerHTML = '<span class="nw-whole">' + (neg ? "\u2212" : "") + "RM " + Number(parts[0]).toLocaleString("en-MY") +
+    '</span><span class="nw-cents">.' + parts[1] + "</span>";
+}
+
+function renderComposition(dist) {
+  const bar = $("comp-bar");
+  const legend = $("comp-legend");
+  bar.innerHTML = "";
+  legend.innerHTML = "";
+  const rows = (dist || []).map((d) => ({ type: d.type, balance: Number(d.balance) || 0 }));
+  const total = rows.reduce((a, r) => a + (r.balance > 0 ? r.balance : 0), 0);
+  rows.forEach((r) => {
+    if (r.balance > 0 && total > 0) {
+      const seg = document.createElement("span");
+      seg.className = "comp-bar__seg";
+      seg.style.flex = String(r.balance);
+      seg.style.background = compColor(r.type);
+      bar.appendChild(seg);
+    }
+    const item = document.createElement("div");
+    item.className = "comp-legend__item";
+    const label = compLabel(r.type) + " \u00b7 " + pctLabel(r.balance, total);
+    item.innerHTML = '<div class="comp-legend__label" title="' + esc(label) + '"><span class="comp-dot" style="background:' + compColor(r.type) +
+      '" aria-hidden="true"></span><span class="ellipsis">' + esc(label) + '</span></div><div class="comp-legend__val num" title="' + esc(fmtSigned(r.balance)) + '">' + esc(fmtSigned(r.balance)) + "</div>";
+    legend.appendChild(item);
+  });
+  bar.setAttribute("aria-label", rows.length
+    ? "Balance split: " + rows.map((r) => compLabel(r.type) + " " + pctLabel(r.balance, total)).join(", ")
+    : "No accounts yet");
+  if (!rows.length) legend.innerHTML = '<p class="comp-empty">Add an account to see how your balance splits.</p>';
+}
+
+/* Hero: In and Out bars share one scale (the larger of the two) */
+function renderFlow(income, expense) {
+  const i = Math.max(0, Number(income) || 0), o = Math.max(0, Number(expense) || 0);
+  const max = Math.max(i, o);
+  $("stat-income").textContent = fmtRM(i);
+  $("stat-expense").textContent = fmtRM(o);
+  $("flow-in-bar").style.width = max ? (i / max) * 100 + "%" : "0%";
+  $("flow-out-bar").style.width = max ? (o / max) * 100 + "%" : "0%";
+}
+
+/* Hero: largest flagged entry of the selected month; hidden when none */
+let flaggedMonthItems = [];
+let flaggedPaintSeq = 0;
+
+function renderFlagged(anomalies) {
+  flaggedMonthItems = anomalies || [];
+  paintFlagged();
+}
+
+function showFlaggedRow(btn, id, name, amount, date) {
+  const money = fmtRM(amount) + (date ? " · " + fmtDay(String(date).slice(0, 10)) : "");
+  btn.innerHTML = ico("alert-triangle") + '<span class="flagged-link__title ellipsis" title="' + esc(name) + '">' + esc(name) +
+    '</span><span class="num">' + esc(money) + '</span><span class="flagged-link__tag">unusual</span>' + ico("chevron-right");
+  btn.setAttribute("aria-label", "Unusual entry: " + name + ", " + money + ". Show it in the transactions list.");
+  btn.onclick = () => revealTransaction(id);
+  btn.classList.remove("hidden");
+}
+
+function hideFlaggedRow(btn) {
+  btn.classList.add("hidden");
+  btn.onclick = null;
+  btn.innerHTML = "";
+}
+
+/* Month's flagged entries first; otherwise the newest unread "unusual spending" notice already loaded for the Assistant. */
+function paintFlagged() {
+  const btn = $("flagged-entry");
+  const seq = ++flaggedPaintSeq;
+  const items = flaggedMonthItems.filter((a) => a && a.id);
+  if (items.length) {
+    const top = items.reduce((a, b) => (Number(b.amount) > Number(a.amount) ? b : a));
+    showFlaggedRow(btn, top.id, top.description || top.category || "Entry", top.amount, top.date);
+    return;
+  }
+  const notice = (assistantFeedCache || [])
+    .filter((m) => m && m.kind === "UNUSUAL_EXPENSE" && !m.read && m.transactionId)
+    .reduce((a, b) => (a && String(a.createdAt || "") >= String(b.createdAt || "") ? a : b), null);
+  if (!notice) { hideFlaggedRow(btn); return; }
+  const apply = (tx) => {
+    if (seq !== flaggedPaintSeq) return; // superseded by a newer paint
+    if (!tx) { hideFlaggedRow(btn); return; } // the entry no longer exists
+    showFlaggedRow(btn, notice.transactionId, tx.description || tx.category || "Entry", tx.amount, tx.date);
+  };
+  if (noticeTxCache[notice.transactionId] !== undefined) apply(noticeTxCache[notice.transactionId]);
+  else getNoticeTx(notice.transactionId).then(apply);
+}
+
+/* Days left in the selected month: current month counts today; past months show none; future months show all */
+function monthInfo(ym) {
+  const [y, m] = String(ym).split("-").map(Number);
+  const dim = new Date(y, m, 0).getDate();
+  const now = currentMonthYM();
+  if (ym === now) return { kind: "current", days: dim - new Date().getDate() + 1 };
+  if (ym > now) return { kind: "future", days: dim };
+  return { kind: "past", days: 0 };
+}
+
+function budgetCard(b, info) {
+  const key = catKey(b.category, "EXPENSE");
+  const pct = Number(b.burnRatePct) || 0;
+  const over = !!b.overBudget;
+  const thr = Number(b.alertThresholdPct);
+  const hasThr = Number.isFinite(thr) && thr > 0;
+  const near = !over && hasThr && pct >= thr;
+  const limitC = Math.round(Number(b.monthlyLimit) * 100) || 0;
+  const spentC = Math.round(Number(b.spent) * 100) || 0;
+  const leftText = over ? "\u2212" + fmtRM((spentC - limitC) / 100) : fmtRM((limitC - spentC) / 100);
+  let right = "";
+  if (over) right = Math.max(1, Math.round(pct - 100)) + "% over";
+  else if (info.kind !== "past" && info.days > 0) right = fmtRM((limitC - spentC) / 100 / info.days) + " a day";
+  else right = Math.round(pct) + "% used";
+  const stateLabel = over ? "over" : near ? "near limit" : "on track";
+  const pillCls = over ? "pill--over" : near ? "pill--near" : "pill--ok";
+  const width = Math.max(0, Math.min(100, pct));
+  const card = el("article", { class: "budget-card cat-" + key + (near ? " budget-card--near" : "") });
+  card.innerHTML =
+    '<div class="budget-card__top"><div class="budget-card__left"><span class="budget-icon" aria-hidden="true">' + ico(catIcon(key)) + '</span>' +
+    '<span class="budget-name ellipsis" title="' + esc(b.category) + '">' + esc(b.category) + '</span>' +
+    '<span class="pill ' + pillCls + '">' + stateLabel + '</span></div>' +
+    '<span class="budget-left-amt num' + (over ? " budget-left-amt--over" : "") + '">' + esc(leftText) + '</span></div>' +
+    '<div class="budget-meter" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + Math.round(width) +
+    '" aria-label="' + esc(b.category) + ' budget, ' + esc(Math.round(pct)) + ' percent used, alert at ' + esc(b.alertThresholdPct) + ' percent">' +
+    '<div class="budget-meter__fill' + (over ? " budget-meter__fill--over" : "") + '" style="width:' + width + '%"></div>' +
+    (hasThr ? '<span class="budget-meter__tick" aria-hidden="true" style="left:' + Math.min(100, thr) + '%"></span>' : "") + '</div>' +
+    '<div class="budget-card__foot num"><span>' + esc(fmtRM(b.spent)) + ' of ' + esc(fmtRM(b.monthlyLimit)) + '</span><span>' + esc(right) + '</span></div>';
+  return card;
+}
+
+function openBudgetForCategory(category) {
+  selectTab("accounts");
+  $("btn-add-budget").click();
+  const form = $("budget-form");
+  form.elements.category.value = category || "";
+  form.elements.monthlyLimit.focus();
+}
+
+/* Budget rows: one per row, sorted over > near limit > on track. These are the threshold-coloured gauges. */
+function drawGauges(container, budgets, summary) {
+  container.innerHTML = "";
+  const month = $("ledger-month").value;
+  const info = monthInfo(month);
+  $("budgets-days-left").textContent = info.kind === "past" ? ""
+    : info.days + (info.days === 1 ? " day" : " days") + (info.kind === "current" ? " left" : "");
+  const quiet = $("budget-quiet-slot");
+  quiet.innerHTML = "";
+  if (!budgets || !budgets.length) {
+    const box = el("div", { class: "empty-box" });
+    const msg = el("p", null, "No budgets for " + monthLabel(month) + ".");
+    const add = el("button", { type: "button", class: "btn btn--ink" }, "Add one");
+    add.addEventListener("click", () => openBudgetForCategory(""));
+    box.append(msg, add);
+    container.appendChild(box);
+    return;
+  }
+  const rank = (b) => (b.overBudget ? 0 : Number(b.burnRatePct) >= Number(b.alertThresholdPct) ? 1 : 2);
+  budgets.slice().sort((a, b) => rank(a) - rank(b) || (Number(b.burnRatePct) - Number(a.burnRatePct)))
+    .forEach((b) => container.appendChild(budgetCard(b, info)));
+}
 
 /* ---------- analytics refresh ---------- */
 async function refreshAnalytics() {
@@ -1082,37 +1915,41 @@ async function refreshAnalytics() {
     if (month !== $("ledger-month").value) return null;
     $("spending-error").classList.add("hidden");
     $("gauges").classList.remove("hidden");
+    const cashflow = s.monthlyCashflow || s.months || [];
+    const cur = cashflow.find((m) => m.month === month) || {};
+    const dist = s.accountDistribution || s.accounts || [];
+    const anoms = s.flaggedAnomalies || s.anomalies || [];
+    // anomaly badges: remember flagged ids so the transaction lists can mark them
+    window.__flaggedTxIds = new Set(anoms.map((a) => a.transactionId || a.id).filter(Boolean));
+    renderNetWorth(s.netWorth != null ? s.netWorth : s.totalBalance);
+    renderComposition(dist);
+    renderFlow(cur.income, cur.expense);
+    renderFlagged(anoms);
     drawCategoryChart($("chart-category"), s.categorySpending);
-    drawCashflowChart($("chart-cashflow"), s.monthlyCashflow || s.months);
-    drawAccountDonut($("chart-accounts"), s.accountDistribution || s.accounts, s.netWorth);
-    drawGauges($("gauges"), s.budgetBurnRates || s.budgets);
-    // stat cards
-    const cur = (s.monthlyCashflow || s.months || []).find((m) => m.month === month) || {};
-    $("stat-net-worth").textContent = fmtRM(s.netWorth != null ? s.netWorth : (s.totalBalance != null ? s.totalBalance : 0));
-    $("stat-income").textContent = fmtRM(cur.income || 0);
-    $("stat-expense").textContent = fmtRM(cur.expense || 0);
-    const anoms = s.anomalies || s.flaggedAnomalies || [];
-    $("stat-anomalies").textContent = anoms.length;
-    // category legend
+    drawCashflowChart($("chart-cashflow"), cashflow);
+    drawAccountChart($("chart-accounts"), dist);
+    drawGauges($("gauges"), s.budgetBurnRates || s.budgets, s);
     const legend = $("chart-category-legend");
     legend.innerHTML = "";
-    (s.categorySpending || []).slice(0, 8).forEach((c, i) => {
+    spentCategories(s.categorySpending).slice(0, 8).forEach((c) => {
       const li = document.createElement("li");
-      li.innerHTML = `<span class="sw" style="background:${PALETTE[i % PALETTE.length]}"></span>${esc(c.category)} — ${fmtRM(c.spent)}`;
+      li.innerHTML = '<span class="sw" style="background:' + catColor(catKey(c.category, "EXPENSE")) + '"></span>' + esc(c.category) + " \u2014 " + esc(fmtRM(c.spent));
       legend.appendChild(li);
     });
-    // anomaly badges: mark flagged rows in the tx table
-    window.__flaggedTxIds = new Set(anoms.map((a) => a.transactionId || a.id).filter(Boolean));
     return s;
   } catch (e) {
     if (month !== $("ledger-month").value) return null;
     $("spending-error").classList.remove("hidden");
     $("gauges").classList.add("hidden");
-    $("stat-net-worth").textContent = "Unavailable";
+    renderNetWorth(null);
+    $("comp-bar").innerHTML = "";
+    $("comp-legend").innerHTML = "";
     $("stat-income").textContent = "Unavailable";
     $("stat-expense").textContent = "Unavailable";
-    $("stat-anomalies").textContent = "—";
-    ["chart-category", "chart-cashflow", "chart-accounts"].forEach(id => clearSvg($(id)));
+    $("flow-in-bar").style.width = "0%";
+    $("flow-out-bar").style.width = "0%";
+    renderFlagged([]);
+    ["chart-category", "chart-cashflow", "chart-accounts"].forEach((id) => clearSvg($(id)));
     $("chart-category-legend").innerHTML = "";
     $("chart-cashflow-legend").innerHTML = "";
     $("chart-accounts-legend").innerHTML = "";
@@ -1130,9 +1967,49 @@ async function refreshAccounts() {
   } catch (e) { /* banner shown */ }
 }
 
+/* Display-only mirrors of server rules shown on the cards (the Java backend enforces them). */
+const ACCOUNT_STYLE = {
+  SAVINGS: { label: "Savings", cls: "savings" },
+  STUDENT_EWALLET: { label: "Student e-wallet", cls: "ewallet" },
+  STABLECOIN: { label: "USDT stablecoin", cls: "usdt" }
+};
+const EWALLET_CAP = 1500, STABLECOIN_FEE = 1, SAVINGS_RATE_PCT = 2.5;
+const fmtWhole = (n) => Number.isInteger(n) ? n.toLocaleString("en-MY")
+  : n.toLocaleString("en-MY", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+function accountRule(a) {
+  const bal = Number(a.balance) || 0;
+  if (a.type === "SAVINGS") {
+    const reserve = Number(a.extraField) || 0;
+    return (reserve > 0 ? "RM " + fmtWhole(reserve) + " reserve" : "No reserve") + " \u00b7 " + SAVINGS_RATE_PCT + "% p.a.";
+  }
+  if (a.type === "STUDENT_EWALLET") return "Cap RM " + fmtWhole(EWALLET_CAP) + " \u00b7 " + Math.max(0, Math.round((bal / EWALLET_CAP) * 100)) + "% used";
+  if (a.type === "STABLECOIN") return "RM " + fmtWhole(STABLECOIN_FEE) + " fee each send";
+  return a.extraField ? String(a.extraField) : "";
+}
+
+function renderAccountCards() {
+  const grid = $("accounts-grid");
+  grid.innerHTML = "";
+  grid.classList.toggle("hidden", !accountsCache.length);
+  accountsCache.forEach((a) => {
+    const st = ACCOUNT_STYLE[a.type] || { label: prettyType(a.type), cls: "usdt" };
+    const rule = accountRule(a);
+    const card = el("article", { class: "bank-card bank-card--" + st.cls });
+    card.innerHTML =
+      '<div class="bank-card__top"><span class="bank-card__type">' + esc(st.label) + '</span><span class="bank-card__id" title="' + esc(a.id) + '">' + esc(a.id) + '</span></div>' +
+      '<div class="bank-card__mid"><span class="bank-card__chip" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span></span>' +
+      '<span class="bank-card__balance num" title="' + esc(fmtSigned(a.balance)) + '">' + esc(fmtSigned(a.balance)) + '</span></div>' +
+      '<div class="bank-card__bottom"><div class="bank-card__name" title="' + esc(a.name) + '">' + esc(a.name) + '</div>' +
+      '<div class="bank-card__rule" title="' + esc(rule) + '">' + esc(rule) + '</div></div>';
+    grid.appendChild(card);
+  });
+}
+
 function renderAccountsTable() {
   const tb = $("accounts-tbody");
   tb.innerHTML = "";
+  renderAccountCards();
   $("first-account").classList.toggle("hidden", accountsCache.length > 0);
   $("btn-add-expense").disabled = !accountsCache.length;
   $("btn-add-tx").disabled = !accountsCache.length;
@@ -1148,11 +2025,11 @@ function renderAccountsTable() {
       try { await api("DELETE", "/api/accounts/" + encodeURIComponent(a.id)); await refreshAll(); } catch (e) {}
     });
     tr.innerHTML =
-      `<td class="amt">${esc(a.id)}</td>` +
-      `<td><span class="type-pill type-${esc(a.type || a.recordType || "")}">${esc(a.type || a.recordType || "")}</span></td>` +
-      `<td>${esc(a.name)}</td>` +
-      `<td class="amt">${fmtRM(a.balance)}</td>` +
-      `<td></td>`;
+      `<td class="amt" data-label="ID">${esc(a.id)}</td>` +
+      `<td data-label="Type"><span class="type-pill type-${esc(a.type || a.recordType || "")}">${esc(a.type || a.recordType || "")}</span></td>` +
+      `<td data-label="Name">${esc(a.name)}</td>` +
+      `<td class="amt" data-label="Balance">${fmtRM(a.balance)}</td>` +
+      `<td class="row-actions"></td>`;
     tr.lastElementChild.appendChild(del);
     tb.appendChild(tr);
   });
@@ -1187,6 +2064,8 @@ function bindCrudForm(formId, titleId, openBtnId, cancelBtnId, submitFn) {
     form.reset();
     const d = form.querySelector('input[name="date"]');
     if (d && !d.value) d.value = localToday();
+    const first = form.querySelector("input:not([type=hidden]), select");
+    if (first) first.focus();
   });
   $(cancelBtnId).addEventListener("click", () => form.classList.add("hidden"));
   form.addEventListener("submit", async (ev) => {
@@ -1216,6 +2095,7 @@ bindCrudForm("account-form", "account-form-title", "btn-add-account", "account-f
     form.classList.remove("hidden");
     form.reset();
     form.elements.month.value = $("ledger-month").value;
+    form.elements.id.focus();
   });
   $("budget-form-cancel").addEventListener("click", () => form.classList.add("hidden"));
   form.addEventListener("submit", async (ev) => {
@@ -1289,7 +2169,7 @@ $("tx-form-cancel").addEventListener("click", closeReceipt);
 $("receipt-cancel").addEventListener("click", closeReceipt);
 receipt.addEventListener("cancel", event => { if (savingExpense) event.preventDefault(); });
 receipt.addEventListener("close", () => {
-  document.body.prepend($("exception-banner"));
+  document.querySelector("header.appbar").after($("exception-banner"));
   if (receiptOpener) receiptOpener.focus();
 });
 receiptForm.addEventListener("submit", async event => {
@@ -1351,13 +2231,13 @@ function renderBudgetsTable() {
   }
   budgetsCache.forEach((b) => {
     const tr = document.createElement("tr");
-    const actions = el("td", null, "");
+    const actions = el("td", { class: "row-actions" }, "");
     const group = el("div", { class: "budget-row-actions", role: "group", "aria-label": b.category + " budget actions" });
     const edit = el("button", { type: "button" }, "Edit");
-    edit.insertAdjacentHTML("afterbegin", icon("edit"));
+    edit.insertAdjacentHTML("afterbegin", ico("pencil"));
     edit.addEventListener("click", () => openBudgetEdit(b));
     const del = el("button", { type: "button", class: "budget-delete" }, "Delete");
-    del.insertAdjacentHTML("afterbegin", icon("trash"));
+    del.insertAdjacentHTML("afterbegin", ico("trash"));
     del.addEventListener("click", async () => {
       if (!confirm(`Delete budget ${b.id} (${b.category})?`)) return;
       try { await api("DELETE", "/api/budgets/" + encodeURIComponent(b.id)); await refreshAll(); } catch (e) {}
@@ -1365,11 +2245,11 @@ function renderBudgetsTable() {
     group.append(edit, del);
     actions.appendChild(group);
     tr.innerHTML =
-      `<td class="amt">${esc(b.id)}</td>` +
-      `<td>${esc(b.category)}</td>` +
-      `<td class="amt">${fmtRM(b.monthlyLimit ?? b.limit)}</td>` +
-      `<td class="amt">${esc(b.alertThresholdPct ?? "—")}${b.alertThresholdPct != null ? "%" : ""}</td>` +
-      `<td class="amt">${esc(b.month || "—")}</td>` +
+      `<td class="amt" data-label="ID">${esc(b.id)}</td>` +
+      `<td data-label="Category">${esc(b.category)}</td>` +
+      `<td class="amt" data-label="Limit">${fmtRM(b.monthlyLimit ?? b.limit)}</td>` +
+      `<td class="amt" data-label="Alert">${esc(b.alertThresholdPct ?? "—")}${b.alertThresholdPct != null ? "%" : ""}</td>` +
+      `<td class="amt" data-label="Month">${esc(b.month || "—")}</td>` +
       `<td></td>`;
     tr.replaceChild(actions, tr.lastElementChild);
     tb.appendChild(tr);
@@ -1411,32 +2291,101 @@ async function refreshTransactions() {
   } catch (e) {}
 }
 
+const accountName = (id) => { const a = accountsCache.find((x) => x.id === id); return a ? a.name : (id || ""); };
+const monthLabel = (ym) => { const [y, m] = String(ym).split("-").map(Number); return (MONTH_NAMES[m - 1] || ym) + " " + y; };
+function txAmountText(t) {
+  const type = t.type || "";
+  return (type === "EXPENSE" ? "-" : type === "INCOME" ? "+" : "") + fmtRM(t.amount);
+}
+const isUnusual = (t) => !!(t.flagged || (window.__flaggedTxIds && window.__flaggedTxIds.has(t.id)));
+
+/* Recent transactions: selected month, newest first, grouped by day. */
+async function refreshRecent() {
+  const month = $("ledger-month").value;
+  try {
+    const list = await api("GET", "/api/transactions?" + new URLSearchParams({month, sortBy: "date", order: "desc"}).toString());
+    if (month !== $("ledger-month").value) return;
+    renderRecent(Array.isArray(list) ? list : (list.transactions || []), month);
+  } catch (e) {
+    $("recent-list").innerHTML = '<p class="muted">Recent transactions unavailable.</p>';
+  }
+}
+
+function renderRecent(txs, month) {
+  const box = $("recent-list");
+  box.innerHTML = "";
+  if (!txs.length) {
+    const empty = el("div", { class: "empty-box" });
+    empty.appendChild(el("p", null, "Nothing recorded in " + monthLabel(month) + " yet."));
+    if (accountsCache.length) {
+      const add = el("button", { type: "button", class: "btn btn--brass" }, "+ Add expense");
+      add.addEventListener("click", openReceipt);
+      empty.appendChild(add);
+    }
+    box.appendChild(empty);
+    return;
+  }
+  let group = null, lastDate = null, list = null;
+  txs.slice(0, 8).forEach((t) => {
+    if (t.date !== lastDate) {
+      lastDate = t.date;
+      group = el("div", { class: "day-group" });
+      group.appendChild(el("div", { class: "day-header" }, fmtDayHeader(t.date)));
+      list = el("ul", { class: "tx-list" });
+      group.appendChild(list);
+      box.appendChild(group);
+    }
+    const type = t.type || "";
+    const key = catKey(t.category, type);
+    const title = t.description || t.category || type;
+    const sub = type === "TRANSFER"
+      ? accountName(t.accountId) + " \u2192 " + accountName(t.targetAccountId)
+      : (t.category || "") + " \u00b7 " + accountName(t.accountId);
+    const li = el("li", { class: "tx-item cat-" + key, "data-transaction-id": t.id });
+    li.innerHTML =
+      '<span class="icon-circle icon-circle--36" aria-hidden="true">' + ico(catIcon(key)) + '</span>' +
+      '<div class="tx-body"><div class="tx-title-row"><span class="tx-title ellipsis" title="' + esc(title) + '">' + esc(title) + '</span>' +
+      (isUnusual(t) ? '<span class="pill pill--unusual">unusual</span>' : '') + '</div>' +
+      '<div class="tx-sub ellipsis" title="' + esc(sub) + '">' + esc(sub) + '</div></div>' +
+      '<div class="tx-amt-col"><div class="tx-amt num' + (type === "INCOME" ? " tx-amt--income" : "") + '">' + esc(txAmountText(t)) + '</div></div>';
+    list.appendChild(li);
+  });
+}
+
 function renderTransactionsTable(txs) {
   const tb = $("transactions-tbody");
   tb.innerHTML = "";
   if (!txs.length) {
-    const cell = el("td", {colspan:"3", class:"empty-cell"}, accountsCache.length ? "No entries match this view. " : "Add an account to start. ");
+    const cell = el("td", {colspan:"6", class:"empty-cell"}, accountsCache.length ? "No entries match this view. " : "Add an account to start. ");
     if (accountsCache.length) {
-      const button = el("button", {class:"btn btn-ghost btn-small"}, "Record your first expense");
+      const button = el("button", {class:"btn btn--ghost", type:"button"}, "Record your first expense");
       button.addEventListener("click", openReceipt);
       cell.appendChild(button);
     }
     tb.appendChild(el("tr")).appendChild(cell);
   }
   txs.forEach(t => {
-    const tr = el("tr", {"data-transaction-id":t.id});
+    const tr = el("tr", {"data-transaction-id":t.id, class:"tx-row"});
     const type = t.type || "";
-    const sign = type === "INCOME" ? "+" : type === "EXPENSE" ? "−" : "";
-    tr.innerHTML = '<td class="tx-date">' + esc(t.date) + '</td><td><div class="entry-summary">' + esc(t.description || t.category || type) +
-      ((t.flagged || window.__flaggedTxIds?.has(t.id)) ? '<span class="badge-flag">Unusual expense</span>' : '') + '</div><details class="entry-detail"><summary>Transaction details</summary><p>' +
-      esc(t.accountId) + (t.targetAccountId ? ' → ' + esc(t.targetAccountId) : '') + ' · ' + esc(t.category) + ' · ' + esc(type) + '</p><p>Reference: ' + esc(t.id) + '</p></details></td>' +
-      '<td class="tx-amount">' + sign + fmtRM(t.amount) + '</td>';
-    const del = el("button", {class:"btn-danger-ghost", "aria-label":"Delete " + (t.description || t.id)}, "Delete");
-    del.addEventListener("click", async () => {
+    const key = catKey(t.category, type);
+    const title = t.description || t.category || type;
+    const acct = accountName(t.accountId) + (t.targetAccountId ? " \u2192 " + accountName(t.targetAccountId) : "");
+    tr.innerHTML =
+      '<td class="tx-date col-date">' + esc(fmtDay(t.date)) + '</td>' +
+      '<td class="col-desc"><div class="entry-summary"><span class="ellipsis" title="' + esc(title) + '">' + esc(title) + '</span>' +
+        (isUnusual(t) ? '<span class="pill pill--unusual">unusual</span>' : '') + '</div>' +
+        '<details class="entry-detail"><summary>Transaction details</summary><p>' +
+        esc(t.accountId) + (t.targetAccountId ? ' \u2192 ' + esc(t.targetAccountId) : '') + ' \u00b7 ' + esc(t.category) + ' \u00b7 ' + esc(type) +
+        '</p><p>Reference: ' + esc(t.id) + '</p></details></td>' +
+      '<td class="col-cat"><span class="cat-cell cat-' + key + '"><span class="icon-circle icon-circle--24" aria-hidden="true">' + ico(catIcon(key)) +
+        '</span><span class="ellipsis" title="' + esc(t.category) + '">' + esc(t.category) + '</span></span></td>' +
+      '<td class="col-acct"><span class="ellipsis" title="' + esc(acct) + '">' + esc(acct) + '</span></td>' +
+      '<td class="col-amt num' + (type === "INCOME" ? ' tx-amt--income' : '') + '">' + esc(txAmountText(t)) + '</td>' +
+      '<td class="col-act"><button type="button" class="icon-action" aria-label="Delete ' + esc(title) + '" title="Delete">' + ico("trash") + '</button></td>';
+    tr.querySelector(".icon-action").addEventListener("click", async () => {
       if (!confirm("Delete transaction " + t.id + "? Its effect on balances will be reversed.")) return;
       try { await api("DELETE", "/api/transactions/" + encodeURIComponent(t.id)); await refreshAll(); } catch (_) {}
     });
-    tr.querySelector("details").appendChild(del);
     if (savedTransaction && t.id === savedTransaction.id && highlightedSavedId !== t.id) {
       highlightedSavedId = t.id;
       tr.classList.add("saved-row");
@@ -1450,13 +2399,14 @@ function renderTransactionsTable(txs) {
     feedback.textContent = "Saved " + (savedTransaction.description || "transaction") + ".";
     if (!txs.some(t => t.id === savedTransaction.id)) {
       feedback.appendChild(document.createTextNode(" Your current filters hide it. "));
-      const button = el("button", {class:"btn btn-ghost btn-small"}, "View transaction");
+      const button = el("button", {class:"btn btn--ghost", type:"button"}, "View transaction");
       button.addEventListener("click", async () => {
         $("tx-filter-form").reset();
         $("ledger-month").value = savedTransaction.date.slice(0,7);
         $("tx-filter-q").value = savedTransaction.id;
         txFilterState = {accountId:"", category:"", type:"", q:savedTransaction.id, sortBy:"date", order:"desc"};
         updateMonthHeading();
+        selectTab("history");
         await refreshAll();
         tb.scrollIntoView({block:"center"});
       });
@@ -1505,25 +2455,70 @@ function readOfficerToken() {
   return token;
 }
 
+/* "Wrong token" helper under the token field: shown when the server answers 401/403 to an officer call. */
+function showOfficerHelp(on) { $("officer-help").hidden = !on; }
+function noteOfficerError(e) { if (e && (e.status === 401 || e.status === 403)) showOfficerHelp(true); }
+function updateTokenNotes() {
+  const has = !!$("officer-token").value.trim();
+  document.querySelectorAll(".loan-card__note").forEach((n) => { n.hidden = has; });
+}
+
+/* ---------- task list (the #banking-task select stays the single source of truth) ---------- */
+function setBankingTask(task) {
+  const sel = $("banking-task");
+  sel.value = task;
+  sel.dispatchEvent(new Event("change", { bubbles: true }));
+}
+function applyBankingTask(task) {
+  document.querySelectorAll("[data-banking-task]").forEach((panel) => {
+    panel.hidden = panel.dataset.bankingTask !== task;
+  });
+  document.querySelectorAll(".bank-nav__btn").forEach((b) => {
+    const on = b.dataset.task === task;
+    b.classList.toggle("active", on);
+    if (on) b.setAttribute("aria-current", "true"); else b.removeAttribute("aria-current");
+  });
+}
+
+/* ---------- payees ---------- */
+const payeeInitials = (name) => {
+  const parts = String(name || "").trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return "?";
+  const first = Array.from(parts[0])[0] || "";
+  const last = parts.length > 1 ? (Array.from(parts[parts.length - 1])[0] || "") : "";
+  return (first + last).toUpperCase();
+};
+const payeeSub = (p) => prettyType(p.proxyType) + " " + (p.proxyValue || "") + " \u00b7 " + (p.bankName || "");
+
 async function refreshPayees() {
   try {
     const list = await api("GET", "/api/payees");
     payeesCache = Array.isArray(list) ? list : [];
-    renderPayeesTable();
-    syncPayeeSelect();
+    renderPayees();
   } catch (e) {}
 }
 
-function renderPayeesTable() {
-  const tb = $("payees-tbody");
-  tb.innerHTML = "";
+function renderPayees() {
+  renderPayeeList();
+  renderDuitnowPayees();
+}
+
+function renderPayeeList() {
+  const ul = $("payees-list");
+  ul.innerHTML = "";
   if (!payeesCache.length) {
-    tb.appendChild(el("tr")).appendChild(el("td", { colspan: "6", class: "empty-cell" }, "No payees yet."));
+    ul.appendChild(el("li", { class: "muted" }, "No payees yet."));
     return;
   }
   payeesCache.forEach((p) => {
-    const tr = document.createElement("tr");
-    const del = el("button", { class: "btn-danger-ghost", type: "button", title: "DELETE /api/payees/" + p.id }, "Delete");
+    const li = el("li", { class: "payee-item" });
+    const sub = payeeSub(p);
+    li.innerHTML =
+      `<span class="avatar" aria-hidden="true">${esc(payeeInitials(p.name))}</span>` +
+      `<span class="payee-row__body"><span class="payee-row__name ellipsis" title="${esc(p.name)}">${esc(p.name)}</span>` +
+      `<span class="payee-row__sub ellipsis" title="${esc(sub)}">${esc(sub)}</span></span>`;
+    const del = el("button", { class: "icon-btn", type: "button", "aria-label": "Delete payee", title: "Delete payee " + (p.name || p.id) });
+    del.innerHTML = ico("trash");
     del.addEventListener("click", async () => {
       if (!confirm(`Delete payee ${p.id} (${p.name})?`)) return;
       del.disabled = true;
@@ -1535,122 +2530,195 @@ function renderPayeesTable() {
         del.disabled = false;
       }
     });
-    tr.innerHTML =
-      `<td class="amt payee-id-cell" title="${esc(p.id)}">${esc(p.id)}</td>` +
-      `<td>${esc(p.name)}</td>` +
-      `<td class="amt">${esc(p.proxyType)}</td>` +
-      `<td class="amt">${esc(p.proxyValue)}</td>` +
-      `<td>${esc(p.bankName)}</td>` +
-      `<td></td>`;
-    tr.lastElementChild.appendChild(del);
-    tb.appendChild(tr);
+    li.appendChild(del);
+    ul.appendChild(li);
   });
 }
 
-function syncPayeeSelect() {
-  const sel = $("duitnow-payee");
-  const prev = sel.value;
+function renderDuitnowPayees() {
+  const box = $("duitnow-payees");
   if (!payeesCache.length) {
-    sel.innerHTML = `<option value="">(no payees)</option>`;
+    box.dataset.sig = "";
+    box.innerHTML = '<p class="muted">No payees yet.</p>';
     return;
   }
-  sel.innerHTML = payeesCache
-    .map((p) => `<option value="${esc(p.id)}">${esc(p.id)} — ${esc(p.name)} (${esc(p.proxyType)}: ${esc(p.proxyValue)})</option>`)
-    .join("");
-  if (prev && payeesCache.some((p) => p.id === prev)) sel.value = prev;
+  const rows = payeesCache.map((p) => {
+    const sub = payeeSub(p);
+    return (checked) =>
+      `<label class="payee-row"><input type="radio" name="payeeId" value="${esc(p.id)}"${checked ? " checked" : ""}>` +
+      `<span class="avatar" aria-hidden="true">${esc(payeeInitials(p.name))}</span>` +
+      `<span class="payee-row__body"><span class="payee-row__name ellipsis" title="${esc(p.name)}">${esc(p.name)}</span>` +
+      `<span class="payee-row__sub ellipsis" title="${esc(sub)}">${esc(sub)}</span></span>` +
+      `<span class="payee-row__check" aria-hidden="true">${ico("check")}</span></label>`;
+  });
+  const sig = rows.map((r) => r(false)).join("");
+  if (box.dataset.sig === sig) return;
+  const picked = box.querySelector("input:checked");
+  const prev = picked ? picked.value : "";
+  const keep = payeesCache.some((p) => p.id === prev) ? prev : payeesCache[0].id;
+  box.dataset.sig = sig;
+  box.innerHTML = payeesCache.map((p, i) => rows[i](p.id === keep)).join("");
 }
 
+/* ---------- DuitNow FROM cards (one mini bank card per account, radios underneath) ---------- */
+function renderDuitnowAccounts() {
+  const box = $("duitnow-from");
+  if (!accountsCache.length) {
+    box.dataset.sig = "";
+    box.innerHTML = '<p class="muted">No accounts yet. Add one in the Ledger tab.</p>';
+    return;
+  }
+  const cards = accountsCache.map((a) => {
+    const st = ACCOUNT_STYLE[a.type] || { label: prettyType(a.type), cls: "usdt" };
+    const fee = a.type === "STABLECOIN" ? `<span class="fee-pill">+RM ${esc(STABLECOIN_FEE)} fee</span>` : "";
+    return (checked) =>
+      `<label class="from-card"><input type="radio" name="accountId" value="${esc(a.id)}"${checked ? " checked" : ""}>` +
+      `<span class="bank-card bank-card--${st.cls} from-card__face">` +
+        `<span class="bank-card__top"><span class="bank-card__type">${esc(st.label)}</span><span class="bank-card__id" title="${esc(a.id)}">${esc(a.id)}</span></span>` +
+        `<span class="bank-card__mid"><span class="bank-card__chip" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span></span>` +
+        `<span class="bank-card__balance num" title="${esc(fmtSigned(a.balance))}">${esc(fmtSigned(a.balance))}</span></span>` +
+        `<span class="bank-card__bottom from-card__bottom"><span class="bank-card__name" title="${esc(a.name)}">${esc(a.name)}</span>${fee}</span>` +
+      `</span>` +
+      `<span class="from-card__check" aria-hidden="true">${ico("check")}</span></label>`;
+  });
+  const sig = cards.map((c) => c(false)).join("");
+  if (box.dataset.sig === sig) return;
+  const picked = box.querySelector("input:checked");
+  const prev = picked ? picked.value : "";
+  const keep = accountsCache.some((a) => a.id === prev) ? prev : accountsCache[0].id;
+  box.dataset.sig = sig;
+  box.innerHTML = accountsCache.map((a, i) => cards[i](a.id === keep)).join("");
+}
+
+/* ---------- loans: right-hand column, pay-instalment select ---------- */
 async function refreshLoans() {
   try {
     const list = await api("GET", "/api/loans");
     loansCache = Array.isArray(list) ? list : [];
-    renderLoansTable();
+    renderLoansColumn();
   } catch (e) {}
 }
 
-function renderLoansTable() {
-  const tb = $("loans-tbody");
-  tb.innerHTML = "";
-  if (!loansCache.length) {
-    tb.appendChild(el("tr")).appendChild(el("td", { colspan: "11", class: "empty-cell" }, "No loans yet."));
-    return;
-  }
-  loansCache.forEach((l) => {
-    const tr = document.createElement("tr");
-    const statusHtml = KNOWN_LOAN_STATUSES.has(l.status)
-      ? `<span class="type-pill status-${esc(l.status)}">${esc(l.status)}</span>`
-      : esc(l.status || "");
-    const startText = l.startDate != null && l.startDate !== "" ? esc(l.startDate) : "—";
-    tr.innerHTML =
-      `<td class="amt">${esc(l.id)}</td>` +
-      `<td class="amt">${esc(l.accountId)}</td>` +
-      `<td>${esc(l.loanType)}</td>` +
-      `<td class="amt">${fmtRM(l.principal)}</td>` +
-      `<td class="amt">${esc(l.annualRatePct)}%</td>` +
-      `<td class="amt">${esc(l.termMonths)}</td>` +
-      `<td class="amt">${fmtRM(l.monthlyInstalment)}</td>` +
-      `<td class="amt">${fmtRM(l.outstanding)}</td>` +
-      `<td>${statusHtml}</td>` +
-      `<td class="amt">${startText}</td>` +
-      `<td></td>`;
-
-    const actionsTd = tr.lastElementChild;
-    if (l.status === "ACTIVE") {
-      const wrap = el("div", { class: "row-actions" });
-      const payBtn = el("button", { class: "btn btn-small btn-primary", type: "button" }, "Pay");
-      payBtn.addEventListener("click", async () => {
-        const amt = prompt(`Amount to pay (RM) for loan ${l.id}:`, l.monthlyInstalment || "");
-        if (amt == null) return;
-        payBtn.disabled = true;
-        try {
-          await api("POST", "/api/loans/" + encodeURIComponent(l.id) + "/pay", { amount: amt.trim() });
-          hideExceptionBanner();
-          await refreshAll();
-        } catch (e) {} finally {
-          payBtn.disabled = false;
-        }
-      });
-      wrap.appendChild(payBtn);
-      actionsTd.appendChild(wrap);
-    } else if (l.status === "PENDING") {
-      const wrap = el("div", { class: "row-actions" });
-      const approveBtn = el("button", { class: "btn btn-small btn-primary", type: "button" }, "Approve");
-      const rejectBtn = el("button", { class: "btn-danger-ghost", type: "button" }, "Reject");
-      const runDecision = async (action) => {
-        const token = readOfficerToken();
-        if (!token) return;
-        approveBtn.disabled = true;
-        rejectBtn.disabled = true;
-        try {
-          await api(
-            "POST",
-            "/api/loans/" + encodeURIComponent(l.id) + "/" + action,
-            {},
-            { Authorization: "Bearer " + token }
-          );
-          hideExceptionBanner();
-          await refreshAll();
-        } catch (e) {} finally {
-          approveBtn.disabled = false;
-          rejectBtn.disabled = false;
-        }
-      };
-      approveBtn.addEventListener("click", () => runDecision("approve"));
-      rejectBtn.addEventListener("click", () => runDecision("reject"));
-      wrap.appendChild(approveBtn);
-      wrap.appendChild(rejectBtn);
-      actionsTd.appendChild(wrap);
-    }
-    tb.appendChild(tr);
-  });
+function renderBankingViews() {
+  renderDuitnowAccounts();
+  renderLoansColumn();
 }
 
+function openLoanPayment(loanId) {
+  setBankingTask("loans");
+  const sel = $("loan-pay-select");
+  if (Array.from(sel.options).some((o) => o.value === loanId)) sel.value = loanId;
+  fillLoanPayAmount(true);
+  $("loan-pay-amount").focus();
+}
+
+function fillLoanPayAmount(force) {
+  const amt = $("loan-pay-amount");
+  const loan = loansCache.find((l) => l.id === $("loan-pay-select").value);
+  if (loan && (force || !amt.value)) amt.value = loan.monthlyInstalment;
+}
+
+function renderLoanPaySelect() {
+  const sel = $("loan-pay-select");
+  const prev = sel.value;
+  const active = loansCache.filter((l) => l.status === "ACTIVE");
+  if (!active.length) {
+    sel.innerHTML = '<option value="">(no active loans)</option>';
+    return;
+  }
+  sel.innerHTML = active
+    .map((l) => `<option value="${esc(l.id)}">${esc(prettyType(l.loanType))} loan \u00b7 ${esc(l.id)}</option>`)
+    .join("");
+  if (prev && active.some((l) => l.id === prev)) sel.value = prev;
+  fillLoanPayAmount(false);
+}
+
+function renderLoansColumn() {
+  const box = $("loans-list");
+  box.innerHTML = "";
+  if (!loansCache.length) {
+    box.appendChild(el("p", { class: "muted" }, "No loans yet."));
+  } else {
+    loansCache.forEach((l) => box.appendChild(buildLoanCard(l)));
+  }
+  renderLoanPaySelect();
+  updateTokenNotes();
+}
+
+function buildLoanCard(l) {
+  const status = String(l.status || "");
+  const pending = status === "PENDING";
+  const active = status === "ACTIVE";
+  const showBar = active || status === "PAID";
+  const name = prettyType(l.loanType) + " loan";
+  const total = Number(l.principal) + Number(l.totalInterest || 0);
+  const repaidPct = total > 0 ? Math.max(0, Math.min(100, ((total - Number(l.outstanding)) / total) * 100)) : 0;
+  const pillCls = pending ? "loan-pill loan-pill--pending" : active ? "loan-pill status-ACTIVE" : "loan-pill";
+  const card = el("article", { class: "loan-card" + (pending ? " loan-card--pending" : "") });
+  const terms = (l.annualRatePct || "") + "% \u00b7 " + (l.termMonths || "") + " months \u00b7 from " + accountName(l.accountId);
+  card.innerHTML =
+    `<div class="loan-card__head"><div class="loan-card__id"><div class="loan-card__name ellipsis" title="${esc(name)}">${esc(name)}</div>` +
+    `<div class="loan-card__ref muted ellipsis" title="${esc(l.id)}">${esc(l.id)}</div></div>` +
+    `<span class="${pillCls}">${esc(status.toLowerCase())}</span></div>` +
+    `<div class="loan-card__amt num">${esc(fmtRM(pending ? l.principal : l.outstanding))}</div>` +
+    (showBar
+      ? `<div class="loan-card__left muted">left of ${esc(fmtRM(total))}</div><div class="loan-bar" aria-hidden="true"><span class="loan-bar__fill"></span></div>`
+      : "") +
+    `<div class="loan-card__terms muted" title="${esc(terms)}">${esc(terms)}</div>` +
+    `<div class="loan-card__monthly num">${esc(fmtRM(l.monthlyInstalment))} a month</div>`;
+  const fill = card.querySelector(".loan-bar__fill");
+  if (fill) fill.style.width = repaidPct.toFixed(1) + "%";
+
+  if (active) {
+    const payBtn = el("button", { class: "btn btn--ghost loan-card__btn", type: "button" }, "Pay instalment");
+    payBtn.addEventListener("click", () => openLoanPayment(l.id));
+    card.appendChild(payBtn);
+  } else if (pending) {
+    const row = el("div", { class: "loan-card__row" });
+    const approveBtn = el("button", { class: "btn btn--ink loan-card__btn loan-card__btn--approve", type: "button" });
+    approveBtn.innerHTML = ico("lock") + "<span>Approve</span>";
+    const rejectBtn = el("button", { class: "btn btn--ghost loan-card__btn", type: "button" }, "Reject");
+    const runDecision = async (action) => {
+      const token = readOfficerToken();
+      if (!token) return;
+      approveBtn.disabled = true;
+      rejectBtn.disabled = true;
+      try {
+        await api(
+          "POST",
+          "/api/loans/" + encodeURIComponent(l.id) + "/" + action,
+          {},
+          { Authorization: "Bearer " + token }
+        );
+        showOfficerHelp(false);
+        hideExceptionBanner();
+        await refreshAll();
+      } catch (e) {
+        noteOfficerError(e);
+      } finally {
+        approveBtn.disabled = false;
+        rejectBtn.disabled = false;
+      }
+    };
+    approveBtn.addEventListener("click", () => runDecision("approve"));
+    rejectBtn.addEventListener("click", () => runDecision("reject"));
+    row.appendChild(approveBtn);
+    row.appendChild(rejectBtn);
+    card.appendChild(row);
+    card.appendChild(el("p", { class: "loan-card__note muted" }, "Needs the bank officer token"));
+  }
+  return card;
+}
+
+/* Keeps selects and checked radios (account, payee, deposit/withdraw) across a form reset, as selects always were. */
 function resetFormKeepSelects(form) {
   const saved = Array.from(form.querySelectorAll("select")).map((s) => [s, s.value]);
+  const radios = Array.from(form.querySelectorAll('input[type="radio"]:checked'));
   form.reset();
   saved.forEach(([s, val]) => {
     if (Array.from(s.options).some((o) => o.value === val)) s.value = val;
   });
+  radios.forEach((r) => { r.checked = true; });
 }
 
 function bindBankForm(formId, submitFn, opts = {}) {
@@ -1683,6 +2751,22 @@ function bindBankForm(formId, submitFn, opts = {}) {
   sm.value = sm.defaultValue;
 })();
 
+/* Display-only labels: the button text follows the chosen action / typed amount. */
+function syncCashLabel() {
+  const form = $("cash-form");
+  const withdraw = form.elements.action.value === "withdraw";
+  $("cash-submit").textContent = withdraw ? "Withdraw" : "Deposit";
+}
+function syncDuitnowLabel() {
+  const v = parseFloat($("duitnow-amount").value);
+  $("duitnow-submit-label").textContent = v > 0 ? "Send " + fmtRM(v) : "Send DuitNow";
+}
+$("cash-form").addEventListener("change", syncCashLabel);
+$("cash-form").addEventListener("reset", () => setTimeout(syncCashLabel, 0));
+$("duitnow-amount").addEventListener("input", syncDuitnowLabel);
+$("duitnow-form").addEventListener("reset", () => setTimeout(syncDuitnowLabel, 0));
+$("loan-pay-select").addEventListener("change", () => fillLoanPayAmount(true));
+
 bindBankForm("cash-form", async (d) => {
   const body = {
     amount: d.amount,
@@ -1707,14 +2791,12 @@ bindBankForm("bill-form", async (d) => {
 });
 
 bindBankForm("payee-form", async (d) => {
-  const body = {
+  await api("POST", "/api/payees", {
     name: (d.name || "").trim(),
     proxyType: d.proxyType,
     proxyValue: (d.proxyValue || "").trim(),
     bankName: (d.bankName || "").trim(),
-  };
-  if (d.id && d.id.trim()) body.id = d.id.trim();
-  await api("POST", "/api/payees", body);
+  });
 });
 
 bindBankForm("duitnow-form", async (d) => {
@@ -1737,6 +2819,14 @@ bindBankForm("loan-form", async (d) => {
   });
 });
 
+bindBankForm("loan-pay-form", async (d) => {
+  if (!d.loanId) {
+    showExceptionBanner("LoanNotSelected", 0, "Choose an active loan to pay.");
+    return false;
+  }
+  await api("POST", "/api/loans/" + encodeURIComponent(d.loanId) + "/pay", { amount: String(d.amount || "").trim() });
+});
+
 bindBankForm("interest-form", async (d) => {
   const box = $("interest-result");
   const token = readOfficerToken();
@@ -1751,14 +2841,31 @@ bindBankForm("interest-form", async (d) => {
       { month: (d.month || "").trim() },
       { Authorization: "Bearer " + token }
     );
+    showOfficerHelp(false);
     const extra = Number(res && res.credited) === 0
       ? " Nothing new to credit (already credited or no savings balance)."
       : "";
     box.innerHTML = `Credited ${esc(res && res.credited)} account(s) for ${esc(res && res.month)}.${extra}`;
   } catch (e) {
     box.innerHTML = "";
+    noteOfficerError(e);
     throw e;
   }
+});
+
+$("officer-unlock").addEventListener("click", () => {
+  if (!readOfficerToken()) return;
+  showOfficerHelp(false);
+  $("interest-form").hidden = false;
+  updateTokenNotes();
+});
+$("officer-token").addEventListener("input", () => {
+  showOfficerHelp(false);
+  if (!$("officer-token").value.trim()) $("interest-form").hidden = true;
+  updateTokenNotes();
+});
+$("officer-token").addEventListener("keydown", (ev) => {
+  if (ev.key === "Enter") { ev.preventDefault(); $("officer-unlock").click(); }
 });
 
 function renderStatementResult(s) {
@@ -1775,7 +2882,7 @@ function renderStatementResult(s) {
       ).join("")
     : `<tr><td colspan="4" class="empty-cell">No transactions for ${esc(s.month || "")}.</td></tr>`;
   box.innerHTML =
-    `<p class="form-hint">Statement for <code>${esc(s.accountId)}</code> · ${esc(s.month)} (${esc(s.count)} transactions)</p>` +
+    `<p class="bank-help">Statement for <code>${esc(s.accountId)}</code> \u00b7 ${esc(s.month)} (${esc(s.count)} transactions)</p>` +
     `<div class="statement-totals">` +
       `<div><span>Opening</span><strong>${fmtRM(s.openingBalance)}</strong></div>` +
       `<div><span>Total in</span><strong>${fmtRM(s.totalIn)}</strong></div>` +
@@ -1788,7 +2895,7 @@ function renderStatementResult(s) {
         `<tbody>${rows}</tbody>` +
       `</table>` +
     `</div>` +
-    `<p class="form-hint">Saved to <code>${esc(s.reportFile || "")}</code></p>`;
+    `<p class="bank-help">Saved to <code>${esc(s.reportFile || "")}</code></p>`;
 }
 
 bindBankForm("statement-form", async (d) => {
@@ -1809,30 +2916,37 @@ bindBankForm("statement-form", async (d) => {
    ============================================================ */
 async function refreshAll() {
   await Promise.allSettled([refreshAccounts(), refreshBudgets(), refreshPayees(), refreshLoans(), refreshAnalytics(), refreshPersistence(), refreshAssistant()]);
+  renderBankingViews();
   syncCategoryFilter();
-  await refreshTransactions();
+  await Promise.allSettled([refreshTransactions(), refreshRecent()]);
 }
 
 async function boot() {
-  initTheme();
   initInlineValidation();
   restoreChatHistory();
+  renderPagePresets();
+  renderChatHistoryMenu();
+  let assistantOpen = false;
+  try { assistantOpen = sessionStorage.getItem(OPEN_KEY) === "1"; } catch (_) {}
+  if (assistantOpen) openAssistant({ noFocus: true });
+  else syncAssistantLauncher();
   $("ledger-month").value = localToday().slice(0,7);
   updateMonthHeading();
+  const today = new Date();
+  $("nw-asof").textContent = "as of " + today.getDate() + " " + MONTH_SHORT[today.getMonth()] + " " + today.getFullYear();
   let initialTab = "viz";
-  try { initialTab = sessionStorage.getItem("campus-tab") === "ai" ? "ai" : "viz"; } catch (_) {}
+  try {
+    const saved = sessionStorage.getItem("campus-tab");
+    if (PAGE_KEYS.includes(saved)) initialTab = saved;
+  } catch (_) {}
   selectTab(initialTab);
   await refreshAll();
   // Read configuration without triggering an AI action.
   try {
     const r = await api("GET", "/api/health");
-    if (r.apiKeyConfigured) {
-      setModeBadge("Live configured · ILMU", null);
-      hideAiErrorPanel();
-    } else {
-      setModeBadge("API key missing", false);
-      showAiErrorPanel("AIServiceException", "ILMU_API_KEY is not configured — the AI assistant cannot answer questions.");
-    }
+    aiKeyConfigured = !!r.apiKeyConfigured;
+    if (aiKeyConfigured) { setModeBadge("Live configured · ILMU", null); hideAiErrorPanel(); }
+    else { setModeBadge("API key missing", false); showAiErrorPanel("AIServiceException", "ILMU_API_KEY is not configured, so the assistant cannot answer questions."); }
   } catch (e) {
     setModeBadge("backend unreachable", false);
   }
@@ -1841,25 +2955,43 @@ async function boot() {
 function updateMonthHeading() {
   const value = $("ledger-month").value;
   if (!value) return;
-  $("month-title").textContent = new Date(value + "-01T12:00:00").toLocaleDateString("en-MY", {month:"long", year:"numeric"});
+  $("month-title").textContent = monthLabel(value);
+  $("history-month-title").textContent = monthLabel(value);
 }
-$("ledger-month").addEventListener("change", () => {
+function changeLedgerMonth() {
   if (!$("ledger-month").value) return;
   updateMonthHeading();
   $("stat-expense").textContent = "Loading…";
   refreshAll();
-});
+}
+/* Month switcher: Jan back goes to Dec of the previous year, Dec forward goes to Jan of the next. */
+function shiftMonth(delta) {
+  const [y, m] = ($("ledger-month").value || currentMonthYM()).split("-").map(Number);
+  const d = new Date(y, m - 1 + delta, 1);
+  $("ledger-month").value = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
+  changeLedgerMonth();
+}
+$("ledger-month").addEventListener("change", changeLedgerMonth);
+$("btn-month-prev").addEventListener("click", () => shiftMonth(-1));
+$("btn-month-next").addEventListener("click", () => shiftMonth(1));
+$("history-month-prev").addEventListener("click", () => shiftMonth(-1));
+$("history-month-next").addEventListener("click", () => shiftMonth(1));
 $("retry-spending").addEventListener("click", refreshAnalytics);
-$("banking-task").addEventListener("change", event => {
-  for (const panel of document.querySelectorAll("[data-banking-task]")) {
-    panel.hidden = panel.dataset.bankingTask !== event.target.value;
-  }
+$("banking-task").addEventListener("change", event => applyBankingTask(event.target.value));
+document.querySelectorAll(".bank-nav__btn").forEach((btn) => btn.addEventListener("click", () => setBankingTask(btn.dataset.task)));
+$("tab-banking").addEventListener("click", (event) => {
+  const go = event.target.closest("[data-goto]");
+  if (go) setBankingTask(go.dataset.goto);
 });
+applyBankingTask($("banking-task").value);
 
 /* ---------- TAB 3: personas + director mode ---------- */
 
 let personaActive = null;
 let directorPlaying = false;
+let personaList = [];
+let personaConfirmFor = null;
+let personaConfirmTrigger = null;
 
 async function refreshPersonas() {
   try {
@@ -1867,76 +2999,165 @@ async function refreshPersonas() {
     if (personaActive !== data.active) {
       lastSeenDirectorTxId = null;
       lastDirectorTriggersKey = null;
+      lastDirectorLogKey = null;
+      lastLogLength = 0;
+      hidePersonaConfirm(false);
     }
     personaActive = data.active;
+    personaList = data.personas || [];
     renderPersonaChip(data);
     renderPersonaCards(data);
-    $("director-card").hidden = !data.active;
-    if (data.active) refreshDirector();
+    if (data.active) refreshDirector(); else renderDirectorIdle();
   } catch (e) { /* banner already shown by api() */ }
+}
+
+function personaName(id) {
+  const p = personaList.find(item => item.id === id);
+  return p ? p.name : id;
 }
 
 function renderPersonaChip(data) {
   const chip = $("persona-chip");
-  const note = $("persona-active-note");
   const active = data.active;
   chip.classList.toggle("hidden", !active);
-  note.classList.toggle("hidden", !active);
+  $("btn-persona-restore").classList.toggle("hidden", !active);
   if (!active) return;
-  const persona = (data.personas || []).find(p => p.id === active);
-  const label = persona ? persona.name : active;
-  const chipText = `Demo: ${label} — your data is safe`;
+  const label = personaName(active);
+  const chipText = `Demo: ${label}`;
   $("persona-chip-text").textContent = chipText;
   $("persona-chip-text").title = chipText;
-  $("persona-active-text").textContent = `Demo persona active: ${label}. Your own ledger is untouched and can be restored any time.`;
+}
+
+const plural = (n, word) => `${n} ${word}${Number(n) === 1 ? "" : "s"}`;
+
+function personaInitials(name) {
+  const words = String(name || '').trim().split(/\s+/).filter(Boolean).slice(0, 2);
+  const text = words.map(w => w.charAt(0).toUpperCase()).join('');
+  return text || '?';
 }
 
 function renderPersonaCards(data) {
   const grid = $("persona-grid");
   grid.textContent = "";
   for (const p of data.personas || []) {
-    const card = document.createElement("div");
-    card.className = "persona-card" + (p.id === data.active ? " persona-card-active" : "");
-    const title = document.createElement("h4");
-    title.textContent = p.name;
-    const desc = document.createElement("p");
-    desc.className = "persona-desc";
-    desc.textContent = p.description;
+    const active = p.id === data.active;
+    const row = document.createElement("article");
+    row.className = "persona-row persona-row--" + String(p.id).replace(/[^a-z0-9-]/gi, "") + (active ? " is-active" : "");
+
+    const swatch = document.createElement("span");
+    swatch.className = "persona-row__swatch";
+    swatch.setAttribute("aria-hidden", "true");
+    swatch.textContent = personaInitials(p.name);
+
+    const text = document.createElement("div");
+    text.className = "persona-row__text";
+    const name = document.createElement("h3");
+    name.className = "persona-row__name";
+    const nameLabel = document.createElement("span");
+    nameLabel.className = "persona-row__label";
+    nameLabel.textContent = p.name;
+    name.append(nameLabel);
+    name.title = p.description ? `${p.name}: ${p.description}` : p.name;
+    text.append(name);
+    if (active) {
+      const pill = document.createElement("span");
+      pill.className = "persona-row__loaded";
+      pill.textContent = "loaded";
+      name.append(pill);
+    }
+    if (p.description) {
+      const desc = document.createElement("p");
+      desc.className = "persona-row__desc";
+      desc.textContent = p.description;
+      desc.title = p.description;
+      text.append(desc);
+    }
     const stats = document.createElement("p");
-    stats.className = "persona-stats";
-    stats.textContent = `${p.accounts} accounts · ${p.transactions} transactions · ${p.budgets} budgets`
-      + (p.loans ? ` · ${p.loans} loans` : "") + (p.payees ? ` · ${p.payees} payees` : "");
-    const actions = document.createElement("div");
-    actions.className = "form-actions";
-    const loadBtn = document.createElement("button");
-    loadBtn.type = "button";
-    loadBtn.className = "btn btn-primary";
-    loadBtn.textContent = p.id === data.active ? "Reload demo" : "Load demo";
-    loadBtn.addEventListener("click", () => activatePersona(p));
-    const resetBtn = document.createElement("button");
-    resetBtn.type = "button";
-    resetBtn.className = "btn btn-ghost";
-    resetBtn.textContent = "Reset demo";
-    resetBtn.title = "Rebuild this demo from its factory template";
-    resetBtn.addEventListener("click", () => resetPersona(p));
-    actions.append(loadBtn, resetBtn);
-    card.append(title, desc, stats, actions);
-    grid.append(card);
+    stats.className = "persona-row__stats";
+    const parts = [];
+    // Counts are read from the persona's files, so a persona that is not materialised yet reports 0: omit them then.
+    if (p.materialised !== false || p.accounts > 0) {
+      if (Number.isFinite(p.accounts)) parts.push(plural(p.accounts, "account"));
+      if (Number.isFinite(p.budgets)) parts.push(plural(p.budgets, "budget"));
+    }
+    if (parts.length) {
+      stats.textContent = parts.join(" \u00b7 ");
+      text.append(stats);
+    }
+
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.dataset.personaBtn = p.id;
+    if (active) {
+      btn.className = "persona-row__btn persona-row__btn--reset";
+      btn.textContent = "Reset";
+      btn.setAttribute("aria-label", `Reset ${p.name}`);
+      btn.title = "Rebuild this demo from its factory template";
+      btn.addEventListener("click", () => showPersonaConfirm(p, btn));
+    } else {
+      btn.className = "persona-row__btn";
+      btn.textContent = "Load";
+      btn.setAttribute("aria-label", `Load ${p.name}`);
+      btn.addEventListener("click", () => activatePersona(p));
+    }
+
+    row.append(swatch, text, btn);
+    grid.append(row);
   }
 }
 
+function focusPersonaButton(id) {
+  const btn = Array.from(document.querySelectorAll("[data-persona-btn]")).find(b => b.dataset.personaBtn === id);
+  if (btn) btn.focus();
+}
+
+function showPersonaConfirm(p, trigger) {
+  personaConfirmFor = p;
+  personaConfirmTrigger = trigger;
+  $("persona-confirm-text").textContent = `Reset ${p.name}? This reloads the opening data and clears the event log.`;
+  $("persona-confirm").classList.remove("hidden");
+  $("btn-persona-confirm-no").focus();
+}
+
+function hidePersonaConfirm(restoreFocus) {
+  const trigger = personaConfirmTrigger;
+  const id = personaConfirmFor ? personaConfirmFor.id : null;
+  personaConfirmFor = null;
+  personaConfirmTrigger = null;
+  $("persona-confirm").classList.add("hidden");
+  if (restoreFocus && id) {
+    if (trigger && trigger.isConnected) trigger.focus(); else focusPersonaButton(id);
+  }
+}
+
+$("btn-persona-confirm-no").addEventListener("click", () => hidePersonaConfirm(true));
+$("btn-persona-confirm-yes").addEventListener("click", async () => {
+  const p = personaConfirmFor;
+  if (!p) return;
+  hidePersonaConfirm(false);
+  await resetPersona(p);
+  focusPersonaButton(p.id);
+});
+$("persona-confirm").addEventListener("keydown", (event) => {
+  if (event.key === "Escape") { event.preventDefault(); hidePersonaConfirm(true); }
+});
+$("btn-walkthrough").addEventListener("click", () => {
+  const list = $("demo-walkthrough");
+  list.hidden = !list.hidden;
+  $("btn-walkthrough").setAttribute("aria-expanded", list.hidden ? "false" : "true");
+});
+
 async function activatePersona(p) {
-  if (!confirm(`Switch to the ${p.name} demo ledger? Your own data is kept safe and untouched.`)) return;
   try {
     await api("POST", "/api/system/personas", {action: "activate", persona: p.id, confirm: true});
     hideExceptionBanner();
     await refreshAll();
     await refreshPersonas();
+    focusPersonaButton(p.id);
   } catch (e) { /* banner already shown by api() */ }
 }
 
 async function resetPersona(p) {
-  if (!confirm(`Reset the ${p.name} demo to its original state? Changes made inside this demo will be discarded.`)) return;
   try {
     await api("POST", "/api/system/personas", {action: "reset", persona: p.id, confirm: true});
     hideExceptionBanner();
@@ -1949,7 +3170,6 @@ async function restoreOwnData() {
   try {
     await api("POST", "/api/system/personas", {action: "restore", confirm: true});
     hideExceptionBanner();
-    $("director-card").hidden = true;
     await refreshAll();
     await refreshPersonas();
   } catch (e) { /* banner already shown by api() */ }
@@ -1957,31 +3177,83 @@ async function restoreOwnData() {
 
 $("btn-persona-restore").addEventListener("click", restoreOwnData);
 $("btn-chip-restore").addEventListener("click", restoreOwnData);
-$("btn-persona-reset-active").addEventListener("click", () => {
-  if (!personaActive) return;
-  const p = {id: personaActive, name: personaActive};
-  resetPersona(p);
-});
 
-/* ---------- director mode: trigger console + event log + approval gate ---------- */
+/* ---------- director mode: script tiles + event log + approval gate ---------- */
 
 let lastDirectorTriggersKey = null;
+let lastDirectorLogKey = null;
+let lastLogLength = 0;
+let freshTxId = null;
+let lastSeenDirectorTxId = null;
 
-function renderDirectorTriggers(events) {
+/* No persona loaded: only the title bar and a hint are shown. */
+function renderDirectorIdle() {
+  directorPlaying = false;
+  lastDirectorTriggersKey = null;
+  lastDirectorLogKey = null;
+  $("director-title").textContent = "Director mode";
+  $("director-progress").textContent = "";
+  $("director-body").classList.add("is-empty");
+  $("director-empty").hidden = false;
+  $("director-left").hidden = true;
+  $("director-right").hidden = true;
+}
+
+function setToggleButton(btn, on, iconName, label) {
+  btn.setAttribute("aria-pressed", on ? "true" : "false");
+  btn.innerHTML = ico(iconName) + "<span>" + label + "</span>";
+}
+
+function renderDirectorTriggers(s) {
+  const events = s.events;
   if (!Array.isArray(events) || !events.length) return; // old server or no data yet: render nothing
-  const key = events.map((e) => e.id).join(",");
-  if (key === lastDirectorTriggersKey) return; // avoid button flicker on the 5 s poll
+  const pendingId = s.pending ? s.pending.id : "";
+  const nextId = s.nextEvent ? s.nextEvent.id : "";
+  const pos = Number(s.scriptPosition) || 0;
+  const key = [events.map((e) => e.id).join(","), pos, pendingId, nextId, !!s.randomize].join("|");
+  if (key === lastDirectorTriggersKey) return; // avoid tile flicker on the 5 s poll
   const wrap = $("director-triggers");
+  const focusedId = wrap.contains(document.activeElement) ? document.activeElement.dataset.event : null;
   wrap.textContent = "";
-  for (const ev of events) {
-    const marker = ev.needsApproval ? "⚠️ " : (ev.budgetBuster ? "🚫 " : "");
+  events.forEach((ev, i) => {
+    const label = ev.label || ev.id;
+    // Position-based "done" is only meaningful while the script plays in order.
+    const done = !s.randomize && i < pos && ev.id !== pendingId;
+    const current = pendingId ? ev.id === pendingId : ev.id === nextId;
+    let state = "";
+    if (ev.budgetBuster) state = "over budget";
+    else if (done) state = "done";
+    else if (ev.needsApproval) state = "needs approval";
+    let iconName = "tag";
+    if (done) iconName = "check";
+    else if (ev.needsApproval) iconName = "lock";
+    else if (ev.budgetBuster) iconName = "alert-triangle";
+
     const btn = document.createElement("button");
     btn.type = "button";
-    btn.className = "btn btn-ghost director-trigger";
-    btn.textContent = marker + (ev.label || ev.id);
-    btn.title = ev.label || ev.id;
+    btn.dataset.event = ev.id;
+    btn.className = "director-tile" + (done ? " is-done" : "") + (current ? " is-current" : "") + (ev.budgetBuster ? " is-buster" : "");
+    btn.title = state ? `${label} (${state})` : label;
+    const circle = document.createElement("span");
+    circle.className = "icon-circle icon-circle--28 cat-other";
+    circle.setAttribute("aria-hidden", "true");
+    circle.innerHTML = ico(iconName);
+    const name = document.createElement("span");
+    name.className = "director-tile__name ellipsis";
+    name.textContent = label;
+    btn.append(circle, name);
+    if (state) {
+      const st = document.createElement("span");
+      st.className = "director-tile__state";
+      st.textContent = state;
+      btn.append(st);
+    }
     btn.addEventListener("click", () => directorAction({action: "trigger", event: ev.id}));
     wrap.append(btn);
+  });
+  if (focusedId) {
+    const again = Array.from(wrap.children).find(b => b.dataset.event === focusedId);
+    if (again) again.focus();
   }
   lastDirectorTriggersKey = key;
 }
@@ -1989,12 +3261,19 @@ function renderDirectorTriggers(events) {
 async function refreshDirector() {
   try {
     const s = await api("GET", "/api/system/personas/director");
-    if (!s.active) { $("director-card").hidden = true; return; }
-    $("director-card").hidden = false;
+    if (!s.active) { renderDirectorIdle(); return; }
     directorPlaying = !!s.autoplay;
-    $("chk-director-autoplay").checked = directorPlaying;
-    $("chk-director-random").checked = !!s.randomize;
-    renderDirectorLog(s.log || []);
+    const total = Array.isArray(s.events) ? s.events.length : 0;
+    const pos = Number(s.scriptPosition) || 0;
+    $("director-title").textContent = `Director mode · ${personaName(s.persona)}`;
+    $("director-progress").textContent = total ? (pos > 0 ? `event ${pos} of ${total}` : `${total} events in the script`) : "";
+    $("director-body").classList.remove("is-empty");
+    $("director-empty").hidden = true;
+    $("director-left").hidden = false;
+    $("director-right").hidden = false;
+    setToggleButton($("btn-director-autoplay"), directorPlaying, directorPlaying ? "player-pause" : "player-play", directorPlaying ? "Pause" : "Autoplay");
+    setToggleButton($("btn-director-random"), !!s.randomize, "dice", "Randomize");
+    renderDirectorLog(s.log || [], !!s.pending);
     renderDirectorPending(s.pending);
     // Refresh the Ledger/visualizer tab while autoplay records new transactions.
     const entries = s.log || [];
@@ -2008,12 +3287,13 @@ async function refreshDirector() {
       }
       lastSeenDirectorTxId = newestTxId;
     }
-    if (s.nextEvent) {
-      $("btn-director-next").textContent = `Next event: ${s.nextEvent.label} ${s.nextEvent.about}`;
-    } else {
-      $("btn-director-next").textContent = "Next event";
-    }
-    renderDirectorTriggers(s.events);
+    const preview = s.nextEvent ? `${s.nextEvent.label} ${s.nextEvent.about}` : "";
+    $("btn-director-next").title = preview ? `Next event: ${preview}` : "Next event";
+    let hint = "";
+    if (directorPlaying) hint = s.pending ? "Autoplay is paused until you decide." : "Autoplay is running.";
+    if (preview && !s.pending) hint += (hint ? " " : "") + `Up next: ${preview}`;
+    $("director-hint").textContent = hint;
+    renderDirectorTriggers(s);
     // Rebuild the chip text from scratch each poll so the playing indicator never stacks.
     const chipLabel = $("persona-chip-text").textContent.split(" · Director:")[0];
     const fullChip = directorPlaying ? chipLabel + " · Director: playing" : chipLabel;
@@ -2022,71 +3302,86 @@ async function refreshDirector() {
   } catch (e) { /* banner already shown by api() */ }
 }
 
-const DIRECTOR_KIND_BADGES = {
-  event: "·",
-  recorded: "Recorded",
-  pending: "Pending",
-  approved: "Approved",
-  rejected: "Rejected",
-  director: ""
+const DIRECTOR_LOG_KINDS = {
+  event: {icon: "tag", label: "event"},
+  recorded: {icon: "check", label: "recorded"},
+  pending: {icon: "lock", label: "held for approval"},
+  approved: {icon: "circle-check", label: "approved"},
+  rejected: {icon: "x", label: "rejected"},
+  director: {icon: "player-play", label: "director"}
 };
 
-let lastLogLength = 0;
-let freshTxId = null;
-let lastSeenDirectorTxId = null;
+/* The server prefixes each entry with "HH:MM:SS · "; show it as HH:MM in the muted line. */
+function splitLogTime(text) {
+  const m = /^(\d\d:\d\d)(?::\d\d)? · ([\s\S]*)$/.exec(text || "");
+  return m ? {time: m[1], body: m[2]} : {time: "", body: text || ""};
+}
 
-function renderDirectorLog(entries) {
+function renderDirectorLog(entries, pendingNow) {
+  const key = entries.map((e) => (e.kind || "") + "|" + (e.text || "") + "|" + (e.txId || "")).join("\n") + "#" + pendingNow;
+  if (key === lastDirectorLogKey) return; // unchanged: keep focus on the row the user is on
+  lastDirectorLogKey = key;
   const log = $("director-log");
   log.textContent = "";
   if (!entries.length) {
     const hint = document.createElement("p");
-    hint.className = "form-hint";
-    hint.textContent = "No events yet. Trigger an event or enable autoplay to start the simulation.";
+    hint.className = "demo-muted-line";
+    hint.textContent = "No events yet. Press Next event to start.";
     log.append(hint);
     lastLogLength = 0;
     lastSeenDirectorTxId = null;
     return;
   }
-  for (const entry of entries) {
-    const p = document.createElement("p");
-    const badge = DIRECTOR_KIND_BADGES[entry.kind] !== undefined ? DIRECTOR_KIND_BADGES[entry.kind] : "";
-    p.className = "director-log-entry director-log-" + (entry.kind || "event");
-    if (badge && entry.kind !== "event") {
-      const b = document.createElement("span");
-      b.className = "director-badge director-badge-" + entry.kind;
-      b.textContent = badge;
-      p.append(b);
-    }
-    p.append(entry.text || "");
-    if (entry.balanceBefore && entry.balanceAfter) {
-      const chip = document.createElement("span");
-      chip.className = "director-balance";
-      chip.textContent = ` RM ${entry.balanceBefore} → RM ${entry.balanceAfter}`;
-      p.append(chip);
-    }
+  let newestPending = -1;
+  entries.forEach((entry, i) => { if (entry && entry.kind === "pending") newestPending = i; });
+  for (let i = entries.length - 1; i >= 0; i--) { // newest first
+    const entry = entries[i];
+    const kind = DIRECTOR_LOG_KINDS[entry.kind] || DIRECTOR_LOG_KINDS.event;
+    const waiting = pendingNow && i === newestPending;
+    const {time, body} = splitLogTime(entry.text);
+    const row = document.createElement(entry.txId ? "button" : "div");
+    if (entry.txId) row.type = "button";
+    row.className = "log-row log-row--" + (entry.kind || "event") + (waiting ? " is-waiting" : "");
     // Fresh entries flash so the user can spot what just changed.
-    if (entries.length > lastLogLength || (freshTxId && entry.txId === freshTxId)) {
-      p.classList.add("director-fresh");
+    if ((lastLogLength > 0 && i >= lastLogLength) || (freshTxId && entry.txId === freshTxId)) {
+      row.classList.add("director-fresh");
     }
+    const circle = document.createElement("span");
+    circle.className = "icon-circle icon-circle--28 cat-other";
+    circle.setAttribute("aria-hidden", "true");
+    circle.innerHTML = ico(kind.icon);
+    const main = document.createElement("span");
+    main.className = "log-row__main";
+    const name = document.createElement("span");
+    name.className = "log-row__name ellipsis";
+    name.textContent = body;
+    name.title = body;
+    const meta = document.createElement("span");
+    meta.className = "log-row__meta ellipsis";
+    let metaText = (time ? time + " · " : "") + (waiting ? "waiting for you" : kind.label);
+    if (entry.balanceBefore && entry.balanceAfter) metaText += ` · RM ${entry.balanceBefore} → RM ${entry.balanceAfter}`;
+    meta.textContent = metaText;
+    main.append(name, meta);
+    row.append(circle, main);
     // Recorded entries deep-link to the matching transaction row in the Ledger tab.
     if (entry.txId) {
-      p.classList.add("director-log-clickable");
-      p.title = "View this transaction in the Ledger tab";
-      p.tabIndex = 0;
-      const jump = () => jumpToTransaction(entry.txId).catch(() => {});
-      p.addEventListener("click", jump);
-      p.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); jump(); } });
+      row.title = "View this transaction in the Ledger tab";
+      const chev = document.createElement("span");
+      chev.className = "log-row__chev";
+      chev.setAttribute("aria-hidden", "true");
+      chev.innerHTML = ico("chevron-right");
+      row.append(chev);
+      row.addEventListener("click", () => jumpToTransaction(entry.txId).catch(() => {}));
     }
-    log.append(p);
+    log.append(row);
   }
   lastLogLength = entries.length;
   freshTxId = null;
-  log.scrollTop = log.scrollHeight;
 }
 
 /** Deep-link: reuse the app's own transaction reveal; a 404 means the entry belongs to another persona. */
 async function jumpToTransaction(txId) {
-  if (typeof revealTransaction !== "function") { selectTab("viz"); return; }
+  if (typeof revealTransaction !== "function") { selectTab("history"); return; }
   try {
     await api("GET", "/api/transactions/" + encodeURIComponent(txId));
   } catch (e) {
@@ -2095,7 +3390,7 @@ async function jumpToTransaction(txId) {
     hideExceptionBanner();
     const log = $("director-log");
     const note = document.createElement("p");
-    note.className = "form-hint";
+    note.className = "demo-muted-line";
     note.textContent = "That transaction belongs to another persona's demo. Switch back to that persona to view it.";
     log.prepend(note);
     setTimeout(() => note.remove(), 6000);
@@ -2107,9 +3402,18 @@ async function jumpToTransaction(txId) {
 function renderDirectorPending(pending) {
   const box = $("director-pending");
   box.classList.toggle("hidden", !pending);
-  if (pending) {
-    $("director-pending-text").textContent = `${pending.label} · RM${pending.amount} — not recorded yet`;
-  }
+  if (!pending) return;
+  const text = $("director-pending-text");
+  text.textContent = "";
+  const lead = document.createElement("strong");
+  lead.className = "director-pending__lead";
+  lead.textContent = "Waiting for you";
+  const amount = Number.isFinite(Number(pending.amount)) ? fmtRM(pending.amount) : `RM${pending.amount}`;
+  text.append(lead, ` · ${pending.label} ${amount}`);
+  const note = document.createElement("span");
+  note.className = "muted";
+  note.textContent = " · not recorded yet";
+  text.append(note);
 }
 
 async function directorAction(body) {
@@ -2118,15 +3422,17 @@ async function directorAction(body) {
     hideExceptionBanner();
     await refreshAll();
     await refreshDirector();
-  } catch (e) { /* banner already shown by api() */ }
+  } catch (e) {
+    refreshDirector(); // a rejected event (422) still appears in the log; the banner stays as api() set it
+  }
 }
 
 $("btn-director-next").addEventListener("click", () => directorAction({action: "next"}));
-$("chk-director-autoplay").addEventListener("change", event => {
-  directorAction({action: "autoplay", on: event.target.checked});
+$("btn-director-autoplay").addEventListener("click", () => {
+  directorAction({action: "autoplay", on: !directorPlaying});
 });
-$("chk-director-random").addEventListener("change", event => {
-  directorAction({action: "randomize", on: event.target.checked});
+$("btn-director-random").addEventListener("click", () => {
+  directorAction({action: "randomize", on: $("btn-director-random").getAttribute("aria-pressed") !== "true"});
 });
 $("btn-director-approve").addEventListener("click", async () => {
   try {
@@ -2135,6 +3441,7 @@ $("btn-director-approve").addEventListener("click", async () => {
     await refreshAll();
     await refreshDirector();
   } catch (e) { /* banner already shown by api() */ }
+  $("btn-director-next").focus();
 });
 $("btn-director-reject").addEventListener("click", async () => {
   try {
@@ -2142,17 +3449,20 @@ $("btn-director-reject").addEventListener("click", async () => {
     hideExceptionBanner();
     await refreshDirector();
   } catch (e) { /* banner already shown by api() */ }
+  $("btn-director-next").focus();
 });
 
 setInterval(() => { if (personaActive) refreshDirector(); }, 5000);
 refreshPersonas();
 
 $("btn-first-account").addEventListener("click", () => {
+  selectTab("accounts");
   $("btn-add-account").click();
   $("account-form").scrollIntoView({block:"center"});
   $("account-form").elements.id.focus();
 });
 $("btn-budget-shortcut").addEventListener("click", () => {
+  selectTab("accounts");
   $("budget-management-title").focus();
   $("budget-management-title").scrollIntoView({block:"center"});
 });
