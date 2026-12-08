@@ -283,11 +283,40 @@ async function fillExpense(page, amount, description) {
     // Banking now has its own tab; its controls only exist visually once that tab is selected.
     await page.locator('#tab-btn-banking').click();
     assert.equal(await page.locator('#banking-task').getAttribute('tabindex'),'-1');
-    for (const task of ['bills', 'payees', 'duitnow', 'loans', 'loanpay', 'officer', 'statement', 'cash']) {
+    for (const task of ['bills', 'payees', 'duitnow', 'loans', 'loanpay', 'officer', 'cash']) {
       await page.locator('#banking-task').selectOption(task);
       assert.deepEqual(await page.locator('#tab-banking [data-banking-task]:visible').evaluateAll(panels =>
         panels.map(panel => panel.dataset.bankingTask)), [task]);
     }
+    // One-off DuitNow transfer by account number, end to end (bank -> number -> amount -> ledger).
+    await page.locator('#banking-task').selectOption('duitnow');
+    await page.locator('[data-dn-type="ACCOUNT"]').click();
+    await page.locator('.dn-bank[data-bank="CIMB Bank"]').waitFor({state:'visible'});
+    await page.locator('#dn-bank-q').fill('cimb');
+    await page.locator('#dn-bank-q').press('Enter');
+    await page.locator('#dn-number').waitFor({state:'visible'});
+    assert.equal(await page.locator('#dn-number-hint').textContent(), '10 or 14 digits');
+    await page.locator('#dn-number').pressSequentially('8001234567');
+    await page.locator('#dn-name').fill('Test Person');
+    await page.locator('#dn-next').click();
+    await page.locator('#duitnow-amount').waitFor({state:'visible'});
+    const dnRecipient = await page.locator('#dn-recipient').textContent();
+    assert.ok(dnRecipient.includes('Test Person'), 'recipient name shown: ' + dnRecipient);
+    assert.ok(dnRecipient.includes('Account 8001234567 · CIMB Bank'), 'recipient detail shown: ' + dnRecipient);
+    await page.locator('#duitnow-amount').pressSequentially('250');
+    await page.locator('#duitnow-from input[name=accountId]').first().check();
+    await page.locator('#duitnow-submit').click();
+    await page.locator('[data-dn-step="type"]').waitFor({state:'visible'});
+    const dnTransfers = await (await fetch(url + '/api/transactions?q=Test%20Person')).json();
+    assert.equal(dnTransfers[0].extraField, 'Test Person · Account 8001234567 · CIMB Bank');
+    assert.equal(Number(dnTransfers[0].amount).toFixed(2), '2.50');
+    assert.equal((await fetch(url + '/api/transactions/' + encodeURIComponent(dnTransfers[0].id), {method:'DELETE'})).ok, true);
+    // NRIC shows its full mask as a ghost before any digit is typed.
+    await page.locator('[data-dn-type="NRIC"]').click();
+    await page.locator('#dn-number').waitFor({state:'visible'});
+    assert.equal(await page.locator('#dn-number-ghost').textContent(), 'xxxxxx-xx-xxxx');
+    await page.locator('[data-dn-step="recipient"] .dn-back').click();
+    await page.locator('[data-dn-step="type"]').waitFor({state:'visible'});
     await page.locator('#tab-btn-viz').click();
     await page.setViewportSize({width:390,height:844});
     await page.emulateMedia({reducedMotion:'reduce'});
@@ -322,36 +351,12 @@ async function fillExpense(page, amount, description) {
     await page.locator('#account-form button[type=submit]').click();
     await checkText(page,'#accounts-tbody','Second wallet');
     await page.locator('#tab-btn-history').click();
-    await page.locator('#btn-add-tx').click();
-    assert.equal(await page.locator('#transaction-options').isVisible(),true);
-    await page.locator('#receipt-amount').fill('2.00');
-    await page.locator('#tx-form [name=description]').fill('Transfer check');
-    await page.locator('#tx-form [name=category]').fill('Transfer');
-    await page.locator('#tx-form-account').selectOption('demo-wallet');
-    await page.locator('#tx-form-type').selectOption('TRANSFER');
-    await page.locator('#tx-form-secondary').selectOption('second');
-    await page.locator('#save-expense').click();
-    await page.locator('#receipt').waitFor({state:'hidden'});
+    await page.locator('#btn-statement').click();
+    assert.equal(await page.locator('#statement-dialog').isVisible(), true);
+    await page.locator('#statement-close').click();
+    await page.locator('#statement-dialog').waitFor({state:'hidden'});
     await page.locator('#btn-more').click();
     await page.locator('#menu-accounts').click();
-    await checkText(page,'#accounts-tbody','RM 43.50');
-    const transfer = (await (await fetch(url + '/api/transactions?q=Transfer%20check')).json())[0];
-    assert.equal(transfer.targetAccountId,'second');
-    await fetch(url + '/api/transactions/' + transfer.id, {method:'DELETE'});
-    await page.locator('#tab-btn-history').click();
-    await page.locator('#btn-add-tx').click();
-    await page.locator('#receipt-amount').fill('5.00');
-    await page.locator('#tx-form [name=description]').fill('Income check');
-    await page.locator('#tx-form [name=category]').fill('Allowance');
-    await page.locator('#tx-form-account').selectOption('demo-wallet');
-    await page.locator('#tx-form-type').selectOption('INCOME');
-    await page.locator('#save-expense').click();
-    await page.locator('#receipt').waitFor({state:'hidden'});
-    await page.locator('#btn-more').click();
-    await page.locator('#menu-accounts').click();
-    await checkText(page,'#accounts-tbody','RM 50.50');
-    const income = (await (await fetch(url + '/api/transactions?q=Income%20check')).json())[0];
-    await fetch(url + '/api/transactions/' + income.id, {method:'DELETE'});
     await page.locator('#budgets-tbody').getByRole('button',{name:'Edit',exact:true}).click();
     await page.locator('#budget-form [name=monthlyLimit]').fill('60.00');
     await page.locator('#budget-form button[type=submit]').click();
@@ -398,6 +403,8 @@ async function fillExpense(page, amount, description) {
     assert.equal(await page.evaluate(() => document.activeElement.id),'btn-view-bills');
     await page.locator('#btn-view-bills').click();
     await page.locator('#bills-occurrences').getByRole('button',{name:/Pay/}).first().click();
+    assert.equal(await page.locator('#bill-payment-amount').inputValue(),'0.00');
+    await page.locator('#bill-payment-amount').pressSequentially('1500');
     assert.equal(await page.locator('#bill-payment-amount').inputValue(),'15.00');
     await checkText(page, '#bill-scheduled-context', 'Rent');
     await page.locator('#bill-form [name=accountId]').selectOption('demo-wallet');

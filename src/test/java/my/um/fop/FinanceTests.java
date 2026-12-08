@@ -382,27 +382,71 @@ final class FinanceTests {
             String paid = ledger.edit("payBill", null, new FinanceInput(
                 "{\"accountId\":\"a\",\"biller\":\"tnb\",\"billAccountNo\":\"220012345678\",\"amount\":\"10.00\",\"date\":\"2026-11-15\",\"allowOverBudget\":true}"));
             assert paid.contains("\"extraField\":\"TNB · 220012345678\"");
+            // One-off MOBILE: bankName is ignored for MOBILE and the display uses the +(60) form.
             String oneOff = ledger.edit("duitNowTransfer", null, new FinanceInput(
                 "{\"accountId\":\"a\",\"recipientName\":\"Siti Nur\",\"proxyType\":\"MOBILE\",\"proxyValue\":\"0123456789\",\"bankName\":\"CIMB Bank\",\"amount\":\"5.00\",\"date\":\"2026-11-15\",\"allowOverBudget\":true}"));
-            assert oneOff.contains("Siti Nur · Mobile 0123456789 · CIMB Bank");
+            assert oneOff.contains("\"extraField\":\"Siti Nur · Mobile +(60)12-345-6789\"");
             assert oneOff.contains("\"description\":\"DuitNow to Siti Nur\"");
-            try {
-                ledger.edit("duitNowTransfer", null, new FinanceInput(
-                    "{\"accountId\":\"a\",\"recipientName\":\"Bad\",\"proxyType\":\"MOBILE\",\"proxyValue\":\"12345\",\"bankName\":\"CIMB Bank\",\"amount\":\"5.00\",\"allowOverBudget\":true}"));
-                assert false;
-            } catch (IllegalArgumentException expected) { }
-            try {
-                ledger.edit("duitNowTransfer", null, new FinanceInput(
-                    "{\"accountId\":\"a\",\"recipientName\":\"Bad\",\"proxyType\":\"MOBILE\",\"proxyValue\":\"0123456789\",\"amount\":\"5.00\",\"allowOverBudget\":true}"));
-                assert false;
-            } catch (IllegalArgumentException expected) { }
+            // One-off ACCOUNT with a valid Maybank length and a non-trivial number.
+            String account = ledger.edit("duitNowTransfer", null, new FinanceInput(
+                "{\"accountId\":\"a\",\"recipientName\":\"Ali bin Abu\",\"proxyType\":\"ACCOUNT\",\"proxyValue\":\"512345678901\",\"bankName\":\"Maybank\",\"amount\":\"5.00\",\"allowOverBudget\":true}"));
+            assert account.contains("· Account 512345678901 · Maybank");
+            // One-off NRIC.
+            String nric = ledger.edit("duitNowTransfer", null, new FinanceInput(
+                "{\"accountId\":\"a\",\"recipientName\":\"Nurul Huda\",\"proxyType\":\"NRIC\",\"proxyValue\":\"990101145678\",\"amount\":\"5.00\",\"allowOverBudget\":true}"));
+            assert nric.contains("NRIC 990101-14-5678");
+            // Failures: every row must be rejected with IllegalArgumentException.
+            String[][] bad = {
+                {"ACCOUNT", "123456789012", "", "missing bank"},
+                {"ACCOUNT", "51234567890", "Maybank", "11 digits"},
+                {"ACCOUNT", "123456789012", "Maybank", "ascending run"},
+                {"ACCOUNT", "111111111111", "Maybank", "repeated digit"},
+                {"MOBILE", "0111234567", "", "011 needs 11 digits"},
+                {"NRIC", "991301145678", "", "month 13"},
+                {"NRIC", "990101175678", "", "place 17"}
+            };
+            for (int i = 0; i < bad.length; i++) {
+                try {
+                    ledger.edit("duitNowTransfer", null, new FinanceInput(
+                        "{\"accountId\":\"a\",\"recipientName\":\"Bad\",\"proxyType\":\"" + bad[i][0] + "\",\"proxyValue\":\"" + bad[i][1]
+                            + "\",\"bankName\":\"" + bad[i][2] + "\",\"amount\":\"5.00\",\"allowOverBudget\":true}"));
+                    throw new AssertionError("Expected rejection for " + bad[i][3]);
+                } catch (IllegalArgumentException expected) { }
+            }
+            // Display of an 11-digit (011) mobile.
+            assert "+(60)11-1234-5678".equals(my.um.fop.service.DuitNowDirectory.display("MOBILE", "01112345678"));
             assert "[]".equals(ledger.list("payees"));
+            // A9: the directory must be sorted case-insensitively and every length spec must parse.
+            for (int i = 0; i < my.um.fop.service.DuitNowDirectory.bankCount(); i++) {
+                if (i > 0) {
+                    String prev = my.um.fop.service.DuitNowDirectory.bankName(i - 1);
+                    String cur = my.um.fop.service.DuitNowDirectory.bankName(i);
+                    assert prev.compareToIgnoreCase(cur) <= 0 : "NAMES not sorted at " + i;
+                }
+                String spec = my.um.fop.service.DuitNowDirectory.bankLengths(i);
+                String[] parts = spec.split(",", -1);
+                for (int j = 0; j < parts.length; j++) {
+                    String part = parts[j].trim();
+                    int dash = part.indexOf("-");
+                    int lo = dash < 0 ? Integer.parseInt(part) : Integer.parseInt(part.substring(0, dash));
+                    int hi = dash < 0 ? lo : Integer.parseInt(part.substring(dash + 1));
+                    assert lo >= 1 && hi >= lo : "Bad length spec " + spec;
+                }
+            }
+            // A4: addPayee normalises too; a Maybank account with 11 digits is rejected.
+            try {
+                ledger.edit("addPayee", null, new FinanceInput(
+                    "{\"id\":\"bad1\",\"name\":\"Bad Payee\",\"proxyType\":\"ACCOUNT\",\"proxyValue\":\"51234567890\",\"bankName\":\"Maybank\"}"));
+                throw new AssertionError("addPayee must reject an 11-digit Maybank account.");
+            } catch (IllegalArgumentException expected) { }
+            // Saved payee: addPayee canonicalises the bank name; the transfer goes by payeeId.
             ledger.edit("addPayee", null, new FinanceInput(
-                "{\"id\":\"p1\",\"name\":\"Ali Ahmad\",\"proxyType\":\"ACCOUNT\",\"proxyValue\":\"123456789012\",\"bankName\":\"\"}"));
+                "{\"id\":\"p1\",\"name\":\"Ali Ahmad\",\"proxyType\":\"ACCOUNT\",\"proxyValue\":\"512345678901\",\"bankName\":\"maybank\"}"));
             String saved = ledger.edit("duitNowTransfer", null, new FinanceInput(
                 "{\"accountId\":\"a\",\"payeeId\":\"p1\",\"description\":\"  \",\"amount\":\"5.00\",\"allowOverBudget\":true}"));
             assert saved.contains("\"description\":\"DuitNow to Ali Ahmad\"");
-            assert !saved.contains("123456789012 · \"");
+            assert saved.contains("· Account 512345678901 · Maybank");
+            assert !saved.contains("512345678901 · \"");
         } finally {
             deleteTree(dir);
         }
