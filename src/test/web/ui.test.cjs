@@ -93,7 +93,7 @@ async function fillExpense(page, amount, description) {
     assert.equal(creations,1);
     await page.locator('#tab-btn-viz').click();
     await checkText(page, '#safe-to-spend-per-day', dailyAmount(hasCurrentBudget ? 37.5 : 87.5, 87.5));
-    await checkText(page,'#gauges','RM 12.50 of RM 50.00');
+    await checkText(page,'#gauges','RM 37.50 of RM 50.00 left');
     await checkText(page,'#gauges','on track');
     await checkText(page,'#stat-expense','RM 12.50');
     await page.locator('#tab-btn-history').click();
@@ -115,7 +115,7 @@ async function fillExpense(page, amount, description) {
     await page.locator('#save-expense').click();
     await page.locator('#receipt').waitFor({state:'hidden'});
     await page.locator('#tab-btn-viz').click();
-    await checkText(page,'#gauges','RM 52.50 of RM 50.00');
+    await checkText(page,'#gauges','RM 2.50 over RM 50.00');
     await checkText(page,'#gauges','5% over');
     assert.equal(await page.locator('#gauges .pill--over').innerText(),'over');
     await fillExpense(page,'100.00','Balance check');

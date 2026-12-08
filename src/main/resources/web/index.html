@@ -631,7 +631,7 @@
 <section id="tab-demos" class="tab-panel" hidden aria-labelledby="demos-page-title">
   <div class="page-head">
     <h1 class="page-title" id="demos-page-title" tabindex="-1">Demos</h1>
-    <p class="page-sub">Load a simulated persona, then direct live events into its ledger.</p>
+    <p class="page-sub">Pick a persona and run its full demo. Everything happens in a separate demo ledger.</p>
   </div>
   <div class="demos-page">
 
@@ -644,16 +644,8 @@
       <p class="demo-subline muted">
         Simulated data. Your own ledger stays untouched.
         <br>
-        <button type="button" class="link-btn" id="btn-walkthrough" aria-expanded="false" aria-controls="demo-walkthrough">60-second walkthrough <span aria-hidden="true">›</span></button>
         <button type="button" class="link-btn hidden" id="btn-persona-restore">Return to my data</button>
       </p>
-      <ol id="demo-walkthrough" class="demo-walkthrough" hidden>
-        <li><strong>Load a persona.</strong> Pick one of the personas below. The whole app becomes that persona's ledger; your own data is untouched.</li>
-        <li><strong>Record an event.</strong> In Director mode, press <em>Next event</em> or choose an event from the script and watch the event log.</li>
-        <li><strong>Approve a large transfer.</strong> Events that need approval are held, not recorded. Press <em>Approve</em> to commit one or <em>Reject</em> to discard it.</li>
-        <li><strong>See a live exception.</strong> Trigger the event marked <em>over budget</em>. The ledger rejects it with <code>BudgetLimitExceededException</code> (HTTP 422) in the red banner.</li>
-        <li><strong>Explore, then return.</strong> Check the Ledger and the Assistant, then press <em>Return to my data</em>.</li>
-      </ol>
       <div id="persona-confirm" class="persona-confirm hidden" role="group" aria-labelledby="persona-confirm-text">
         <p id="persona-confirm-text" class="persona-confirm__text"></p>
         <div class="persona-confirm__actions">
@@ -674,33 +666,42 @@
       <div class="demo-step2__body is-empty" id="director-body">
         <p class="demo-empty" id="director-empty">Load a persona to start directing events.</p>
 
-        <div class="director-left" id="director-left" hidden>
-          <p class="demo-label" id="director-script-label">Script</p>
-          <div class="director-triggers" id="director-triggers" role="group" aria-labelledby="director-script-label"></div>
-          <div class="director-row">
-            <button type="button" id="btn-director-next" class="btn btn--ink"><svg class="i" aria-hidden="true"><use href="icons.svg#i-player-play"/></svg><span>Next event</span></button>
-            <button type="button" id="btn-director-autoplay" class="btn btn--ghost" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="icons.svg#i-player-play"/></svg><span>Autoplay</span></button>
-            <button type="button" id="btn-director-random" class="btn btn--ghost" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="icons.svg#i-dice"/></svg><span>Randomize</span></button>
-          </div>
-          <p class="director-hint muted" id="director-hint" aria-live="polite"></p>
-          <div id="director-pending" class="director-pending hidden" role="alert">
-            <p class="director-pending__text" id="director-pending-text">Waiting for you</p>
-            <div class="director-pending__actions">
-              <button type="button" id="btn-director-approve" class="btn btn--ink">Approve</button>
-              <button type="button" id="btn-director-reject" class="btn btn--ghost">Reject</button>
+        <div class="director-grid" id="director-grid" hidden>
+          <section class="director-zone director-zone--script" aria-labelledby="director-script-label">
+            <h3 class="director-zone__title" id="director-script-label">Script</h3>
+            <div class="director-triggers" id="director-triggers" role="group" aria-labelledby="director-script-label"></div>
+            <div class="director-row">
+              <button type="button" id="btn-director-next" class="btn btn--ink"><svg class="i" aria-hidden="true"><use href="icons.svg#i-player-play"/></svg><span>Next event</span></button>
+              <button type="button" id="btn-director-autoplay" class="btn btn--ghost" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="icons.svg#i-player-play"/></svg><span>Autoplay</span></button>
+              <button type="button" id="btn-director-random" class="btn btn--ghost" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="icons.svg#i-dice"/></svg><span>Randomize</span></button>
             </div>
-          </div>
-        </div>
-
-        <div class="director-right" id="director-right" hidden>
-          <p class="demo-label" id="director-log-label">Event log</p>
-          <div id="director-log" class="director-log" role="log" aria-live="polite" aria-labelledby="director-log-label">
-            <p class="demo-muted-line">No events yet. Press Next event to start.</p>
-          </div>
+            <p class="director-hint muted" id="director-hint" aria-live="polite"></p>
+          </section>
+          <section class="director-zone director-zone--budget" aria-labelledby="director-budget-label">
+            <div class="director-zone__head"><h3 class="director-zone__title" id="director-budget-label">Budget</h3>
+              <span class="director-zone__count" id="director-budget-count"></span></div>
+            <div class="director-scroll-wrap"><div class="director-budgets budget-stack" id="director-budgets" tabindex="0" role="region" aria-labelledby="director-budget-label"></div></div>
+          </section>
+          <section class="director-zone director-zone--history" aria-labelledby="director-history-label">
+            <h3 class="director-zone__title" id="director-history-label">History</h3>
+            <div class="director-scroll-wrap"><div class="director-history" id="director-history" role="log" aria-live="polite" aria-labelledby="director-history-label"></div></div>
+          </section>
+          <section class="director-zone director-zone--accounts" aria-label="Demo accounts">
+            <div class="director-accounts" id="director-accounts"></div>
+          </section>
         </div>
       </div>
     </section>
 
+    <section class="demo-panel demo-checklist" id="demo-checklist" aria-labelledby="demo-step3-title">
+      <div class="demo-step-head">
+        <span class="step-badge" aria-hidden="true">3</span>
+        <h2 class="demo-step-title" id="demo-step3-title">Full demo checklist</h2>
+        <span class="demo-checklist__count" id="demo-checklist-count"></span>
+      </div>
+      <p class="demo-empty" id="demo-checklist-empty">Load a persona to see its checklist.</p>
+      <ol class="demo-checklist__list" id="demo-checklist-list" hidden></ol>
+    </section>
   </div>
 </section>
 
