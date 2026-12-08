@@ -300,11 +300,12 @@ async function refreshPersistence() {
   const t = $("persistence-status-text");
   try {
     const s = await api("GET", "/api/system/persistence-status");
-    const counts = ["account", "transaction", "budget", "loan", "payee", "savedBill"]
+    const counts = ["account", "transaction", "budget", "loan", "payee", "savedBill", "link"]
       .filter((k) => s[k + "s"] != null)
       .map((k) => {
-        const one = k === "savedBill" ? "saved bill" : k;
-        return s[k + "s"] + " " + (Number(s[k + "s"]) === 1 ? one : one + "s");
+        const one = k === "savedBill" ? "saved bill" : (k === "link" ? "linked account" : k);
+        const many = k === "savedBill" ? "saved bills" : (k === "link" ? "linked accounts" : one + "s");
+        return s[k + "s"] + " " + (Number(s[k + "s"]) === 1 ? one : many);
       });
     const saved = fmtStamp(s.lastSave || s.lastSaveTime);
     const loaded = fmtStamp(s.lastLoad);
@@ -1133,7 +1134,7 @@ const PAGE_PRESETS = {
   ] },
   accounts: { label: "Accounts", tiles: [
     ["wallet", "Which budget is closest to its limit?", "Which of my budgets is closest to its limit this month? Show category breakdown."],
-    PRESET_503020,
+    ["arrows-shuffle", "Sync my connected accounts", "Sync all my connected banks and e-wallets via MCP and tell me what changed."],
     ["building-bank", "Where are my savings protected?", "How does PIDM deposit protection work for my savings? Cite the local guide you use."]
   ] },
   insights: { label: "Insights", tiles: [
@@ -2325,6 +2326,208 @@ $("bill-scheduled-clear").addEventListener("click", clearScheduledBillPayment);
 
 /* ---------- accounts CRUD ---------- */
 let accountsCache = [];
+
+/* ---------- connected banks & e-wallets (read-only mock connectors) ---------- */
+let providersCache = [];
+let providerByAccount = new Map();
+let connectCode = null;
+let connectReturnFocus = null;
+
+/* Provider logo tile; falls back to the provider's two-letter initials when the image fails. */
+function providerLogo(p, size) {
+  const initials = String(p.label || "?").trim().slice(0, 2).toUpperCase();
+  return '<span class="prov-logo prov-logo--' + size + '">' +
+    '<img src="' + esc(p.logo) + '" alt="" loading="lazy" data-initials="' + esc(initials) + '"></span>';
+}
+/* error does not bubble, so the listener runs in capture phase on document (same as bankLogoCheck). */
+const provLogoCheck = (e) => {
+  const t = e.target;
+  if (!t || !t.classList || t.tagName !== "IMG" || !t.hasAttribute("data-initials")) return;
+  const span = t.parentElement;
+  if (!span || !span.classList.contains("prov-logo")) return;
+  span.textContent = t.getAttribute("data-initials") || "";
+};
+document.addEventListener("error", provLogoCheck, true);
+
+/* Display-only relative time for the last sync stamp (the timestamp itself comes from Java). */
+function fmtAgo(iso) {
+  if (!iso) return "Not synced yet";
+  const then = Date.parse(iso);
+  if (Number.isNaN(then)) return "Not synced yet";
+  const sec = Math.max(0, Math.floor((Date.now() - then) / 1000));
+  if (sec < 60) return "Synced just now";
+  const min = Math.floor(sec / 60);
+  if (min < 60) return "Synced " + min + " min ago";
+  const h = Math.floor(min / 60);
+  if (h < 24) return "Synced " + h + " h ago";
+  const d = Math.floor(h / 24);
+  return "Synced " + d + (d === 1 ? " day ago" : " days ago");
+}
+
+async function refreshProviders() {
+  try {
+    const r = await api("GET", "/api/providers");
+    providersCache = Array.isArray(r && r.providers) ? r.providers : [];
+    providerByAccount = new Map();
+    providersCache.forEach((p) => {
+      (p.accounts || []).forEach((acct) => {
+        providerByAccount.set(acct.accountId, { code: p.code, label: p.label, logo: p.logo, status: acct.status, lastSynced: acct.lastSynced });
+      });
+    });
+    renderProviders();
+    /* E20: re-render the accounts views when accounts loaded before providers. */
+    if (accountsCache && accountsCache.length) renderAccountsTable();
+  } catch (e) {
+    /* banner already shown by api() */
+    if (!providersCache.length && $("providers-list")) $("providers-list").innerHTML = '<p class="muted">Could not load connected banks.</p>';
+  }
+}
+
+function renderProviders() {
+  const box = $("providers-list");
+  if (!box) return;
+  const linked = providersCache.filter((p) => p.status !== "NOT_CONNECTED");
+  const anyConnected = providersCache.some((p) => p.status === "CONNECTED");
+  const syncAll = $("btn-sync-all");
+  if (syncAll) syncAll.hidden = !anyConnected;
+  if (!linked.length) {
+    box.innerHTML = '<p class="muted">No banks or e-wallets connected yet.</p>';
+    return;
+  }
+  box.innerHTML = "";
+  linked.forEach((p) => {
+    const row = el("div", { class: "providers-row" + (p.status === "DISCONNECTED" ? " providers-row--off" : "") });
+    const accounts = p.accounts || [];
+    const names = accounts.map((acct) => acct.name).filter(Boolean).join(", ") || p.code;
+    row.innerHTML =
+      '<span class="providers-row__logo">' + providerLogo(p, 32) + '</span>' +
+      '<div class="providers-row__main"><div class="providers-row__name" title="' + esc(p.label) + '">' + esc(p.label) + '</div>' +
+      '<div class="providers-row__meta" title="' + esc(names) + '">' + esc(names) + '</div>' +
+      '<div class="providers-row__status">' + esc(p.status === "CONNECTED" ? fmtAgo(p.lastSynced) : "Disconnected · kept as manual") + '</div></div>' +
+      '<div class="providers-row__actions"></div>';
+    const actions = row.querySelector(".providers-row__actions");
+    if (p.status === "CONNECTED") {
+      const sync = el("button", { class: "section-link", type: "button" }, "Sync");
+      sync.addEventListener("click", async () => {
+        try { await api("POST", "/api/providers/" + encodeURIComponent(p.code) + "/sync", {}); await refreshAll(); } catch (e) { /* banner shown */ }
+      });
+      const disc = el("button", { class: "section-link", type: "button" }, "Disconnect");
+      disc.addEventListener("click", async () => {
+        if (!confirm("Disconnect " + p.label + "? Its accounts and history stay in your ledger as manual accounts.")) return;
+        try { await api("DELETE", "/api/providers/" + encodeURIComponent(p.code)); await refreshAll(); } catch (e) { /* banner shown */ }
+      });
+      actions.appendChild(sync); actions.appendChild(disc);
+    } else {
+      const rec = el("button", { class: "section-link", type: "button" }, "Reconnect");
+      rec.addEventListener("click", () => openConnect(p.code));
+      actions.appendChild(rec);
+    }
+    box.appendChild(row);
+  });
+}
+
+$("btn-sync-all").addEventListener("click", async () => {
+  try { await api("POST", "/api/providers/sync", {}); await refreshAll(); } catch (e) { /* banner shown */ }
+});
+
+/* Connect dialog: pick provider -> simulated consent -> result. Read-only; linking happens in Java. */
+function connectPickButton(p) {
+  const connected = p.status === "CONNECTED";
+  const btn = el("button", { class: "connect-pick", type: "button" });
+  if (connected) btn.setAttribute("disabled", "");
+  btn.innerHTML = providerLogo(p, 40) +
+    '<span class="connect-pick__label" title="' + esc(p.label) + '">' + esc(p.label) + '</span>' +
+    '<span class="connect-pick__tag">' + (connected ? "Connected" : (p.status === "DISCONNECTED" ? "Reconnect" : p.kind === "BANK" ? "Bank" : "E-wallet")) + '</span>';
+  if (!connected) btn.addEventListener("click", () => { connectCode = p.code; showConnectConsent(p); });
+  return btn;
+}
+
+function showConnectStep(step) {
+  $("connect-step-pick").hidden = step !== "pick";
+  $("connect-step-consent").hidden = step !== "consent";
+  $("connect-step-done").hidden = step !== "done";
+}
+
+function showConnectConsent(p) {
+  $("connect-brand").innerHTML = providerLogo(p, 40) + '<span class="connect-brand__label">' + esc(p.label) + '</span>';
+  $("connect-label").textContent = p.label;
+  showConnectStep("consent");
+}
+
+function renderConnectGrids() {
+  const banks = providersCache.filter((p) => p.kind === "BANK");
+  const wallets = providersCache.filter((p) => p.kind !== "BANK");
+  const gridB = $("connect-grid-bank");
+  const gridE = $("connect-grid-ewallet");
+  gridB.innerHTML = ""; gridE.innerHTML = "";
+  banks.forEach((p) => gridB.appendChild(connectPickButton(p)));
+  wallets.forEach((p) => gridE.appendChild(connectPickButton(p)));
+}
+
+function openConnect(code) {
+  connectReturnFocus = document.activeElement;
+  const dlg = $("connect-dialog");
+  dlg.prepend($("exception-banner"));
+  renderConnectGrids();
+  connectCode = code || null;
+  if (connectCode) {
+    const p = providersCache.find((x) => x.code === connectCode);
+    if (p) showConnectConsent(p); else showConnectStep("pick");
+  } else {
+    showConnectStep("pick");
+  }
+  dlg.showModal();
+}
+
+$("btn-overview-connect").addEventListener("click", () => openConnect(null));
+$("btn-first-connect").addEventListener("click", () => openConnect(null));
+$("btn-connect-provider").addEventListener("click", () => openConnect(null));
+$("connect-back").addEventListener("click", () => showConnectStep("pick"));
+$("connect-close").addEventListener("click", () => $("connect-dialog").close());
+$("connect-done").addEventListener("click", () => $("connect-dialog").close());
+
+$("connect-allow").addEventListener("click", async () => {
+  if (!connectCode) return;
+  const code = connectCode;
+  const p = providersCache.find((x) => x.code === code);
+  const btn = $("connect-allow");
+  const original = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = "Connecting…";
+  try {
+    const r = await api("POST", "/api/providers/" + encodeURIComponent(code) + "/link", {});
+    const imported = r && Number.isFinite(r.imported) ? r.imported : 0;
+    const provider = (r && r.provider) || p || { label: code };
+    $("connect-done-brand").innerHTML = providerLogo(provider, 40) + '<span class="connect-brand__label">' + esc(provider.label) + '</span>';
+    $("connect-done-text").textContent = "Connected " + provider.label + ". " +
+      (imported > 0 ? "Imported " + imported + " transaction" + (imported === 1 ? "" : "s") + "." : "No new transactions.");
+    const list = $("connect-done-accounts");
+    list.innerHTML = "";
+    ((provider && provider.accounts) || []).forEach((acct) => {
+      const li = el("li");
+      li.textContent = (acct.name || acct.accountId || "") + (acct.accountId ? " (" + acct.accountId + ")" : "");
+      list.appendChild(li);
+    });
+    showConnectStep("done");
+    await refreshAll();
+  } catch (e) {
+    /* banner shown; stay on the consent step (E16) */
+  } finally {
+    btn.disabled = false;
+    btn.textContent = original;
+  }
+});
+
+$("connect-dialog").addEventListener("close", () => {
+  document.querySelector("header.appbar").after($("exception-banner"));
+  connectCode = null;
+  showConnectStep("pick");
+  const visible = (n) => n && n.offsetParent !== null;
+  if (connectReturnFocus && document.contains(connectReturnFocus) && visible(connectReturnFocus)) connectReturnFocus.focus();
+  else if (visible($("btn-connect-provider"))) $("btn-connect-provider").focus();
+  else if (visible($("btn-overview-connect"))) $("btn-overview-connect").focus();
+  connectReturnFocus = null;
+});
 async function refreshAccounts() {
   try {
     accountsCache = await api("GET", "/api/accounts");
@@ -2359,12 +2562,14 @@ function bankCardElement(a, ruleText) {
   const st = ACCOUNT_STYLE[a.type] || { label: prettyType(a.type), cls: "usdt" };
   const rule = ruleText;
   const card = el("article", { class: "bank-card bank-card--" + st.cls });
+  const prov = providerByAccount.get(a.id);
+  const ruleWithProv = prov ? rule + " · " + (prov.status === "CONNECTED" ? fmtAgo(prov.lastSynced) : "Disconnected") : rule;
   card.innerHTML =
-    '<div class="bank-card__top"><span class="bank-card__type">' + esc(st.label) + '</span><span class="bank-card__id" title="' + esc(a.id) + '">' + esc(a.id) + '</span></div>' +
+    '<div class="bank-card__top"><span class="bank-card__meta">' + (prov ? '<span class="bank-card__prov" title="' + esc(prov.label) + '">' + providerLogo(prov, 20) + '</span>' : "") + '<span class="bank-card__type">' + esc(st.label) + '</span></span><span class="bank-card__id" title="' + esc(a.id) + '">' + esc(a.id) + '</span></div>' +
     '<div class="bank-card__mid"><span class="bank-card__chip" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span></span>' +
     '<span class="bank-card__balance num" title="' + esc(fmtSigned(a.balance)) + '">' + esc(fmtSigned(a.balance)) + '</span></div>' +
     '<div class="bank-card__bottom"><div class="bank-card__name" title="' + esc(a.name) + '">' + esc(a.name) + '</div>' +
-    '<div class="bank-card__rule" title="' + esc(rule) + '">' + esc(rule) + '</div></div>';
+    '<div class="bank-card__rule" title="' + esc(ruleWithProv) + '">' + esc(ruleWithProv) + '</div></div>';
   return card;
 }
 
@@ -2385,7 +2590,7 @@ function renderAccountsTable() {
   $("btn-add-expense").disabled = !accountsCache.length;
   $("btn-statement").disabled = !accountsCache.length;
   if (!accountsCache.length) {
-    tb.appendChild(el("tr", null, "")).appendChild(el("td", { colspan: "5", class: "empty-cell" }, "No accounts — add one."));
+    tb.appendChild(el("tr", null, "")).appendChild(el("td", { colspan: "6", class: "empty-cell" }, "No accounts — add one."));
     return;
   }
   accountsCache.forEach((a) => {
@@ -2398,6 +2603,7 @@ function renderAccountsTable() {
     tr.innerHTML =
       `<td class="amt" data-label="ID">${esc(a.id)}</td>` +
       `<td data-label="Type"><span class="type-pill type-${esc(a.type || a.recordType || "")}">${esc(a.type || a.recordType || "")}</span></td>` +
+      `<td data-label="Source">${(function () { const pr = providerByAccount.get(a.id); if (!pr) return '<span class="src-cell">Manual</span>'; return '<span class="src-cell">' + providerLogo(pr, 16) + ' ' + esc(pr.label) + (pr.status === "DISCONNECTED" ? ' · disconnected' : '') + '</span>'; })()}</td>` +
       `<td data-label="Name">${esc(a.name)}</td>` +
       `<td class="amt" data-label="Balance">${fmtRM(a.balance)}</td>` +
       `<td class="row-actions"></td>`;
@@ -2782,7 +2988,7 @@ function renderTransactionsTable(txs) {
         '</p><p>Reference: ' + esc(t.id) + '</p></details></td>' +
       '<td class="col-cat"><span class="cat-cell cat-' + key + '"><span class="icon-circle icon-circle--24" aria-hidden="true">' + ico(catIcon(key)) +
         '</span><span class="ellipsis" title="' + esc(t.category) + '">' + esc(t.category) + '</span></span></td>' +
-      '<td class="col-acct"><span class="ellipsis" title="' + esc(acct) + '">' + esc(acct) + '</span></td>' +
+      '<td class="col-acct"><span class="acct-cell">' + (function () { const pr = providerByAccount.get(t.accountId); return pr ? '<span class="acct-cell__logo">' + providerLogo(pr, 16) + '</span>' : ""; })() + '<span class="ellipsis" title="' + esc(acct) + '">' + esc(acct) + '</span></span></td>' +
       '<td class="col-recip' + (recip ? '' : ' col-recip--empty') + '"><span class="ellipsis" title="' + esc(recip) + '">' + esc(recip || "\u2014") + '</span></td>' +
       '<td class="col-amt num' + (type === "INCOME" ? ' tx-amt--income' : '') + '">' + esc(txAmountText(t)) + '</td>' +
       '<td class="col-act"><button type="button" class="icon-action" aria-label="Delete ' + esc(title) + '" title="Delete">' + ico("trash") + '</button></td>';
@@ -4217,7 +4423,7 @@ bindBankForm("statement-form", async (d) => {
    Boot & auto-refresh
    ============================================================ */
 async function refreshAll() {
-  await Promise.allSettled([refreshAccounts(), refreshBudgets(), refreshPayees(), refreshLoans(), refreshBills(), refreshAnalytics(), refreshPersistence(), refreshAssistant(), refreshSavedBills()]);
+  await Promise.allSettled([refreshAccounts(), refreshProviders(), refreshBudgets(), refreshPayees(), refreshLoans(), refreshBills(), refreshAnalytics(), refreshPersistence(), refreshAssistant(), refreshSavedBills()]);
   renderBankingViews();
   syncCategoryFilter();
   await Promise.allSettled([refreshTransactions(), refreshRecent()]);

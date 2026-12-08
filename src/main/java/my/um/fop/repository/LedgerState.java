@@ -8,6 +8,7 @@ import my.um.fop.model.Bill;
 import my.um.fop.model.BillPaymentLink;
 import my.um.fop.model.Loan;
 import my.um.fop.model.Payee;
+import my.um.fop.model.ProviderLink;
 import my.um.fop.model.SavedBill;
 import my.um.fop.model.Transaction;
 
@@ -20,6 +21,7 @@ public final class LedgerState {
     public final RecordTable<Bill> bills = new RecordTable<>(Bill[]::new);
     public final RecordTable<BillPaymentLink> billLinks = new RecordTable<>(BillPaymentLink[]::new);
     public final RecordTable<SavedBill> savedBills = new RecordTable<>(SavedBill[]::new);
+    public final RecordTable<ProviderLink> links = new RecordTable<>(ProviderLink[]::new);
 
     /** Accounts and loans have mutable fields. A failed edit cannot affect the committed ledger. */
     public LedgerState copy() {
@@ -35,6 +37,7 @@ public final class LedgerState {
         for (int i = 0; i < bills.size(); i++) copy.bills.add(bills.at(i));
         for (int i = 0; i < billLinks.size(); i++) copy.billLinks.add(billLinks.at(i));
         for (int i = 0; i < savedBills.size(); i++) copy.savedBills.add(savedBills.at(i));
+        for (int i = 0; i < links.size(); i++) copy.links.add(links.at(i));
         return copy;
     }
 
@@ -78,5 +81,10 @@ public final class LedgerState {
             }
         }
         savedBills.add(bill);
+    }
+    public void addLink(ProviderLink link) {
+        if (links.indexOf(link.accountId) >= 0) throw new FinanceException(409, "Account is already linked: " + link.accountId);
+        accounts.require(link.accountId);
+        links.add(link);
     }
 }

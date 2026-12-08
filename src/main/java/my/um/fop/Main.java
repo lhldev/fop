@@ -107,7 +107,7 @@ public class Main {
                 "system/persistence-status", "system/reload", "system/personas",
                 "system/personas/director", "system/personas/director/approve",
                 "system/personas/director/reject", "system/personas/director/log",
-                "payments", "bills", "payees", "saved-bills", "loans", "interest"}) {
+                "payments", "bills", "payees", "saved-bills", "loans", "interest", "providers"}) {
             server.createContext("/api/" + route, finance);
         }
 

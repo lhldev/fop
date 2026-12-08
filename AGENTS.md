@@ -42,6 +42,7 @@ fop/
 │   ├── bills.txt                    # One-time and monthly bill schedules
 │   ├── payments.txt                 # Ledger expenses allocated to scheduled bill occurrences
 │   ├── savedbills.txt               # SAVEDBILL records: the user's own billers and account numbers
+│   ├── links.txt                    # LINK records: accounts imported from a connected bank or e-wallet (mock connectors)
 │   ├── assistant.txt                # Assistant alert feed (ALERT|ID|CREATED_AT|KIND|TITLE|BODY|TRANSACTION_ID|DATA|READ|DISMISSED)
 │   ├── ai_log.txt                   # AI reply audit log: TIMESTAMP|MODEL|PROMPT|REPLY
 │   ├── personas/                    # Per-persona data directories (e.g. shopee-seller) for demo data switching
@@ -159,6 +160,7 @@ Place all custom exceptions in `my.um.fop.exception` with class-level Javadoc do
   - `data/bills.txt` (8 cols): `BILL|ID|NAME|MONTHLY|AMOUNT_MYR|DUE_DATE|SCHEDULED_DAY|LAST_MONTH`. Preserve the empty final column for an open-ended schedule.
   - `data/payments.txt` (6 cols): `PAYMENT|ID|BILL_ID|OCCURRENCE_MONTH|TRANSACTION_ID|AMOUNT_MYR`.
   - `data/savedbills.txt` (5 cols): `SAVEDBILL|ID|BILLER|ACCOUNT_NO|NICKNAME`. `BILLER` is a `BillerDirectory` code. `ACCOUNT_NO` is stored as digits after that biller's rule: a fixed-length account number, or a normalized mobile number for the telcos. An empty last column means no nickname. The `.finance-savedbills` marker tells the loader the file must exist.
+  - `data/links.txt` (7 cols): `LINK|ACCOUNT_ID|PROVIDER|REMOTE_REF|LINKED_AT|LAST_SYNCED|STATUS`. `PROVIDER` is a `ConnectorDirectory` code (MAYBANK, CIMB, TNG, BOOST). An empty `LAST_SYNCED` means never synced. `STATUS` is CONNECTED or DISCONNECTED; a disconnected row keeps its account and history as manual. The `.finance-links` marker tells the loader the file must exist.
   - `data/assistant.txt` (10 cols): `ALERT|ID|CREATED_AT|KIND|TITLE|BODY|TRANSACTION_ID|DATA|READ|DISMISSED`
   - `data/ai_log.txt` (4 cols, append-only): `TIMESTAMP|MODEL|PROMPT|REPLY` — one audit line per successful AI reply (`PiHarnessService.appendAiLog`). Monthly statements are written to `data/reports/`.
 - **Startup & Reload Rule (No Balance Double-Counting):** Loading `data/transactions.txt` at startup or via `POST /api/system/reload` **only reconstructs `Transaction[]`** and never re-invokes `applyToAccount()`, because `data/accounts.txt` already stores post-transaction balances.
@@ -231,7 +233,7 @@ Instead of custom LLM HTTP clients or MCP protocol loops, `PiHarnessService` inv
 
 | MCP Server | Direct Tools (`mcp__<server>__<tool>`) | Backing Java HTTP API (100% Java Brain) |
 |---|---|---|
-| `malaysian-bank` | `list_accounts`, `create_account`, `delete_account`, `list_transactions`, `create_transaction`, `transfer_funds`, `sync_duitnow_feed` | `GET/POST/DELETE /api/accounts`, `GET/POST/DELETE /api/transactions` |
+| `malaysian-bank` | `list_accounts`, `create_account`, `delete_account`, `list_transactions`, `create_transaction`, `transfer_funds`, `sync_duitnow_feed`, `list_providers`, `sync_provider`, `sync_all_providers` | `GET/POST/DELETE /api/accounts`, `GET/POST/DELETE /api/transactions`, `GET /api/providers`, `POST /api/providers/{code}/sync`, `POST /api/providers/sync` (connecting and disconnecting stay with the user in the app) |
 | `financial-analyzer` | `get_analytics_summary`, `list_budgets`, `upsert_budget`, `delete_budget` | `GET /api/analytics/summary`, `GET/POST/PUT/DELETE /api/budgets` |
 | `malaysian-finance-rag` | `search_knowledge`, `get_document` | `GET /api/knowledge/search`, `GET /api/knowledge/document` (backed by Java `KnowledgeRagService` over `knowledge/*.md`) |
 
