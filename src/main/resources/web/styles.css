@@ -1173,7 +1173,7 @@ input[type="checkbox"].switch:checked::after { transform: translateX(16px); back
 .bank-row .bank-field--grow { flex: 1 1 200px; }
 .bank-help { margin: 0; font-size: 14px; color: var(--muted); min-height: 0; }
 .bank-help--error { color: var(--danger); }
-.bank-actions { display: flex; justify-content: flex-end; }
+.bank-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .bank-set { margin: 0; padding: 0; border: 0; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
 .bank-set > legend { padding: 0; margin-bottom: 8px; font-size: 13px; font-weight: 400; letter-spacing: .01em; color: var(--faint); }
 .bank-link {
@@ -1244,15 +1244,20 @@ input[type="checkbox"].switch:checked::after { transform: translateX(16px); back
 .payee-row__check { display: none; color: var(--brass-text-light); }
 .payee-row__check svg.i { width: 18px; height: 18px; }
 .payee-row:has(input:checked) .payee-row__check { display: inline-flex; }
-.payee-item .icon-btn {
+.payee-row__pick { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; cursor: pointer; }
+.payee-item .icon-btn, .payee-row .icon-btn {
   display: inline-flex; align-items: center; justify-content: center; width: var(--control-height); height: var(--control-height);
   border: 1px solid var(--control-border); border-radius: var(--control-radius); background: #FFFFFF; color: var(--danger); cursor: pointer; flex-shrink: 0;
 }
-.payee-item .icon-btn:hover { background: var(--danger-bg); color: var(--danger); }
-.payee-item .icon-btn svg.i { width: 18px; height: 18px; }
+.payee-item .icon-btn:hover, .payee-row .icon-btn:hover { background: var(--danger-bg); color: var(--danger); }
+.payee-item .icon-btn svg.i, .payee-row .icon-btn svg.i { width: 18px; height: 18px; }
 
 /* Bills: saved billers, two per row */
 .biller-rows { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.biller-group { grid-column: 1 / -1; margin: 8px 0 0; font-size: 13px; color: var(--faint); font-weight: 600; }
+#saved-bills { grid-template-columns: minmax(0, 1fr); }
+#saved-bills:empty { display: none; }
+.saved-bill-row .payee-row__name, .saved-bill-row .payee-row__sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 
 /* Saved payee as a button row (DuitNow step 1) */
 button.payee-row { width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer; }

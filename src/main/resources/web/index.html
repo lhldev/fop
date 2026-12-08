@@ -427,21 +427,15 @@
         <!-- b. Pay a bill -->
         <section class="bank-panel" data-banking-task="bills" hidden aria-labelledby="bank-title-bills">
           <h2 class="bank-title" id="bank-title-bills">Pay a bill</h2>
-          <p class="bank-sub">Pick a biller. Its account number is already saved.</p>
+          <p class="bank-sub">Pick a saved bill or add a new one.</p>
           <form id="bill-form" class="bank-form">
             <div id="bill-scheduled-context" class="bill-scheduled-context" role="status" aria-live="polite" hidden><span>Paying scheduled bill <strong id="bill-scheduled-name"></strong><small id="bill-scheduled-remaining"></small></span><button type="button" id="bill-scheduled-clear" class="bill-scheduled-clear">Clear link</button></div>
             <div id="utility-bill-fields">
               <fieldset class="bank-set">
-                <legend>Biller</legend>
-                <div class="payee-rows biller-rows">
-                  <label class="payee-row"><input type="radio" name="biller" value="TNB" data-account="220012345678" checked><span class="avatar" aria-hidden="true">TNB</span><span class="payee-row__body"><span class="payee-row__name">TNB</span><span class="payee-row__sub">Account 220012345678</span></span><span class="payee-row__check" aria-hidden="true"><svg class="i"><use href="icons.svg#i-check"/></svg></span></label>
-                  <label class="payee-row"><input type="radio" name="biller" value="AIR_SELANGOR" data-account="3000123456"><span class="avatar" aria-hidden="true">AS</span><span class="payee-row__body"><span class="payee-row__name">Air Selangor</span><span class="payee-row__sub">Account 3000123456</span></span><span class="payee-row__check" aria-hidden="true"><svg class="i"><use href="icons.svg#i-check"/></svg></span></label>
-                  <label class="payee-row"><input type="radio" name="biller" value="UNIFI" data-account="1000234567"><span class="avatar" aria-hidden="true">UN</span><span class="payee-row__body"><span class="payee-row__name">Unifi</span><span class="payee-row__sub">Account 1000234567</span></span><span class="payee-row__check" aria-hidden="true"><svg class="i"><use href="icons.svg#i-check"/></svg></span></label>
-                  <label class="payee-row"><input type="radio" name="biller" value="MAXIS" data-account="0123456789"><span class="avatar" aria-hidden="true">MX</span><span class="payee-row__body"><span class="payee-row__name">Maxis</span><span class="payee-row__sub">Account 0123456789</span></span><span class="payee-row__check" aria-hidden="true"><svg class="i"><use href="icons.svg#i-check"/></svg></span></label>
-                  <label class="payee-row"><input type="radio" name="biller" value="CELCOM" data-account="0139876543"><span class="avatar" aria-hidden="true">CE</span><span class="payee-row__body"><span class="payee-row__name">Celcom</span><span class="payee-row__sub">Account 0139876543</span></span><span class="payee-row__check" aria-hidden="true"><svg class="i"><use href="icons.svg#i-check"/></svg></span></label>
-                  <label class="payee-row"><input type="radio" name="biller" value="DIGI" data-account="0164567890"><span class="avatar" aria-hidden="true">DG</span><span class="payee-row__body"><span class="payee-row__name">Digi</span><span class="payee-row__sub">Account 0164567890</span></span><span class="payee-row__check" aria-hidden="true"><svg class="i"><use href="icons.svg#i-check"/></svg></span></label>
-                  <label class="payee-row"><input type="radio" name="biller" value="ASTRO" data-account="1234567890"><span class="avatar" aria-hidden="true">AS</span><span class="payee-row__body"><span class="payee-row__name">Astro</span><span class="payee-row__sub">Account 1234567890</span></span><span class="payee-row__check" aria-hidden="true"><svg class="i"><use href="icons.svg#i-check"/></svg></span></label>
-                </div>
+                <legend>Saved bills</legend>
+                <div id="saved-bills" class="payee-rows biller-rows" aria-label="Saved bills"></div>
+                <p id="saved-bills-empty" class="muted" hidden>No saved bills yet.</p>
+                <button type="button" id="btn-add-bill" class="btn btn--ghost">Add a bill</button>
               </fieldset>
             </div>
             <div class="bank-pair">
@@ -452,6 +446,18 @@
             <label class="checkbox-row"><input type="checkbox" name="allowOverBudget"> Force Override Budget Limit</label>
             <div class="bank-actions"><button type="submit" class="btn btn--brass">Pay bill</button></div>
           </form>
+          <div id="add-bill" hidden>
+            <form id="saved-bill-form" class="bank-form">
+              <fieldset class="bank-set">
+                <legend>Biller</legend>
+                <div id="biller-picker" class="payee-rows biller-rows"></div>
+              </fieldset>
+              <label class="bank-field"><span id="saved-bill-account-label">Account number</span><input name="accountNo" id="saved-bill-account" inputmode="numeric" autocomplete="off" required aria-describedby="saved-bill-hint"></label>
+              <span id="saved-bill-hint" class="bank-help"></span>
+              <label class="bank-field">Nickname (optional) <input name="nickname" maxlength="40" placeholder="Eg. Home electricity"></label>
+              <div class="bank-actions"><button type="button" id="saved-bill-cancel" class="btn btn--ghost">Cancel</button><button type="submit" class="btn btn--brass">Save bill</button></div>
+            </form>
+          </div>
         </section>
 
         <!-- c. DuitNow -->
