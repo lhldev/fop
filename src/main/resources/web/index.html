@@ -6,540 +6,644 @@
 <meta name="site-kind" content="software">
 <meta name="description" content="Track monthly spending, category budgets and account balances in Malaysian ringgit.">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#16233A">
 <title>Campus Ledger · Student finances</title>
 <link rel="icon" type="image/svg+xml" href="campus-ledger.svg">
-<script>
-  // Apply saved/system theme before first paint to avoid a light flash in dark mode.
-  (function () {
-    try {
-      var t = localStorage.getItem("campus-theme");
-      if (t !== "dark" && t !== "light") {
-        t = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-      }
-      document.documentElement.setAttribute("data-theme", t);
-    } catch (_) {}
-  })();
-</script>
 <link rel="stylesheet" href="styles.css">
 </head>
-<body>
+<body data-tab="viz">
 <a class="skip-link" href="#workspaces">Skip to your finances</a>
 
-<!-- ============ Persistent Top Banners ============ -->
-<div id="exception-banner" class="banner banner-error hidden" role="alert">
-  <span class="banner-icon"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></span>
-  <span id="exception-banner-text">No error</span>
-  <button class="banner-close" id="exception-banner-close" title="Dismiss">&times;</button>
-</div>
-
-<header class="app-header">
-  <div class="brand">
-    <img src="campus-ledger.svg" width="40" height="40" alt="">
-    <div class="brand-text">
-      <h1>Campus Ledger</h1>
+<!-- ============ Header: brand, demo chip, four-tab navigation ============ -->
+<header class="appbar">
+  <div class="appbar__brand">Campus Ledger</div>
+  <span id="persona-chip" class="appbar__demo hidden" role="status">
+    <span id="persona-chip-text">Demo</span>
+    <span aria-hidden="true">·</span>
+    <button type="button" id="btn-chip-restore" class="appbar__demo-restore" title="Return to your own ledger">Return to my data</button>
+  </span>
+  <nav class="appbar__navwrap" aria-label="Pages">
+    <div class="appbar__nav" role="tablist" aria-label="Your finances">
+      <button id="tab-btn-viz" class="tab-btn active" data-tab="viz" role="tab" aria-controls="tab-viz" aria-selected="true" type="button">Overview</button>
+      <button id="tab-btn-banking" class="tab-btn" data-tab="banking" role="tab" aria-controls="tab-banking" aria-selected="false" tabindex="-1" type="button">Transfer</button>
+      <button id="tab-btn-history" class="tab-btn" data-tab="history" role="tab" aria-controls="tab-history" aria-selected="false" tabindex="-1" type="button">History</button>
     </div>
-  </div>
-  <nav class="tab-nav" role="tablist" aria-label="Your finances">
-<button id="tab-btn-viz" class="tab-btn active" data-tab="viz" role="tab" aria-controls="tab-viz" aria-selected="true">Ledger</button>
-<button id="tab-btn-ai" class="tab-btn" data-tab="ai" role="tab" aria-controls="tab-ai" aria-selected="false" tabindex="-1">Assistant<span id="assistant-unread-badge" class="unread-badge hidden" aria-label="unread assistant messages">0</span></button>
-<button id="tab-btn-demos" class="tab-btn" data-tab="demos" role="tab" aria-controls="tab-demos" aria-selected="false" tabindex="-1">Demos</button>
-</nav>
-  <div class="header-right">
-    <button id="btn-theme-toggle" class="btn btn-ghost btn-small" aria-label="Toggle dark mode" title="Toggle dark mode"></button>
-  </div>
+    <div class="appbar__more">
+      <button id="btn-more" class="more-btn" type="button" aria-label="More pages" aria-haspopup="menu" aria-expanded="false" aria-controls="more-menu">
+        <svg class="i i-20" aria-hidden="true"><use href="icons.svg#i-dots"/></svg>
+      </button>
+      <div id="more-menu" class="more-menu" role="menu" aria-label="More pages" hidden>
+        <button id="menu-accounts" class="more-menu__item" type="button" role="menuitem" data-tab="accounts">
+          <svg class="i" aria-hidden="true"><use href="icons.svg#i-wallet"/></svg><span>Accounts</span><small>and budgets</small>
+        </button>
+        <button id="menu-insights" class="more-menu__item" type="button" role="menuitem" data-tab="insights">
+          <svg class="i" aria-hidden="true"><use href="icons.svg#i-coin"/></svg><span>Insights</span>
+        </button>
+        <hr class="more-menu__rule">
+        <button id="menu-demos" class="more-menu__item" type="button" role="menuitem" data-tab="demos">
+          <svg class="i" aria-hidden="true"><use href="icons.svg#i-users"/></svg><span>Demos</span><small>personas</small>
+        </button>
+      </div>
+    </div>
+  </nav>
 </header>
 
-<div class="persistence-bar" id="persistence-bar">
-  <span id="persistence-status-text">Persistence: loading…</span>
-  <span id="persona-chip" class="persona-chip hidden" role="status">
-    <span id="persona-chip-text">Demo</span>
-    <button type="button" id="btn-chip-restore" class="btn btn-ghost btn-small" title="Return to your own ledger">Return to my data</button>
-  </span>
-  <button id="btn-reload-data" class="btn btn-ghost btn-small" title="POST /api/system/reload">Reload files</button>
+<!-- ============ Exception banner (class, HTTP status, message) ============ -->
+<div id="exception-banner" class="exc-banner hidden" role="alert">
+  <div class="exc-banner__text"><span id="exception-banner-text">No error</span></div>
+  <button type="button" class="exc-banner__dismiss" id="exception-banner-close" aria-label="Dismiss error" title="Dismiss"><svg class="i" aria-hidden="true"><use href="icons.svg#i-x"/></svg></button>
 </div>
 
 <main id="workspaces" class="app-main" tabindex="-1">
-  <!-- ============ TAB 1: AI Financial Harness ============ -->
-  <section id="tab-ai" class="tab-panel" hidden role="tabpanel" aria-labelledby="tab-btn-ai">
-
-    <div class="ai-layout">
-      <div class="ai-chat-col">
-        <div id="ai-error-panel" class="ai-error-panel hidden" role="alert">
-          <div class="ai-error-head">⚠ AI service error — assistant unavailable</div>
-          <div id="ai-error-panel-body" class="ai-error-body"></div>
+  <!-- ============ Assistant floating window (was Tab 1: AI Financial Harness) ============ -->
+  <section id="assistant-window" class="assistant-window" role="dialog" aria-modal="false" aria-labelledby="assistant-title" hidden>
+    <h1 class="sr-only">Assistant</h1>
+    <header class="assistant-head">
+      <span class="assistant-head__ico" aria-hidden="true"><svg class="i" aria-hidden="true"><use href="icons.svg#i-sparkle"/></svg></span>
+      <h2 id="assistant-title">Assistant</h2>
+      <span id="ai-mode-badge" class="mode-badge mode-unknown" title="AI engine mode"><span class="mode-dot" aria-hidden="true"></span><span class="mode-label">Checking</span></span>
+      <span class="assistant-head__actions">
+        <button type="button" class="assistant-head__btn" id="btn-chat-history" aria-label="Past chats" aria-expanded="false" aria-controls="chat-history-menu" title="Past chats"><svg class="i" aria-hidden="true"><use href="icons.svg#i-chevron-down"/></svg></button>
+        <button type="button" class="assistant-head__btn" id="btn-new-chat" aria-label="New chat" title="New chat"><svg class="i" aria-hidden="true"><use href="icons.svg#i-plus"/></svg></button>
+        <button type="button" class="assistant-head__btn" id="btn-assistant-close" aria-label="Close assistant" title="Close"><svg class="i" aria-hidden="true"><use href="icons.svg#i-x"/></svg></button>
+      </span>
+    </header>
+    <nav class="assistant-views" role="tablist" aria-label="Assistant views">
+      <button type="button" class="view-tab active" id="atab-chat" role="tab" aria-controls="apanel-chat" aria-selected="true">Chat</button>
+      <button type="button" class="view-tab" id="atab-notices" role="tab" aria-controls="apanel-notices" aria-selected="false" tabindex="-1">Notices<span id="notice-count" class="count-badge num" hidden>0</span></button>
+      <button type="button" class="view-tab" id="atab-sources" role="tab" aria-controls="apanel-sources" aria-selected="false" tabindex="-1">Sources<span id="source-count" class="count-badge count-badge--soft num" hidden>0</span></button>
+      <button type="button" class="view-tab" id="atab-tools" role="tab" aria-controls="apanel-tools" aria-selected="false" tabindex="-1">Tools<span id="tool-count" class="count-badge count-badge--soft num" hidden>0</span></button>
+    </nav>
+    <div class="assistant-body">
+      <div class="apanel" id="apanel-chat" role="tabpanel" aria-labelledby="atab-chat">
+    <div id="ai-error-panel" class="ai-error-panel" role="alert" hidden><p class="ai-error-head"><svg class="i" aria-hidden="true"><use href="icons.svg#i-alert-triangle"/></svg><span>Assistant unavailable</span></p><div id="ai-error-panel-body" class="ai-error-body"></div></div>
+        <div id="chat-log" class="chat-log" aria-live="polite">
+          <div id="chat-empty" class="chat-empty">
+            <h2 class="chat-empty__title">What would you like to know?</h2>
+            <p class="chat-empty__sub">Answers use your ledger, the Campus Ledger tools and six Malaysian finance guides.</p>
+            <div class="chat-empty__spacer" aria-hidden="true"></div>
+            <p class="page-suggest-label" id="page-suggest-label"></p>
+            <div class="suggest-grid" id="quick-chips" role="group" aria-label="Suggested questions"></div>
+          </div>
         </div>
-        <div class="card chat-card">
-          <div class="card-head">
-            <h2>Ask about your money</h2>
-            <div class="chat-head-actions">
-              <button type="button" id="btn-new-chat" class="btn btn-ghost btn-small" title="Start a new conversation">New chat</button>
-              <div id="ai-mode-badge" class="mode-badge mode-unknown" title="AI engine mode">● Booting…</div>
-            </div>
-          </div>
-          <div id="chat-log" class="chat-log" aria-live="polite">
-            <div class="chat-welcome">
-              <img src="ledger-bookmark.svg" alt="" width="64" height="64">
-              <p>Ask about PTPTN repayments, tax reliefs or your student budget. Sources appear alongside each answer.</p>
-            </div>
-          </div>
-          <div class="chat-composer">
-          <div class="chip-row" id="quick-chips">
-            <button class="chip" data-prompt="Sync the DuitNow / TNG e-wallet feed via MCP and tell me what changed.">Import simulated DuitNow/TNG feed</button>
-            <button class="chip" data-prompt="Audit my food budget and flag any anomalous expenses above twice the category average.">Audit my food budget &amp; flag anomalies</button>
-            <button class="chip" data-prompt="How does PTPTN repayment work? Search the Malaysian finance knowledge base, explain when repayment starts, and cite the passage you used.">How does PTPTN repayment work?</button>
-            <button class="chip" data-prompt="Am I on track with the 50/30/20 budgeting rule this month? Show category breakdown.">Am I on track with 50/30/20?</button>
-            <button class="chip" data-prompt="Which LHDN lifestyle tax reliefs might apply to a Malaysian student? Cite the local material you use.">Ask about LHDN reliefs</button>
-          </div>
-          <form id="ai-chat-form" class="chat-input-row" autocomplete="off">
-            <label class="sr-only" for="ai-chat-input">Your question</label><input id="ai-chat-input" type="text" placeholder="Ask about budgets, PTPTN or LHDN reliefs" maxlength="500">
-            <button type="submit" class="btn btn-primary" id="ai-chat-send">Send question</button>
+        <div class="composer-dock">
+                <form id="ai-chat-form" class="composer" autocomplete="off">
+            <label class="sr-only" for="ai-chat-input">Your question</label>
+            <textarea id="ai-chat-input" rows="1" maxlength="500" placeholder="Ask about your money"></textarea>
+            <span id="ai-char-count" class="composer__count num hidden" aria-live="polite"></span>
+            <button type="submit" class="composer__send" id="ai-chat-send" aria-label="Send"><svg class="i" aria-hidden="true"><use href="icons.svg#i-arrow-up"/></svg></button>
           </form>
-          <p class="form-hint">Offline questions use the local Malaysian finance library. Feed imports are simulated.</p>
-          </div>
+          <p class="composer-foot"><span>Simulated ledger. Not financial advice.</span></p>
         </div>
       </div>
-
-      <aside class="ai-side-col">
-        <div class="card assistant-inbox-card">
-          <div class="card-head">
-            <h2>Assistant notices</h2>
-            <div class="inbox-actions">
-              <button id="btn-mark-all-read" class="btn btn-ghost btn-small" hidden>Mark all read</button>
-              <button id="btn-assistant-settings" class="btn btn-ghost btn-small" aria-haspopup="true">Reviews</button>
-            </div>
-          </div>
-          <form id="assistant-settings-form" class="assistant-settings hidden" aria-label="Review settings">
-            <label class="checkbox-row"><input type="checkbox" id="pref-weekly"> Weekly review (Mon–Sun)</label>
-            <label class="checkbox-row"><input type="checkbox" id="pref-monthly"> Monthly review (calendar month)</label>
-            <button type="submit" class="btn btn-small btn-primary">Save preferences</button>
-            <span id="assistant-settings-hint" class="form-hint" role="status"></span>
+      <div class="apanel" id="apanel-notices" role="tabpanel" aria-labelledby="atab-notices" hidden>
+        <div class="apanel__inner">
+          <div class="notice-tools"><button type="button" id="btn-assistant-settings" class="pill-btn" aria-expanded="false" aria-controls="assistant-settings-form">Reviews</button></div>
+          <form id="assistant-settings-form" class="review-switches hidden" aria-label="Review settings">
+            <label class="switch-row"><span>Weekly review</span><input type="checkbox" role="switch" class="switch" id="pref-weekly"></label>
+            <label class="switch-row"><span>Monthly review</span><input type="checkbox" role="switch" class="switch" id="pref-monthly"></label>
+            <span id="assistant-settings-hint" class="side-hint muted" role="status"></span>
           </form>
-          <ul id="assistant-inbox" class="assistant-inbox" aria-live="polite" aria-label="Assistant messages">
-            <li class="inbox-empty">No notices yet — budget alerts and reviews appear here.</li>
+          <div id="preview-slot"></div>
+          <ul id="assistant-inbox" class="notice-list" aria-live="polite" aria-label="Assistant messages">
+            <li class="side-empty">No notices. Budgets and unusual spending show up here.</li>
+          </ul>
+          <div class="side-foot"><button type="button" id="btn-mark-all-read" class="link-btn" hidden>Mark all read</button></div>
+        </div>
+      </div>
+      <div class="apanel" id="apanel-sources" role="tabpanel" aria-labelledby="atab-sources" hidden>
+        <div class="apanel__inner">
+          <ol id="knowledge-citations" class="citation-list">
+            <li class="side-empty">Sources appear after an answer that cites the guides.</li>
+          </ol>
+        </div>
+      </div>
+      <div class="apanel" id="apanel-tools" role="tabpanel" aria-labelledby="atab-tools" hidden>
+        <div class="apanel__inner">
+          <ul id="mcp-activity" class="tool-list">
+            <li class="side-empty">No tools used yet.</li>
           </ul>
         </div>
+      </div>
+    </div>
+    <div id="chat-history-menu" class="chat-history-menu" role="menu" aria-label="Past chats" hidden></div>
+  </section>
+  <!-- ============ TAB: Ledger (Overview) ============ -->
+  <div id="save-feedback" class="save-feedback hidden" role="status"></div>
+  <div id="assistant-notice" class="assistant-notice hidden" role="status" aria-label="Assistant alert"></div>
 
-        <div class="card side-card">
-          <div class="card-head"><h2>Cited Knowledge Sources</h2></div>
-          <ul id="knowledge-citations" class="citation-list">
-            <li class="citation-empty">No citations yet — ask the AI a question.</li>
-          </ul>
-        </div>
+  <section id="tab-viz" class="tab-panel active" role="tabpanel" aria-labelledby="overview-page-title">
+    <h1 class="sr-only" id="overview-page-title" tabindex="-1">Overview</h1>
 
-        <div class="card side-card">
-          <div class="card-head"><h2>MCP Tool Activity</h2></div>
-          <ul id="mcp-activity" class="mcp-list">
-            <li class="mcp-empty">No tool calls yet.</li>
-          </ul>
+    <div class="hero">
+      <div class="header-grid">
+        <section class="header-panel nw-panel" aria-label="Net worth summary">
+          <div class="nw-panel__head">
+            <span class="nw-eyebrow">Net worth</span>
+            <span class="nw-asof" id="nw-asof"></span>
+          </div>
+          <div class="nw-figure num" id="nw-figure" aria-live="polite"><span class="nw-whole">Loading…</span></div>
+          <div class="comp-bar" id="comp-bar" role="img" aria-label="Balance split by account type"></div>
+          <div class="comp-legend" id="comp-legend"></div>
+        </section>
+
+        <section class="header-panel flow-panel" aria-label="Cash flow for the selected month">
+          <div class="month-switch">
+            <button type="button" class="month-switch__btn" id="btn-month-prev" aria-label="Previous month"><svg class="i" aria-hidden="true"><use href="icons.svg#i-chevron-left"/></svg></button>
+            <h2 class="month-switch__label" id="month-title" aria-live="polite"></h2>
+            <button type="button" class="month-switch__btn" id="btn-month-next" aria-label="Next month"><svg class="i" aria-hidden="true"><use href="icons.svg#i-chevron-right"/></svg></button>
+          </div>
+          <input id="ledger-month" type="month" required hidden aria-hidden="true" tabindex="-1">
+          <div class="flow-row">
+            <div class="flow-row__top"><span class="flow-row__name">In</span><span class="flow-row__val flow-row__val--in num" id="stat-income">…</span></div>
+            <div class="flow-track" aria-hidden="true"><div class="flow-fill flow-fill--in" id="flow-in-bar"></div></div>
+          </div>
+          <div class="flow-row">
+            <div class="flow-row__top"><span class="flow-row__name">Out</span><span class="flow-row__val flow-row__val--out num" id="stat-expense" aria-live="polite">Loading…</span></div>
+            <div class="flow-track" aria-hidden="true"><div class="flow-fill flow-fill--out" id="flow-out-bar"></div></div>
+          </div>
+          <button type="button" id="btn-add-expense" class="header-add-btn"><svg class="i" aria-hidden="true"><use href="icons.svg#i-plus"/></svg>Add expense</button>
+          <button type="button" class="flagged-link hidden" id="flagged-entry"></button>
+        </section>
+      </div>
+    </div>
+
+    <div class="ledger-main">
+      <!-- Your accounts -->
+      <section aria-labelledby="accounts-heading">
+        <div class="section-head">
+          <h2 id="accounts-heading" class="h2">Your accounts</h2>
+          <button type="button" id="btn-goto-accounts" class="section-link">Accounts &rsaquo;</button>
         </div>
+        <div id="accounts-grid" class="accounts-grid"></div>
+        <div id="first-account" class="empty-box hidden"><h3 class="h3">Start with what you have.</h3><p class="muted">Add a wallet or bank account to begin your ledger.</p><button type="button" id="btn-first-account" class="btn btn--ink">Add your first account</button></div>
+      </section>
+
+      <!-- Recent transactions and budgets -->
+      <div class="lower-grid">
+        <section class="panel" aria-labelledby="recent-heading">
+          <div class="panel-head">
+            <h2 id="recent-heading" class="h2">Recent transactions</h2>
+            <button type="button" class="section-link" id="btn-goto-history">History &rsaquo;</button>
+          </div>
+          <div id="recent-list"><p class="muted">Loading…</p></div>
+        </section>
+
+        <section class="panel" aria-labelledby="budgets-heading">
+          <div class="panel-head">
+            <h2 id="budgets-heading" class="h2">Budgets</h2>
+            <span class="muted num" id="budgets-days-left"></span>
+          </div>
+          <div id="spending-error" class="notice-bar hidden" role="status"><span>Spending unavailable</span> <button id="retry-spending" class="btn btn--ghost" type="button">Retry</button></div>
+          <div id="gauges" class="budget-stack"></div>
+          <div class="budget-quiet">
+            <span id="budget-quiet-slot"></span>
+            <button id="btn-budget-shortcut" class="section-link" type="button">Edit budgets &rsaquo;</button>
+          </div>
+        </section>
+      </div>
+
+      </section>
+    </div>
+  </section>
+
+  <!-- ============ PAGE: History (server-side search, filter, sort) ============ -->
+  <section id="tab-history" class="tab-panel" hidden role="tabpanel" aria-labelledby="history-page-title">
+    <div class="page-content">
+      <!-- All transactions: server-side search, filter, sort -->
+      <div class="page-head">
+        <div class="page-head__text">
+          <h1 class="page-title" id="history-page-title" tabindex="-1">History</h1>
+          <p class="page-sub">Every entry, searched, filtered and sorted by the server.</p>
+        </div>
+        <div class="month-switch month-switch--light" aria-label="Ledger month">
+          <button type="button" class="month-switch__btn" id="history-month-prev" aria-label="Previous month"><svg class="i" aria-hidden="true"><use href="icons.svg#i-chevron-left"/></svg></button>
+          <span class="month-switch__label" id="history-month-title"></span>
+          <button type="button" class="month-switch__btn" id="history-month-next" aria-label="Next month"><svg class="i" aria-hidden="true"><use href="icons.svg#i-chevron-right"/></svg></button>
+        </div>
+      </div>
+      <section id="all-transactions" class="panel" aria-labelledby="all-tx-heading">
+        <div class="panel-head">
+          <h2 id="all-tx-heading" class="h2">All entries</h2>
+          <button class="btn btn--ghost" id="btn-add-tx" type="button">Add income or transfer</button>
+        </div>
+        <div class="tx-toolbar">
+          <div class="search-box">
+            <svg class="i" aria-hidden="true"><use href="icons.svg#i-search"/></svg>
+            <label class="sr-only" for="tx-filter-q">Search transactions</label>
+            <input id="tx-filter-q" form="tx-filter-form" type="search" placeholder="Search description">
+          </div>
+          <button type="submit" form="tx-filter-form" class="btn btn--ink">Search</button>
+        </div>
+        <details id="ledger-filters" class="ledger-filters"><summary>Filter and sort</summary>
+          <form id="tx-filter-form" class="filter-form">
+            <label>Account <select id="tx-filter-account"><option value="">All</option></select></label>
+            <label>Category <select id="tx-filter-category"><option value="">All</option></select></label>
+            <label>Type <select id="tx-filter-type"><option value="">All</option><option value="EXPENSE">Expense</option><option value="INCOME">Income</option><option value="TRANSFER">Transfer</option></select></label>
+            <label>Sort by <select id="tx-sort-by"><option value="date">Date</option><option value="amount">Amount</option></select></label>
+            <label>Order <select id="tx-order"><option value="desc">Newest or largest first</option><option value="asc">Oldest or smallest first</option></select></label>
+            <button type="submit" class="btn btn--ink">Apply filters</button>
+          </form>
+        </details>
+        <p class="server-note">Filtered and sorted by the server.</p>
+        <div class="table-wrap">
+          <table class="tx-table">
+            <thead><tr><th>Date</th><th>Description</th><th>Category</th><th>Account</th><th class="amount-heading">Amount</th><th class="col-act"><span class="sr-only">Actions</span></th></tr></thead>
+            <tbody id="transactions-tbody"><tr><td colspan="6" class="empty-cell">Loading…</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+
+    </div>
+  </section>
+
+  <!-- ============ PAGE: Accounts & budgets management ============ -->
+  <section id="tab-accounts" class="tab-panel" hidden aria-labelledby="accounts-page-title">
+    <div class="page-content">
+      <!-- Management: accounts and budgets -->
+      <div class="page-head">
+        <h1 class="page-title" id="accounts-page-title" tabindex="-1">Accounts</h1>
+        <p class="page-sub">Open or close accounts and set monthly budgets.</p>
+      </div>
+      <section id="ledger-controls" aria-label="Accounts and budgets">
+        <div class="ledger-layout">
+          <div class="panel">
+            <div class="panel-head">
+              <h2 class="h2">Accounts</h2>
+              <button type="button" id="btn-add-account" class="section-link">+ New account</button>
+            </div>
+            <div id="accounts-list" class="table-wrap">
+              <table class="data-table" id="accounts-table">
+                <thead><tr><th>ID</th><th>Type</th><th>Name</th><th>Balance (RM)</th><th></th></tr></thead>
+                <tbody id="accounts-tbody"><tr><td colspan="5" class="empty-cell">Loading…</td></tr></tbody>
+              </table>
+            </div>
+
+            <form id="account-form" class="crud-form hidden" data-mode="create">
+              <h3 id="account-form-title">Add Account</h3>
+              <div class="form-grid">
+                <label>ID <input name="id" required pattern="[A-Za-z0-9_-]+" placeholder="A004"></label>
+                <label>Type
+                  <select name="type">
+                    <option value="SAVINGS">Savings Account</option>
+                    <option value="STUDENT_EWALLET">Student e-Wallet (TNG)</option>
+                    <option value="STABLECOIN">Stablecoin Account (USDT)</option>
+                  </select>
+                </label>
+                <label>Name <input name="name" required placeholder="Maybank Savings"></label>
+                <label>Opening Balance (RM) <input name="balance" type="number" step="0.01" min="0" required placeholder="500.00"></label>
+                <label class="extra-field-label">Extra <input name="extra" placeholder="min-balance / note"></label>
+              </div>
+              <div class="form-actions">
+                <button type="button" class="btn btn--ghost" id="account-form-cancel">Cancel</button>
+                <button type="submit" class="btn btn--ink">Save Account</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <h2 class="h2" id="budget-management-title" tabindex="-1">Budgets</h2>
+              <button class="btn btn--ink" id="btn-add-budget" type="button">+ Add Budget</button>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead><tr><th>ID</th><th>Category</th><th>Limit RM</th><th>Alert %</th><th>Month</th><th></th></tr></thead>
+                <tbody id="budgets-tbody"><tr><td colspan="6" class="empty-cell">Loading…</td></tr></tbody>
+              </table>
+            </div>
+
+            <form id="budget-form" class="crud-form hidden" data-mode="create" data-edit-id="">
+              <h3 id="budget-form-title">Add Budget</h3>
+              <div class="form-grid">
+                <label>ID <input name="id" required placeholder="B005" id="budget-form-id"></label>
+                <label>Category <input name="category" required placeholder="Food"></label>
+                <label>Monthly Limit (RM) <input name="monthlyLimit" type="number" step="0.01" min="0.01" required placeholder="400.00"></label>
+                <label>Alert Threshold (%) <input name="alertThresholdPct" type="number" step="1" min="1" max="100" required placeholder="80"></label>
+                <label>Month (YYYY-MM) <input name="month" required pattern="\d{4}-\d{2}" placeholder="2026-12"></label>
+              </div>
+              <div class="form-actions">
+                <button type="button" class="btn btn--ghost" id="budget-form-cancel">Cancel</button>
+                <button type="submit" class="btn btn--ink">Save Budget</button>
+              </div>
+            </form>
+          </div>
+        </div>
+    </div>
+  </section>
+
+  <!-- ============ PAGE: Insights (charts) ============ -->
+  <section id="tab-insights" class="tab-panel" hidden aria-labelledby="insights-page-title">
+    <div class="page-content">
+      <!-- Insights: category spend, cash flow, account distribution (budget gauges sit in the Budgets panel) -->
+      <div class="page-head">
+        <h1 class="page-title" id="insights-page-title" tabindex="-1">Insights</h1>
+        <p class="page-sub">Where your money goes, month by month.</p>
+      </div>
+      <section id="spending-details" aria-labelledby="insights-page-title">
+        <div class="insights-grid">
+          <div class="panel chart-card">
+            <h3 class="h3">Spending by category</h3>
+            <svg id="chart-category" class="chart-svg" viewBox="0 0 400 230" role="img" aria-label="Category spending bar chart"></svg>
+            <ul id="chart-category-legend" class="chart-legend"></ul>
+          </div>
+          <div class="panel chart-card">
+            <h3 class="h3">Cash flow by month</h3>
+            <svg id="chart-cashflow" class="chart-svg" viewBox="0 0 400 230" role="img" aria-label="Monthly income versus expense chart"></svg>
+            <ul id="chart-cashflow-legend" class="chart-legend"></ul>
+          </div>
+          <div class="panel chart-card chart-card--wide">
+            <h3 class="h3">Where your money is</h3>
+            <svg id="chart-accounts" class="chart-svg" viewBox="0 0 800 28" role="img" aria-label="Account balance distribution by type"></svg>
+            <ul id="chart-accounts-legend" class="chart-legend chart-legend--rows"></ul>
+          </div>
+        </div>
+      </section>
+
+    </div>
+  </section>
+
+  <!-- ============ PAGE: Transfer (banking tasks) ============ -->
+  <section id="tab-banking" class="tab-panel" hidden role="tabpanel" aria-labelledby="banking-page-title">
+    <div class="page-head">
+      <h1 class="page-title" id="banking-page-title" tabindex="-1">Transfer</h1>
+      <p class="page-sub">Send, pay bills, deposit, loans and statements.</p>
+    </div>
+    <div class="bank-layout" id="banking-card">
+      <nav class="bank-nav" id="bank-nav" aria-label="Banking tasks">
+        <button type="button" class="bank-nav__btn" data-task="cash" title="Deposit / withdraw" aria-label="Deposit / withdraw"><svg class="i" aria-hidden="true"><use href="icons.svg#i-cash"/></svg><span>Deposit/withdraw</span></button>
+        <button type="button" class="bank-nav__btn" data-task="bills"><svg class="i" aria-hidden="true"><use href="icons.svg#i-receipt"/></svg><span>Pay a bill</span></button>
+        <button type="button" class="bank-nav__btn" data-task="duitnow"><svg class="i" aria-hidden="true"><use href="icons.svg#i-send"/></svg><span>DuitNow</span></button>
+        <button type="button" class="bank-nav__btn" data-task="payees"><svg class="i" aria-hidden="true"><use href="icons.svg#i-users"/></svg><span>Payees</span></button>
+        <button type="button" class="bank-nav__btn" data-task="loans"><svg class="i" aria-hidden="true"><use href="icons.svg#i-building-bank"/></svg><span>Loans</span></button>
+        <button type="button" class="bank-nav__btn" data-task="statement"><svg class="i" aria-hidden="true"><use href="icons.svg#i-file-text"/></svg><span>Statement</span></button>
+        <hr class="bank-nav__rule">
+        <button type="button" class="bank-nav__btn" data-task="officer"><svg class="i" aria-hidden="true"><use href="icons.svg#i-lock"/></svg><span>Bank officer</span></button>
+      </nav>
+
+      <!-- Single source of truth for the open task; the task list above drives it. Kept operable for assistive tech and tests. -->
+      <select id="banking-task" class="bank-task-select" aria-label="Banking task" tabindex="-1" aria-hidden="true">
+        <option value="cash">Deposit / withdraw</option>
+        <option value="bills">Pay a bill</option>
+        <option value="payees">Payees</option>
+        <option value="duitnow" selected>DuitNow</option>
+        <option value="loans">Loans</option>
+        <option value="officer">Bank officer</option>
+        <option value="statement">Statement</option>
+      </select>
+
+      <div class="bank-main">
+        <!-- a. Deposit / withdraw -->
+        <section class="bank-panel" data-banking-task="cash" hidden aria-labelledby="bank-title-cash">
+          <h2 class="bank-title" id="bank-title-cash">Deposit / withdraw</h2>
+          <p class="bank-sub">Move cash in or out of one account. Simulated, no real money moves.</p>
+          <form id="cash-form" class="bank-form">
+            <div class="seg" role="radiogroup" aria-label="Action">
+              <label class="seg__opt"><input type="radio" name="action" value="deposit" checked><span>Deposit</span></label>
+              <label class="seg__opt"><input type="radio" name="action" value="withdraw"><span>Withdraw</span></label>
+            </div>
+            <label class="bank-field">Account <select name="accountId" class="account-select"><option value="">(no accounts)</option></select></label>
+            <div class="bank-pair">
+              <label class="bank-field">Amount <span class="field-prefix"><span aria-hidden="true">RM</span><input name="amount" class="amount-input" type="number" step="0.01" min="0.01" required placeholder="50.00"></span></label>
+              <label class="bank-field">Note <input name="description" placeholder="ATM cash / reload"></label>
+            </div>
+            <label class="checkbox-row"><input type="checkbox" name="allowOverBudget"> Force Override Budget Limit</label>
+            <div class="bank-actions"><button type="submit" class="btn btn--brass" id="cash-submit">Deposit</button></div>
+          </form>
+        </section>
+
+        <!-- b. Pay a bill -->
+        <section class="bank-panel" data-banking-task="bills" hidden aria-labelledby="bank-title-bills">
+          <h2 class="bank-title" id="bank-title-bills">Pay a bill</h2>
+          <p class="bank-sub">Pay one of seven billers from an account.</p>
+          <form id="bill-form" class="bank-form">
+            <div class="bank-pair">
+              <label class="bank-field">Biller
+                <select name="biller">
+                  <option value="TNB">TNB</option>
+                  <option value="AIR_SELANGOR">Air Selangor</option>
+                  <option value="UNIFI">Unifi</option>
+                  <option value="MAXIS">Maxis</option>
+                  <option value="CELCOM">Celcom</option>
+                  <option value="DIGI">Digi</option>
+                  <option value="ASTRO">Astro</option>
+                </select>
+              </label>
+              <label class="bank-field">Bill account number <input name="billAccountNo" pattern="[0-9]{6,20}" inputmode="numeric" required placeholder="1234567890"></label>
+            </div>
+            <div class="bank-pair">
+              <label class="bank-field">Amount <span class="field-prefix"><span aria-hidden="true">RM</span><input name="amount" class="amount-input" type="number" step="0.01" min="0.01" required placeholder="85.40"></span></label>
+              <label class="bank-field">Pay from <select name="accountId" class="account-select"><option value="">(no accounts)</option></select></label>
+            </div>
+            <label class="checkbox-row"><input type="checkbox" name="allowOverBudget"> Force Override Budget Limit</label>
+            <div class="bank-actions"><button type="submit" class="btn btn--brass">Pay bill</button></div>
+          </form>
+        </section>
+
+        <!-- c. DuitNow -->
+        <section class="bank-panel" data-banking-task="duitnow" aria-labelledby="bank-title-duitnow">
+          <h2 class="bank-title" id="bank-title-duitnow">DuitNow transfer</h2>
+          <p class="bank-sub">Send to a mobile number or account. Simulated, no real money moves.</p>
+          <form id="duitnow-form" class="bank-form">
+            <fieldset class="bank-set">
+              <legend>From</legend>
+              <div class="from-cards" id="duitnow-from"><p class="muted">Loading accounts…</p></div>
+            </fieldset>
+            <fieldset class="bank-set">
+              <legend>To</legend>
+              <div class="payee-rows" id="duitnow-payees"><p class="muted">Loading payees…</p></div>
+              <button type="button" class="bank-link" data-goto="payees"><svg class="i" aria-hidden="true"><use href="icons.svg#i-plus"/></svg>Add payee</button>
+            </fieldset>
+            <div class="bank-pair">
+              <label class="bank-field">Amount <span class="field-prefix"><span aria-hidden="true">RM</span><input name="amount" id="duitnow-amount" class="amount-input" type="number" step="0.01" min="0.01" required placeholder="25.00"></span></label>
+              <label class="bank-field">Note <input name="description" placeholder="Lunch split"></label>
+            </div>
+            <label class="checkbox-row"><input type="checkbox" name="allowOverBudget"> Force Override Budget Limit</label>
+            <div class="bank-actions"><button type="submit" class="btn btn--brass" id="duitnow-submit"><svg class="i" aria-hidden="true"><use href="icons.svg#i-send"/></svg><span id="duitnow-submit-label">Send DuitNow</span></button></div>
+          </form>
+        </section>
+
+        <!-- d. Payees -->
+        <section class="bank-panel" data-banking-task="payees" hidden aria-labelledby="bank-title-payees">
+          <h2 class="bank-title" id="bank-title-payees">Payees</h2>
+          <p class="bank-sub">Payees can be added and deleted, not edited.</p>
+          <ul class="payee-list" id="payees-list"><li class="muted">Loading…</li></ul>
+          <form id="payee-form" class="bank-form bank-form--ruled">
+            <div class="bank-pair">
+              <label class="bank-field">Name <input name="name" required placeholder="Ali Ahmad"></label>
+              <label class="bank-field">Type
+                <select name="proxyType">
+                  <option value="MOBILE">Mobile</option>
+                  <option value="NRIC">NRIC</option>
+                  <option value="ACCOUNT">Account</option>
+                </select>
+              </label>
+            </div>
+            <div class="bank-pair">
+              <label class="bank-field">Number <input name="proxyValue" required inputmode="numeric" placeholder="0123456789"></label>
+              <label class="bank-field">Bank <input name="bankName" required placeholder="Maybank"></label>
+            </div>
+            <div class="bank-actions"><button type="submit" class="btn btn--brass">Save payee</button></div>
+          </form>
+        </section>
+
+        <!-- e. Loans -->
+        <section class="bank-panel" data-banking-task="loans" hidden aria-labelledby="bank-title-loans">
+          <h2 class="bank-title" id="bank-title-loans">Apply for a loan</h2>
+          <p class="bank-sub">The bank officer approves or rejects each application.</p>
+          <form id="loan-form" class="bank-form">
+            <div class="bank-pair">
+              <label class="bank-field">Account <select name="accountId" class="account-select"><option value="">(no accounts)</option></select></label>
+              <label class="bank-field">Loan type
+                <select name="loanType">
+                  <option value="PERSONAL">Personal 6.50%</option>
+                  <option value="STUDY">Study 1.00%</option>
+                  <option value="CAR">Car 3.20%</option>
+                </select>
+              </label>
+            </div>
+            <div class="bank-pair">
+              <label class="bank-field">Principal <span class="field-prefix"><span aria-hidden="true">RM</span><input name="principal" class="amount-input" type="number" step="0.01" min="0.01" required placeholder="5000.00"></span><span class="bank-help">RM 500 to RM 100,000</span></label>
+              <label class="bank-field">Term in months <input name="termMonths" type="number" step="1" min="1" required placeholder="24"><span class="bank-help">6 to 120</span></label>
+            </div>
+            <div class="bank-actions"><button type="submit" class="btn btn--brass">Apply</button></div>
+          </form>
+          <h3 class="bank-subtitle">Pay instalment</h3>
+          <form id="loan-pay-form" class="bank-form">
+            <div class="bank-pair">
+              <label class="bank-field">Loan <select name="loanId" id="loan-pay-select"><option value="">(no active loans)</option></select></label>
+              <label class="bank-field">Amount <span class="field-prefix"><span aria-hidden="true">RM</span><input name="amount" id="loan-pay-amount" class="amount-input" type="number" step="0.01" min="0.01" required placeholder="127.50"></span></label>
+            </div>
+            <div class="bank-actions"><button type="submit" class="btn btn--brass">Pay</button></div>
+          </form>
+        </section>
+
+        <!-- f. Bank officer -->
+        <section class="bank-panel" data-banking-task="officer" hidden aria-labelledby="bank-title-officer">
+          <h2 class="bank-title" id="bank-title-officer">Bank officer</h2>
+          <p class="bank-sub">Approve or reject loans and credit monthly interest. Needs the officer token printed at server start.</p>
+          <div class="bank-form">
+            <div class="bank-row">
+              <label class="bank-field bank-field--grow">Officer token <input id="officer-token" type="password" autocomplete="off" placeholder="Officer token"></label>
+              <button type="button" class="btn btn--ink" id="officer-unlock">Unlock</button>
+            </div>
+            <p id="officer-help" class="bank-help bank-help--error" role="alert" hidden>Wrong token</p>
+          </div>
+          <form id="interest-form" class="bank-form bank-form--ruled" hidden>
+            <div class="bank-row">
+              <label class="bank-field bank-field--grow">Month <input name="month" type="month" required></label>
+              <button type="submit" class="btn btn--brass">Run monthly interest</button>
+            </div>
+            <p id="interest-result" class="bank-help"></p>
+          </form>
+        </section>
+
+        <!-- g. Statement -->
+        <section class="bank-panel" data-banking-task="statement" hidden aria-labelledby="bank-title-statement">
+          <h2 class="bank-title" id="bank-title-statement">Statement</h2>
+          <p class="bank-sub">One account, one month, as the bank recorded it.</p>
+          <form id="statement-form" class="bank-form">
+            <div class="bank-row">
+              <label class="bank-field bank-field--grow">Account <select name="accountId" class="account-select"><option value="">(no accounts)</option></select></label>
+              <label class="bank-field">Month <input name="month" type="month" required></label>
+              <button type="submit" class="btn btn--brass">Show</button>
+            </div>
+          </form>
+          <div id="statement-result"></div>
+        </section>
+      </div>
+
+      <aside class="bank-loans" aria-labelledby="bank-loans-title">
+        <h2 class="bank-loans__title" id="bank-loans-title">Loans</h2>
+        <div class="loan-list" id="loans-list"><p class="muted">Loading…</p></div>
+        <button type="button" class="bank-link" data-goto="loans"><svg class="i" aria-hidden="true"><use href="icons.svg#i-plus"/></svg>Apply for a loan</button>
       </aside>
     </div>
   </section>
 
-  <!-- ============ TAB 2: Visualizer & Ledger Dashboard ============ -->
-  <section id="tab-viz" class="tab-panel active" role="tabpanel" aria-labelledby="tab-btn-viz">
-
-<div class="month-heading">
-  <div class="month-period"><h2 id="month-title"></h2><label class="month-picker">Viewing <input id="ledger-month" type="month" required></label></div>
-  <div class="month-overview">
-    <div class="month-spending"><span>Spent this month</span><strong id="stat-expense" aria-live="polite">Loading…</strong></div>
-    <button id="btn-add-expense" class="btn btn-primary">Add expense</button>
+<!-- ============ TAB 3: DEMOS (personas + director) ============ -->
+<section id="tab-demos" class="tab-panel" hidden aria-labelledby="demos-page-title">
+  <div class="page-head">
+    <h1 class="page-title" id="demos-page-title" tabindex="-1">Demos</h1>
+    <p class="page-sub">Load a simulated persona, then direct live events into its ledger.</p>
   </div>
-  <picture class="month-illustration">
-    <source media="(max-width: 767px)" srcset="ledger-receipt.svg" width="48" height="48">
-    <img src="month-ledger.svg" alt="" width="160" height="96">
-  </picture>
-</div>
-<div id="save-feedback" class="save-feedback hidden" role="status"></div>
-<div id="assistant-notice" class="assistant-notice hidden" role="status" aria-label="Assistant alert"></div>
-<div id="first-account" class="empty-state hidden"><h3>Start with what you have.</h3><p>Add a wallet or bank account to begin your ledger.</p><button id="btn-first-account" class="btn btn-primary">Add your first account</button></div>
-<div class="campus-layout"><div class="recent-column">    <div class="card ledger-card">
-      <div class="card-head">
-        <h2>Recent transactions</h2>
-        <button class="btn btn-small btn-ghost" id="btn-add-tx">Other transaction</button>
+  <div class="demos-page">
+
+    <!-- STEP 1: persona picker, its own panel -->
+    <section class="demo-panel" id="demos-card" aria-labelledby="demo-step1-title">
+      <div class="demo-step-head">
+        <span class="step-badge" aria-hidden="true">1</span>
+        <h2 class="demo-step-title" id="demo-step1-title">Choose a persona</h2>
       </div>
-
-      <div class="transaction-search">
-        <label class="sr-only" for="tx-filter-q">Search transactions</label>
-        <input id="tx-filter-q" form="tx-filter-form" type="search" placeholder="Search transactions">
-        <button type="submit" form="tx-filter-form" class="btn btn-ghost">Search</button>
-      </div>
-      <details id="ledger-filters" class="ledger-filters"><summary>Filter and sort</summary>
-      <form id="tx-filter-form" class="filter-form">
-        <label>Account <select id="tx-filter-account"><option value="">All</option></select></label>
-        <label>Category <select id="tx-filter-category"><option value="">All</option></select></label>
-        <label>Type <select id="tx-filter-type"><option value="">All</option><option value="EXPENSE">Expense</option><option value="INCOME">Income</option><option value="TRANSFER">Transfer</option></select></label>
-        <label>Sort by <select id="tx-sort-by"><option value="date">Date</option><option value="amount">Amount</option></select></label>
-        <label>Order <select id="tx-order"><option value="desc">Desc</option><option value="asc">Asc</option></select></label>
-        <button type="submit" class="btn btn-small btn-ghost">Apply filters</button>
-      </form>
-
-      </details>
-      <div class="table-wrap">
-        <table class="data-table">
-          <thead><tr><th>Date</th><th>Entry</th><th class="amount-heading">Amount</th></tr></thead>
-          <tbody id="transactions-tbody"><tr><td colspan="3" class="empty-cell">Loading…</td></tr></tbody>
-        </table>
-      </div>
-
-
-    </div>
-</div><aside class="budget-column"><div class="card-head"><h2>This month’s budgets</h2><button id="btn-budget-shortcut" class="btn btn-ghost btn-small">Manage budgets</button></div><div id="spending-error" class="hidden" role="status">Spending unavailable <button id="retry-spending" class="btn btn-ghost">Retry</button></div><div id="gauges" class="gauge-grid"></div></aside></div>
-<details id="spending-details" class="spending-details"><summary>Spending details</summary>    <div class="stats-row" id="stats-row">
-      <div class="stat-card"><span class="stat-label">Net Worth (all accounts)</span><span class="stat-value" id="stat-net-worth">RM 0.00</span></div>
-      <div class="stat-card"><span class="stat-label">Income (this month)</span><span class="stat-value pos" id="stat-income">RM 0.00</span></div>
-      <div class="stat-card"><span class="stat-label">Flagged Anomalies</span><span class="stat-value" id="stat-anomalies">0</span></div>
-    </div>
-
-    <div class="charts-grid">
-      <div class="card chart-card">
-        <div class="card-head"><h2>Category spending (RM)</h2></div>
-        <svg id="chart-category" viewBox="0 0 340 220" role="img" aria-label="Category spending bar chart"></svg>
-        <ul id="chart-category-legend" class="chart-legend"></ul>
-      </div>
-      <div class="card chart-card">
-        <div class="card-head"><h2>Monthly income and expenses (RM)</h2></div>
-        <svg id="chart-cashflow" viewBox="0 0 340 220" role="img" aria-label="Monthly income versus expense chart"></svg>
-        <ul id="chart-cashflow-legend" class="chart-legend"></ul>
-      </div>
-
-      <div class="card chart-card">
-        <div class="card-head"><h2>Balances by account type (RM)</h2></div>
-        <svg id="chart-accounts" viewBox="0 0 340 220" role="img" aria-label="Account balance distribution donut"></svg>
-        <ul id="chart-accounts-legend" class="chart-legend"></ul>
-      </div>
-    </div>
-
-</details>
-<section id="ledger-controls" aria-label="Accounts and budgets">    <div class="ledger-layout">
-
-      <div class="card ledger-card">
-        <div class="card-head">
-          <h2>Accounts</h2>
-          <button class="btn btn-small btn-primary" id="btn-add-account">+ Add Account</button>
-        </div>
-        <div id="accounts-list" class="table-wrap">
-          <table class="data-table" id="accounts-table">
-            <thead><tr><th>ID</th><th>Type</th><th>Name</th><th>Balance (RM)</th><th></th></tr></thead>
-            <tbody id="accounts-tbody"><tr><td colspan="5" class="empty-cell">Loading…</td></tr></tbody>
-          </table>
-        </div>
-
-        <form id="account-form" class="crud-form hidden" data-mode="create">
-          <h3 id="account-form-title">Add Account</h3>
-          <div class="form-grid">
-            <label>ID <input name="id" required pattern="[A-Za-z0-9_-]+" placeholder="A004"></label>
-            <label>Type
-              <select name="type">
-                <option value="SAVINGS">Savings Account</option>
-                <option value="STUDENT_EWALLET">Student e-Wallet (TNG)</option>
-                <option value="STABLECOIN">Stablecoin Account (USDT)</option>
-              </select>
-            </label>
-            <label>Name <input name="name" required placeholder="Maybank Savings"></label>
-            <label>Opening Balance (RM) <input name="balance" type="number" step="0.01" min="0" required placeholder="500.00"></label>
-            <label class="extra-field-label">Extra <input name="extra" placeholder="min-balance / note"></label>
-          </div>
-          <div class="form-actions">
-            <button type="submit" class="btn btn-primary">Save Account</button>
-            <button type="button" class="btn btn-ghost" id="account-form-cancel">Cancel</button>
-          </div>
-        </form>
-      </div>
-
-      <div class="card ledger-card">
-        <div class="card-head">
-          <h2 id="budget-management-title" tabindex="-1">Budgets</h2>
-          <button class="btn btn-small btn-primary" id="btn-add-budget">+ Add Budget</button>
-        </div>
-        <div class="table-wrap">
-          <table class="data-table">
-            <thead><tr><th>ID</th><th>Category</th><th>Limit RM</th><th>Alert %</th><th>Month</th><th></th></tr></thead>
-            <tbody id="budgets-tbody"><tr><td colspan="6" class="empty-cell">Loading…</td></tr></tbody>
-          </table>
-        </div>
-
-        <form id="budget-form" class="crud-form hidden" data-mode="create" data-edit-id="">
-          <h3 id="budget-form-title">Add Budget</h3>
-          <div class="form-grid">
-            <label>ID <input name="id" required placeholder="B005" id="budget-form-id"></label>
-            <label>Category <input name="category" required placeholder="Food"></label>
-            <label>Monthly Limit (RM) <input name="monthlyLimit" type="number" step="0.01" min="0.01" required placeholder="400.00"></label>
-            <label>Alert Threshold (%) <input name="alertThresholdPct" type="number" step="1" min="1" max="100" required placeholder="80"></label>
-            <label>Month (YYYY-MM) <input name="month" required pattern="\d{4}-\d{2}" placeholder="2026-12"></label>
-          </div>
-          <div class="form-actions">
-            <button type="submit" class="btn btn-primary">Save Budget</button>
-            <button type="button" class="btn btn-ghost" id="budget-form-cancel">Cancel</button>
-          </div>
-        </form>
-      </div>
-    </div>
-
-    <!-- ============ Banking ============ -->
-    <section aria-label="Banking">
-    <div class="card ledger-card" id="banking-card">
-      <div class="card-head">
-        <h2>Banking</h2>
-      </div>
-
-      <label class="banking-picker">Banking task
-        <select id="banking-task">
-          <option value="cash">Deposit / Withdraw</option>
-          <option value="bills">Pay a Bill</option>
-          <option value="payees">Payees</option>
-          <option value="duitnow">DuitNow Transfer</option>
-          <option value="loans">Loans</option>
-          <option value="officer">Bank Officer</option>
-          <option value="statement">Monthly Statement</option>
-        </select>
-      </label>
-      <div class="banking-grid">
-        <!-- a. Deposit / Withdraw -->
-        <div class="banking-section" data-banking-task="cash">
-          <h3>Deposit / Withdraw</h3>
-          <form id="cash-form" class="crud-form">
-            <div class="form-grid">
-              <label>Account <select name="accountId" class="account-select"><option value="">(no accounts)</option></select></label>
-              <label>Action
-                <select name="action">
-                  <option value="deposit">Deposit</option>
-                  <option value="withdraw">Withdraw</option>
-                </select>
-              </label>
-              <label>Amount (RM) <input name="amount" type="number" step="0.01" min="0.01" required placeholder="50.00"></label>
-              <label>Description <input name="description" placeholder="ATM cash / reload"></label>
-            </div>
-            <label class="checkbox-row">
-              <input type="checkbox" name="allowOverBudget"> Force Override Budget Limit
-            </label>
-            <div class="form-actions">
-              <button type="submit" class="btn btn-primary">Submit</button>
-            </div>
-          </form>
-        </div>
-
-        <!-- b. Pay a Bill -->
-        <div class="banking-section" data-banking-task="bills" hidden>
-          <h3>Pay a Bill</h3>
-          <form id="bill-form" class="crud-form">
-            <div class="form-grid">
-              <label>Account <select name="accountId" class="account-select"><option value="">(no accounts)</option></select></label>
-              <label>Biller
-                <select name="biller">
-                  <option value="TNB">TNB</option>
-                  <option value="AIR_SELANGOR">AIR_SELANGOR</option>
-                  <option value="UNIFI">UNIFI</option>
-                  <option value="MAXIS">MAXIS</option>
-                  <option value="CELCOM">CELCOM</option>
-                  <option value="DIGI">DIGI</option>
-                  <option value="ASTRO">ASTRO</option>
-                </select>
-              </label>
-              <label>Bill Account No <input name="billAccountNo" pattern="[0-9]{6,20}" required placeholder="1234567890"></label>
-              <label>Amount (RM) <input name="amount" type="number" step="0.01" min="0.01" required placeholder="85.40"></label>
-            </div>
-            <label class="checkbox-row">
-              <input type="checkbox" name="allowOverBudget"> Force Override Budget Limit
-            </label>
-            <div class="form-actions">
-              <button type="submit" class="btn btn-primary">Pay Bill</button>
-            </div>
-          </form>
-        </div>
-
-        <!-- c. Payees -->
-        <div class="banking-section banking-section-wide" data-banking-task="payees" hidden>
-          <h3>Payees</h3>
-          <div class="table-wrap">
-            <table class="data-table">
-              <thead><tr><th>ID</th><th>Name</th><th>Proxy type</th><th>Proxy value</th><th>Bank</th><th></th></tr></thead>
-              <tbody id="payees-tbody"><tr><td colspan="6" class="empty-cell">Loading…</td></tr></tbody>
-            </table>
-          </div>
-          <form id="payee-form" class="crud-form">
-            <div class="form-grid">
-              <label>ID (optional) <input name="id" placeholder="P003"></label>
-              <label>Name <input name="name" required placeholder="Ali Ahmad"></label>
-              <label>Proxy Type
-                <select name="proxyType">
-                  <option value="MOBILE">MOBILE</option>
-                  <option value="NRIC">NRIC</option>
-                  <option value="ACCOUNT">ACCOUNT</option>
-                </select>
-              </label>
-              <label>Proxy Value <input name="proxyValue" required placeholder="0123456789"></label>
-              <label>Bank <input name="bankName" required placeholder="Maybank"></label>
-            </div>
-            <div class="form-actions">
-              <button type="submit" class="btn btn-primary">Add Payee</button>
-            </div>
-          </form>
-        </div>
-
-        <!-- d. DuitNow Transfer -->
-        <div class="banking-section" data-banking-task="duitnow" hidden>
-          <h3>DuitNow Transfer</h3>
-          <form id="duitnow-form" class="crud-form">
-            <div class="form-grid">
-              <label>Payee <select name="payeeId" id="duitnow-payee"><option value="">(no payees)</option></select></label>
-              <label>Account <select name="accountId" class="account-select"><option value="">(no accounts)</option></select></label>
-              <label>Amount (RM) <input name="amount" type="number" step="0.01" min="0.01" required placeholder="25.00"></label>
-              <label>Description <input name="description" placeholder="Lunch split"></label>
-            </div>
-            <label class="checkbox-row">
-              <input type="checkbox" name="allowOverBudget"> Force Override Budget Limit
-            </label>
-            <div class="form-actions">
-              <button type="submit" class="btn btn-primary">Send DuitNow</button>
-            </div>
-          </form>
-        </div>
-
-        <!-- e. Loans -->
-        <div class="banking-section banking-section-wide" data-banking-task="loans" hidden>
-          <h3>Loans</h3>
-          <div class="table-wrap">
-            <table class="data-table">
-              <thead>
-                <tr>
-                  <th>ID</th><th>Account</th><th>Type</th><th>Principal RM</th><th>Rate %</th>
-                  <th>Term (mo)</th><th>Monthly RM</th><th>Outstanding RM</th><th>Status</th><th>Start</th><th>Actions</th>
-                </tr>
-              </thead>
-              <tbody id="loans-tbody"><tr><td colspan="11" class="empty-cell">Loading…</td></tr></tbody>
-            </table>
-          </div>
-          <form id="loan-form" class="crud-form">
-            <div class="form-grid">
-              <label>Account <select name="accountId" class="account-select"><option value="">(no accounts)</option></select></label>
-              <label>Loan Type
-                <select name="loanType">
-                  <option value="PERSONAL">PERSONAL 6.50%</option>
-                  <option value="STUDY">STUDY 1.00%</option>
-                  <option value="CAR">CAR 3.20%</option>
-                </select>
-              </label>
-              <label>Principal (RM) <input name="principal" type="number" step="0.01" min="0.01" required placeholder="5000.00"></label>
-              <label>Term (mo) <input name="termMonths" type="number" step="1" min="1" required placeholder="24"></label>
-            </div>
-            <div class="form-actions">
-              <button type="submit" class="btn btn-primary">Apply for Loan</button>
-            </div>
-          </form>
-        </div>
-
-        <!-- f. Bank Officer -->
-        <div class="banking-section" data-banking-task="officer" hidden>
-          <h3>Bank Officer</h3>
-          <div class="form-grid">
-            <label>Officer Token
-              <input id="officer-token" type="password" autocomplete="off" placeholder="Officer token printed at server start">
-            </label>
-          </div>
-          <p class="form-hint">Approve/Reject and interest need the officer token. Wrong or missing token -&gt; HTTP 403.</p>
-          <form id="interest-form" class="crud-form">
-            <div class="form-grid">
-              <label>Month (YYYY-MM) <input name="month" pattern="\d{4}-\d{2}" required placeholder="2026-11"></label>
-            </div>
-            <div class="form-actions">
-              <button type="submit" class="btn btn-primary">Credit Monthly Interest</button>
-            </div>
-          </form>
-          <p id="interest-result" class="form-hint"></p>
-        </div>
-
-        <!-- g. Monthly Statement -->
-        <div class="banking-section" data-banking-task="statement" hidden>
-          <h3>Monthly Statement</h3>
-          <form id="statement-form" class="crud-form">
-            <div class="form-grid">
-              <label>Account <select name="accountId" class="account-select"><option value="">(no accounts)</option></select></label>
-              <label>Month (YYYY-MM) <input name="month" pattern="\d{4}-\d{2}" required placeholder="2026-12"></label>
-            </div>
-            <div class="form-actions">
-              <button type="submit" class="btn btn-primary">View Statement</button>
-            </div>
-          </form>
-          <div id="statement-result"></div>
+      <p class="demo-subline muted">
+        Simulated data. Your own ledger stays untouched.
+        <br>
+        <button type="button" class="link-btn" id="btn-walkthrough" aria-expanded="false" aria-controls="demo-walkthrough">60-second walkthrough <span aria-hidden="true">›</span></button>
+        <button type="button" class="link-btn hidden" id="btn-persona-restore">Return to my data</button>
+      </p>
+      <ol id="demo-walkthrough" class="demo-walkthrough" hidden>
+        <li><strong>Load a persona.</strong> Pick one of the personas below. The whole app becomes that persona's ledger; your own data is untouched.</li>
+        <li><strong>Record an event.</strong> In Director mode, press <em>Next event</em> or choose an event from the script and watch the event log.</li>
+        <li><strong>Approve a large transfer.</strong> Events that need approval are held, not recorded. Press <em>Approve</em> to commit one or <em>Reject</em> to discard it.</li>
+        <li><strong>See a live exception.</strong> Trigger the event marked <em>over budget</em>. The ledger rejects it with <code>BudgetLimitExceededException</code> (HTTP 422) in the red banner.</li>
+        <li><strong>Explore, then return.</strong> Check the Ledger and the Assistant, then press <em>Return to my data</em>.</li>
+      </ol>
+      <div id="persona-confirm" class="persona-confirm hidden" role="group" aria-labelledby="persona-confirm-text">
+        <p id="persona-confirm-text" class="persona-confirm__text"></p>
+        <div class="persona-confirm__actions">
+          <button type="button" id="btn-persona-confirm-yes" class="btn btn--danger">Reset</button>
+          <button type="button" id="btn-persona-confirm-no" class="btn btn--ghost">Cancel</button>
         </div>
       </div>
-    </div>
+      <div id="persona-grid" aria-label="Demo personas"></div>
     </section>
 
-</section>
-
-</section>
-
-<!-- ============ TAB 3: DEMOS (personas + director) ============ -->
-<section id="tab-demos" class="tab-panel" hidden role="tabpanel" aria-labelledby="tab-btn-demos">
-  <div class="sim-banner" role="note">
-    <span class="sim-banner-icon" aria-hidden="true">🧪</span>
-    <span><strong>Simulated data</strong> · No bank connection or real money movement. Events below are demo fixtures processed by built-in rules.</span>
-  </div>
-  <details class="card ledger-card demo-guide">
-    <summary>Demo guide — suggested 60-second walkthrough</summary>
-    <ol>
-      <li><strong>Load a scenario.</strong> Pick <em>Shopee Seller</em> on a card below and confirm. The whole app becomes that persona's ledger; your own data is untouched.</li>
-      <li><strong>Record an event.</strong> In Director Mode (shown above), click <em>🟢 New Shopee payment</em> — watch the event log show the classification and the balance change (e.g. RM 4,800 → RM 5,100).</li>
-      <li><strong>Approve a large transfer.</strong> Click <em>⚠️ Unusual transfer</em> — it is held, <em>not recorded</em>. Press <em>Approve</em> to commit it or <em>Reject</em> to discard.</li>
-      <li><strong>See a live exception.</strong> Click <em>🔥 Over-budget spend</em> — the app rejects it with <code>BudgetLimitExceededException</code> (HTTP 422) in the red banner, exactly as it would for a real user.</li>
-      <li><strong>Explore, then return.</strong> Check the Ledger tab charts and the Assistant, then press <em>Return to my data</em> — everything is restored.</li>
-    </ol>
-    <p class="form-hint">For the scripted walkthrough with a fresh fixture, run <code>docs/demo/Start-Demo.ps1</code> (port 8090).</p>
-  </details>
-  <!-- When a demo is active the director console shows first (the running scenario),
-       and the persona grid sits below so switching demos stays one scroll away. -->
-  <div class="card ledger-card" id="director-card" hidden>
-    <div class="card-head">
-      <h2>Director Mode</h2>
-    </div>
-    <p class="form-hint">Optional: let the demo play itself. Trigger events manually or switch on autoplay. Each event is processed by the demo's built-in rules on this simulated ledger only — no real bank is involved. Large transfers need your approval before anything is recorded.</p>
-    <div class="director-controls">
-      <div class="director-triggers" id="director-triggers" aria-label="Director trigger events"></div>
-      <div class="director-row">
-        <button type="button" id="btn-director-next" class="btn btn-primary">Next event</button>
-        <label class="director-toggle"><input type="checkbox" id="chk-director-autoplay"> Auto-play</label>
-        <label class="director-toggle"><input type="checkbox" id="chk-director-random"> 🎲 Randomize</label>
+    <!-- STEP 2: Director mode, a separate block -->
+    <section class="demo-step2" id="director-card" aria-labelledby="director-title">
+      <div class="demo-step2__bar">
+        <span class="step-badge" aria-hidden="true">2</span>
+        <h2 class="demo-step2__title" id="director-title">Director mode</h2>
+        <span class="demo-step2__progress" id="director-progress"></span>
       </div>
-      <div id="director-pending" class="director-pending hidden" role="alert">
-        <div class="pending-card">
-          <p class="pending-title" id="director-pending-text">Pending approval</p>
-          <p class="pending-meta">Source: simulated event · The amount exceeds the auto-record limit, so it is paused for approval.</p>
-          <div class="form-actions">
-            <button type="button" id="btn-director-approve" class="btn btn-primary btn-small">Approve — record it</button>
-            <button type="button" id="btn-director-reject" class="btn btn-ghost btn-small">Reject — discard</button>
+      <div class="demo-step2__body is-empty" id="director-body">
+        <p class="demo-empty" id="director-empty">Load a persona to start directing events.</p>
+
+        <div class="director-left" id="director-left" hidden>
+          <p class="demo-label" id="director-script-label">Script</p>
+          <div class="director-triggers" id="director-triggers" role="group" aria-labelledby="director-script-label"></div>
+          <div class="director-row">
+            <button type="button" id="btn-director-next" class="btn btn--ink"><svg class="i" aria-hidden="true"><use href="icons.svg#i-player-play"/></svg><span>Next event</span></button>
+            <button type="button" id="btn-director-autoplay" class="btn btn--ghost" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="icons.svg#i-player-play"/></svg><span>Autoplay</span></button>
+            <button type="button" id="btn-director-random" class="btn btn--ghost" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="icons.svg#i-dice"/></svg><span>Randomize</span></button>
+          </div>
+          <p class="director-hint muted" id="director-hint" aria-live="polite"></p>
+          <div id="director-pending" class="director-pending hidden" role="alert">
+            <p class="director-pending__text" id="director-pending-text">Waiting for you</p>
+            <div class="director-pending__actions">
+              <button type="button" id="btn-director-approve" class="btn btn--ink">Approve</button>
+              <button type="button" id="btn-director-reject" class="btn btn--ghost">Reject</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="director-right" id="director-right" hidden>
+          <p class="demo-label" id="director-log-label">Event log</p>
+          <div id="director-log" class="director-log" role="log" aria-live="polite" aria-labelledby="director-log-label">
+            <p class="demo-muted-line">No events yet. Press Next event to start.</p>
           </div>
         </div>
       </div>
-    </div>
-    <h3 class="director-log-title">Simulation event log</h3>
-    <p class="form-hint">Select a recorded entry to view the matching transaction in the Ledger tab.</p>
-    <div id="director-log" class="director-log" aria-live="polite" aria-label="Simulation event log">
-      <p class="form-hint">No events yet. Trigger an event or enable autoplay to start the simulation.</p>
-    </div>
-  </div>
+    </section>
 
-  <div class="card ledger-card" id="demos-card">
-    <div class="card-head">
-      <h2>Scenario Demos</h2>
-    </div>
-    <p class="form-hint">Pick a persona to load a ready-made ledger and explore the app as that user, or let the director play the scenario for you. Your own data files are never modified while a demo is active.</p>
-    <div id="persona-active-note" class="persona-active-note hidden" role="status">
-      <span id="persona-active-text">Demo active</span>
-      <button type="button" id="btn-persona-restore" class="btn btn-ghost btn-small">Return to my data</button>
-      <button type="button" id="btn-persona-reset-active" class="btn btn-ghost btn-small" title="Reset the active demo to its factory template">Reset demo</button>
-    </div>
-    <div id="persona-grid" class="persona-grid" aria-label="Demo personas"></div>
   </div>
 </section>
 
 <dialog id="receipt" aria-labelledby="tx-form-title">
 <form id="tx-form" data-mode="create">
-<div class="receipt-header"><h2 id="tx-form-title">Add expense</h2><button type="button" class="receipt-close" id="tx-form-cancel" aria-label="Close receipt">&times;</button></div>
+<div class="receipt-header"><h2 id="tx-form-title">Add expense</h2><button type="button" class="receipt-close" id="tx-form-cancel" aria-label="Close receipt"><svg class="i" aria-hidden="true"><use href="icons.svg#i-x"/></svg></button></div>
 <div class="receipt-body">
 <label class="amount-label" for="receipt-amount">Amount</label>
-<div class="receipt-amount-field"><span aria-hidden="true">RM</span>
+<div class="receipt-amount-field field-prefix"><span aria-hidden="true">RM</span>
 <input id="receipt-amount" name="amount" type="number" inputmode="decimal" step="0.01" min="0.01" required placeholder="0.00" aria-label="Amount in Malaysian ringgit" aria-describedby="receipt-error" autofocus>
 </div>
 <p id="receipt-error" class="receipt-error" role="alert"></p>
@@ -555,30 +659,33 @@
 <label>Type<select name="type" id="tx-form-type"><option value="EXPENSE">Expense</option><option value="INCOME">Income</option><option value="TRANSFER">Transfer</option></select></label>
 <label id="tx-form-secondary-wrap" class="hidden">To account<select name="secondaryAccountId" id="tx-form-secondary"><option value="">—</option></select></label>
 </div></details>
-<label class="checkbox-row"><input type="checkbox" name="allowOverBudget"> Force override budget limit</label>
+<label class="checkbox-row"><input type="checkbox" name="allowOverBudget"> Force Override Budget Limit</label>
 <p class="form-hint">Allow spending beyond this category’s budget.</p>
 </div>
-<div class="form-actions"><button type="button" id="receipt-cancel" class="btn btn-ghost">Cancel</button><button type="submit" id="save-expense" class="btn btn-primary">Save expense</button></div>
+<div class="form-actions"><button type="button" id="receipt-cancel" class="btn btn--ghost">Cancel</button><button type="submit" id="save-expense" class="btn btn--brass">Save expense</button></div>
 </form></dialog>
 </main>
 
-<footer class="app-footer">
-  <span>Campus Ledger · Universiti Malaya · WIX1002 Track 8</span>
+<!-- ============ Footer: persistence bar ============ -->
+<footer class="persist" id="persistence-bar">
+  <p class="persist__info"><span id="persistence-status-text">Persistence: loading…</span> <span class="muted">· Campus Ledger · Universiti Malaya · WIX1002 Track 8</span></p>
+  <button id="btn-reload-data" class="persist__reload" type="button" title="POST /api/system/reload"><svg class="i" aria-hidden="true"><use href="icons.svg#i-refresh"/></svg>Reload from files</button>
 </footer>
 
+<!-- ============ Assistant launcher ============ -->
+<div class="assistant-launcher">
+  <div class="assistant-hint" id="assistant-hint" role="status" hidden>
+    <p class="assistant-hint__strong">Questions about your money?</p>
+    <p class="assistant-hint__muted">Ask the assistant. It knows which page you are on.</p>
+    <button type="button" class="assistant-hint__close" id="assistant-hint-close" aria-label="Dismiss hint" title="Dismiss hint"><svg class="i" aria-hidden="true"><use href="icons.svg#i-x"/></svg></button>
+  </div>
+  <button type="button" id="btn-assistant" class="assistant-fab" aria-controls="assistant-window" aria-expanded="false">
+    <span class="assistant-fab__label">Assistant</span>
+    <span class="assistant-fab__ico" aria-hidden="true"><svg class="i" aria-hidden="true"><use href="icons.svg#i-sparkle"/></svg></span>
+    <span id="assistant-unread-badge" class="unread-badge hidden" aria-label="unread assistant messages">0</span>
+  </button>
+</div>
+
 <script src="app.js"></script>
-<script>
-  // render the static welcome message through the markdown renderer on load
-  document.addEventListener("DOMContentLoaded", function () {
-    var bodies = document.querySelectorAll("#chat-log .chat-msg.assistant:not(.restored) .msg-body");
-    for (var i = 0; i < bodies.length; i++) {
-      // reconstruct raw markdown lines from the <p> content
-      var raw = [];
-      var ps = bodies[i].querySelectorAll("p");
-      for (var j = 0; j < ps.length; j++) raw.push(ps[j].textContent);
-      bodies[i].innerHTML = renderMarkdown(raw.join("\n\n"));
-    }
-  });
-</script>
 </body>
 </html>

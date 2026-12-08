@@ -33,7 +33,12 @@ async function stopServer() {
 async function checkText(page, selector, text) {
   await page.locator(selector).filter({hasText:text}).first().waitFor();
 }
+async function openAccounts(page) {
+  await page.locator('#btn-more').click();
+  await page.locator('#menu-accounts').click();
+}
 async function fillExpense(page, amount, description) {
+  if ((await page.locator('#tab-btn-viz').evaluate(btn => btn.getAttribute('aria-selected'))) !== 'true') await page.locator('#tab-btn-viz').click();
   await page.locator('#btn-add-expense').click();
   assert.equal(await page.evaluate(() => document.activeElement.id), 'receipt-amount');
   await page.locator('#receipt-amount').fill(amount);
@@ -51,7 +56,9 @@ async function fillExpense(page, amount, description) {
     const page = await browser.newPage({viewport:{width:1440,height:1000}});
     page.on('pageerror', error => errors.push(error.message));
     await page.goto(url);
+    await openAccounts(page);
     await checkText(page,'#accounts-tbody','RM 100.00');
+    await page.locator('#tab-btn-viz').click();
     assert.equal(await page.locator('#tab-btn-viz').getAttribute('aria-selected'),'true');
     await fillExpense(page,'12.50','Nasi lemak');
     assert.equal(await page.locator('#transaction-options').isVisible(),false);
@@ -69,17 +76,24 @@ async function fillExpense(page, amount, description) {
     page.on('request', request => { if (request.url().endsWith('/api/transactions') && request.method() === 'POST') creations++; });
     await page.evaluate(() => { document.querySelector('#tx-form').requestSubmit(); document.querySelector('#tx-form').requestSubmit(); });
     await page.locator('#receipt').waitFor({state:'hidden'});
+    await page.locator('#tab-btn-history').click();
     await checkText(page,'#transactions-tbody','Nasi lemak');
+    await openAccounts(page);
     await checkText(page,'#accounts-tbody','RM 87.50');
     assert.equal(creations,1);
-    await checkText(page,'#gauges','25% used');
+    await page.locator('#tab-btn-viz').click();
+    await checkText(page,'#gauges','RM 12.50 of RM 50.00');
+    await checkText(page,'#gauges','on track');
     await checkText(page,'#stat-expense','RM 12.50');
+    await page.locator('#tab-btn-history').click();
     const lunch = page.locator('#transactions-tbody tr').filter({hasText:'Nasi lemak'});
     await lunch.locator('summary').click();
     await lunch.getByText(/demo-wallet.*Food/).waitFor({state:'visible'});
     await lunch.locator('summary').click();
     await page.locator('#btn-reload-data').click();
+    await openAccounts(page);
     await checkText(page,'#accounts-tbody','RM 87.50');
+    await page.locator('#tab-btn-viz').click();
     await page.screenshot({path:path.join(root,'build/campus-ledger-desktop.png'),fullPage:true});
     await fillExpense(page,'40.00','Budget check');
     await page.locator('#save-expense').click();
@@ -89,7 +103,10 @@ async function fillExpense(page, amount, description) {
     await page.locator('#tx-form [name=allowOverBudget]').check();
     await page.locator('#save-expense').click();
     await page.locator('#receipt').waitFor({state:'hidden'});
-    await checkText(page,'#gauges','105% used · Over budget');
+    await page.locator('#tab-btn-viz').click();
+    await checkText(page,'#gauges','RM 52.50 of RM 50.00');
+    await checkText(page,'#gauges','5% over');
+    assert.equal(await page.locator('#gauges .pill--over').innerText(),'over');
     await fillExpense(page,'100.00','Balance check');
     await page.locator('#tx-form [name=allowOverBudget]').check();
     await page.locator('#save-expense').click();
@@ -97,49 +114,143 @@ async function fillExpense(page, amount, description) {
     assert.equal(await page.locator('#tx-form-account').getAttribute('aria-invalid'),'true');
     await page.keyboard.press('Escape');
     assert.equal(await page.evaluate(() => document.activeElement.id),'btn-add-expense');
+    await page.locator('#tab-btn-history').click();
     await page.locator('#ledger-filters>summary').click();
     await page.locator('#tx-filter-q').fill('hidden view');
     await page.locator('#tx-filter-form button').click();
     await checkText(page,'#transactions-tbody','No entries match');
+    await page.locator('#tab-btn-viz').click();
     await fillExpense(page,'1.00','Hidden entry');
     await page.locator('#tx-form [name=allowOverBudget]').check();
     await page.locator('#save-expense').click();
     await page.locator('#save-feedback button').waitFor();
     await page.locator('#save-feedback button').click();
     await checkText(page,'#transactions-tbody','Hidden entry');
-    await page.locator('#tab-btn-ai').click();
-    await page.locator('.chat-welcome').waitFor({state:'visible'});
+    // Assistant lives in a floating window opened from the bottom-right launcher.
+    await page.locator('#btn-assistant').click();
+    assert.equal(await page.locator('#btn-assistant').getAttribute('aria-expanded'),'true');
+    assert.equal(await page.locator('#assistant-window').isVisible(),true);
+    await page.locator('.chat-empty').waitFor({state:'visible'});
     await page.screenshot({path:path.join(root,'build/campus-assistant-welcome.png')});
     assert.equal(await page.locator('#chat-log .chat-msg.user').count(), 0);
-    // Boot with a missing key already surfaces the setup panel (health reports apiKeyConfigured:false).
+    // Page-aware suggestions: "View transaction" landed on History, so the History presets show.
+    assert.equal((await page.locator('#page-suggest-label').textContent()).includes('History'),true);
+    assert.equal(await page.locator('#quick-chips .suggest-tile:visible').count(),3);
+    // No ILMU_API_KEY: the backend fails fast (no offline fallback), so the Chat view shows the setup panel from boot.
     await checkText(page,'#ai-error-panel','ILMU_API_KEY');
+    await checkText(page,'#ai-mode-badge','API key missing');
     const chatRequest = page.waitForRequest(request => request.url().endsWith('/api/ai/chat/stream') && request.method() === 'POST');
-    await page.locator('#quick-chips').getByRole('button', {name:'How does PTPTN repayment work?'}).click();
-    await page.locator('.chat-welcome').waitFor({state:'hidden'});
+    await page.locator('#ai-chat-input').fill('How does PTPTN repayment work?');
+    await page.locator('#ai-chat-send').click();
+    await page.locator('.chat-empty').waitFor({state:'hidden'});
     assert.match((await chatRequest).postData(), /How does PTPTN repayment work/);
-    // Without ILMU_API_KEY the backend fails fast: the AI tab must show a massive error panel.
-    await checkText(page,'#ai-error-panel','ILMU_API_KEY is not configured');
+    assert.doesNotMatch((await chatRequest).postData(), /"page"/);
+    await checkText(page,'#exception-banner','AIServiceException');
+    await checkText(page,'#chat-log .chat-msg.assistant','could not answer');
     await checkText(page,'#ai-error-panel','.env');
     await checkText(page,'#ai-error-panel','config.txt');
-    await checkText(page,'#exception-banner','AIServiceException');
-    await checkText(page,'#ai-mode-badge','API key missing');
     assert.equal(await page.locator('#ai-error-panel').isVisible(),true);
+    await page.screenshot({path:path.join(root,'build/campus-assistant-key-missing.png')});
+    // A live answer needs a real key, so stub one stream: it hides the panel and fills Sources.
+    const sse = (type, data) => 'event: ' + type + '\ndata: ' + JSON.stringify(data) + '\n\n';
+    const stubAnswer = 'PTPTN repayment starts after you graduate [1].';
+    const stubMode = 'Pi Harness + ILMU-GLM-5.3 RAG (Live)';
+    await page.route('**/api/ai/chat/stream', route => route.fulfill({status:200, contentType:'text/event-stream; charset=utf-8',
+      body: sse('mode',{mode:stubMode}) + sse('text_delta',{delta:stubAnswer}) +
+        sse('done',{mode:stubMode, answer:stubAnswer, citations:['epf_kwsp_ptptn_student.md|EPF and PTPTN for students|https://www.ptptn.gov.my'], toolActions:[]})}));
+    await page.locator('#ai-chat-input').fill('How does PTPTN repayment work?');
+    await page.locator('#ai-chat-send').click();
+    await page.locator('#ai-error-panel').waitFor({state:'hidden'});
+    await checkText(page,'#ai-mode-badge','Live');
+    assert.equal((await page.locator('#ai-mode-badge').getAttribute('title')).includes('RAG'),false);
+    await page.locator('#atab-sources').click();
+    await checkText(page,'#knowledge-citations','PTPTN');
+    await page.locator('#atab-chat').click();
+    assert.equal(await page.locator('#btn-new-chat').isVisible(),true);
     for (const width of [1440, 1024, 820, 768, 390, 320]) {
       await page.setViewportSize({width, height:900});
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true, 'Assistant fits at ' + width);
     }
-    await page.locator('#btn-theme-toggle').click();
-    await page.screenshot({path:path.join(root,'build/campus-assistant-dark.png')});
-    await page.locator('#btn-theme-toggle').click();
+    assert.equal(await page.locator('#btn-theme-toggle').count(),0,'dark mode toggle is gone');
     await page.reload();
-    // The transcript survives a reload (stored in sessionStorage next to the selected tab).
+    // The transcript and the open window survive a reload (sessionStorage).
+    await page.locator('#assistant-window').waitFor({state:'visible'});
     await checkText(page,'#chat-log .chat-msg.user','How does PTPTN repayment work?');
-    await page.locator('#chat-log .chat-msg.assistant.restored').first().waitFor();
-    assert.equal(await page.locator('.chat-welcome').isVisible(),false);
-    assert.equal(await page.locator('#tab-btn-ai').getAttribute('aria-selected'),'true');
-    await page.locator('#tab-btn-ai').focus();
+    await page.locator('#chat-log .chat-msg.user.restored ~ .chat-msg.assistant.restored').first().waitFor();
+    assert.equal(await page.locator('.chat-empty').isVisible(),false);
+    assert.equal(await page.locator('#btn-assistant').getAttribute('aria-expanded'),'true');
+    // New chat stores the previous conversation in campus-chats and brings the suggestions back.
+    await page.setViewportSize({width:1440,height:1000});
+    await page.locator('#btn-new-chat').click();
+    await page.locator('.chat-empty').waitFor({state:'visible'});
+    assert.equal(await page.locator('#chat-log .chat-msg').count(),0);
+    assert.equal(await page.locator('#btn-new-chat').isVisible(),true);
+    assert.notEqual(await page.evaluate(() => sessionStorage.getItem('campus-chats')),null);
+    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('#quick-chips')).gridTemplateColumns.trim().split(/\s+/).length),1);
+    assert.equal(await page.locator('#quick-chips .suggest-tile:visible').count(),3);
+    await page.locator('#atab-sources').click();
+    await checkText(page,'#knowledge-citations','Sources appear');
+    await page.locator('#atab-chat').click();
+    // Suggestions follow the page: Banking shows the Transfer preset.
+    await page.locator('#tab-btn-banking').click();
+    assert.equal((await page.locator('#page-suggest-label').textContent()).includes('Transfer'),true);
+    // Escape closes the window and returns focus to the launcher.
+    await page.locator('#ai-chat-input').focus();
+    await page.keyboard.press('Escape');
+    assert.equal(await page.locator('#assistant-window').isVisible(),false);
+    assert.equal(await page.evaluate(() => document.activeElement.id),'btn-assistant');
+    await page.locator('#btn-assistant').click();
+    await page.locator('#assistant-window').waitFor({state:'visible'});
+    await page.locator('#ai-chat-input').focus();
+    await page.keyboard.press('Escape');
+    assert.equal(await page.evaluate(() => document.activeElement.id),'btn-assistant');
+    // Arrow keys cycle the three header tabs in order and wrap; Home and End jump to the ends.
+    await page.locator('#tab-btn-viz').focus();
+    for (const expected of ['banking','history','viz']) {
+      await page.keyboard.press('ArrowRight');
+      assert.equal(await page.evaluate(() => document.activeElement.id),'tab-btn-' + expected);
+      assert.equal(await page.locator('#tab-btn-' + expected).getAttribute('aria-selected'),'true');
+    }
     await page.keyboard.press('ArrowLeft');
-    assert.equal(await page.locator('#tab-btn-viz').getAttribute('aria-selected'),'true');
+    assert.equal(await page.evaluate(() => document.activeElement.id),'tab-btn-history');
+    await page.keyboard.press('Home');
+    assert.equal(await page.evaluate(() => document.activeElement.id),'tab-btn-viz');
+    await page.keyboard.press('End');
+    assert.equal(await page.evaluate(() => document.activeElement.id),'tab-btn-history');
+    await page.keyboard.press('Home');
+    assert.equal(await page.locator('#tab-viz').isVisible(),true);
+    assert.equal(await page.locator('#tab-banking').isVisible(),false);
+    // The first tab is labelled Overview; the old Ledger label is gone.
+    assert.equal(await page.locator('#tab-btn-viz').innerText(),'Overview');
+    // More menu: ArrowDown opens it, Escape returns focus to the button.
+    await page.locator('#btn-more').focus();
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await page.locator('#more-menu').isVisible(),true);
+    assert.equal(await page.evaluate(() => document.activeElement.id),'menu-accounts');
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await page.evaluate(() => document.activeElement.id),'menu-insights');
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await page.evaluate(() => document.activeElement.id),'menu-demos');
+    await page.keyboard.press('Escape');
+    assert.equal(await page.locator('#more-menu').isVisible(),false);
+    assert.equal(await page.evaluate(() => document.activeElement.id),'btn-more');
+    // Choosing Demos shows its page and marks the more button active.
+    await page.keyboard.press('ArrowDown');
+    await page.locator('#menu-demos').click();
+    assert.equal(await page.locator('#tab-demos').isVisible(),true);
+    assert.equal(await page.locator('#btn-more').evaluate(btn => btn.classList.contains('is-active')),true);
+    await page.locator('#tab-btn-viz').click();
+    // Tab memory includes Banking and the menu pages.
+    await page.locator('#tab-btn-banking').click();
+    await page.reload();
+    assert.equal(await page.locator('#tab-btn-banking').getAttribute('aria-selected'),'true');
+    assert.equal(await page.locator('#tab-banking').isVisible(),true);
+    await page.locator('#btn-more').click();
+    await page.locator('#menu-accounts').click();
+    await page.reload();
+    assert.equal(await page.locator('#tab-accounts').isVisible(),true);
+    assert.equal(await page.locator('#btn-more').evaluate(btn => btn.classList.contains('is-active')),true);
+    await page.locator('#tab-btn-viz').click();
     for (const width of [1440, 1024, 820, 768, 390, 320]) {
       await page.setViewportSize({width, height:900});
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth
@@ -148,21 +259,12 @@ async function fillExpense(page, amount, description) {
           .slice(0, 12).map(node => node.id || node.className || node.tagName)
         : []);
       assert.deepEqual(overflow, [], 'Ledger fits at ' + width);
-      const artwork = page.locator('.month-illustration img');
-      const filename = width < 768 ? 'ledger-receipt.svg' : 'month-ledger.svg';
-      await page.waitForFunction(expected => {
-        const img = document.querySelector('.month-illustration img');
-        return img.currentSrc.endsWith(expected) && img.complete && img.naturalWidth > 0;
-      }, filename);
-      const bounds = await artwork.boundingBox();
-      assert.ok(bounds.width <= (width < 768 ? 48 : 160));
-      assert.ok(bounds.height <= (width < 768 ? 48 : 96));
       assert.equal(await page.evaluate(() => {
         const amount = document.querySelector('#stat-expense');
         const previous = amount.textContent;
         amount.textContent = 'RM 123,456,789.00';
         try {
-          const summary = document.querySelector('.month-heading').getBoundingClientRect();
+          const summary = document.querySelector('.flow-panel').getBoundingClientRect();
           const button = document.querySelector('#btn-add-expense').getBoundingClientRect();
           return amount.scrollWidth <= amount.clientWidth && button.right <= summary.right
             && button.bottom <= summary.bottom;
@@ -171,11 +273,15 @@ async function fillExpense(page, amount, description) {
         }
       }), true, 'Long amount and expense action fit at ' + width);
     }
+    // Banking now has its own tab; its controls only exist visually once that tab is selected.
+    await page.locator('#tab-btn-banking').click();
+    assert.equal(await page.locator('#banking-task').getAttribute('tabindex'),'-1');
     for (const task of ['bills', 'payees', 'duitnow', 'loans', 'officer', 'statement', 'cash']) {
       await page.locator('#banking-task').selectOption(task);
-      assert.deepEqual(await page.locator('[data-banking-task]:visible').evaluateAll(panels =>
+      assert.deepEqual(await page.locator('#tab-banking [data-banking-task]:visible').evaluateAll(panels =>
         panels.map(panel => panel.dataset.bankingTask)), [task]);
     }
+    await page.locator('#tab-btn-viz').click();
     await page.setViewportSize({width:390,height:844});
     await page.emulateMedia({reducedMotion:'reduce'});
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
@@ -187,16 +293,20 @@ async function fillExpense(page, amount, description) {
     await page.locator('#tx-form [name=allowOverBudget]').check();
     await page.locator('#save-expense').click();
     await page.locator('#receipt').waitFor({state:'hidden'});
+    await openAccounts(page);
     await checkText(page,'#accounts-tbody','RM 45.50');
     await page.screenshot({path:path.join(root,'build/campus-ledger-mobile.png'),fullPage:true});
     // A failed analytics response clears stale charts and exposes a working retry.
     await page.route('**/api/analytics/summary?*', route => route.fulfill({status:503,contentType:'application/json',body:'{"error":"Unavailable","message":"Test unavailable"}'}));
+    await page.locator('#tab-btn-viz').click();
     await page.evaluate(() => refreshAnalytics());
     await checkText(page,'#spending-error','Spending unavailable');
     await page.unroute('**/api/analytics/summary?*');
     await page.locator('#retry-spending').click();
     await page.locator('#spending-error').waitFor({state:'hidden'});
     // Keep account, budget, income and transfer operations reachable through their sections.
+    await page.locator('#btn-more').click();
+    await page.locator('#menu-accounts').click();
     await page.locator('#btn-add-account').click();
     await page.locator('#account-form [name=id]').fill('second');
     await page.locator('#account-form [name=type]').selectOption('STUDENT_EWALLET');
@@ -204,6 +314,7 @@ async function fillExpense(page, amount, description) {
     await page.locator('#account-form [name=balance]').fill('0.00');
     await page.locator('#account-form button[type=submit]').click();
     await checkText(page,'#accounts-tbody','Second wallet');
+    await page.locator('#tab-btn-history').click();
     await page.locator('#btn-add-tx').click();
     assert.equal(await page.locator('#transaction-options').isVisible(),true);
     await page.locator('#receipt-amount').fill('2.00');
@@ -214,10 +325,13 @@ async function fillExpense(page, amount, description) {
     await page.locator('#tx-form-secondary').selectOption('second');
     await page.locator('#save-expense').click();
     await page.locator('#receipt').waitFor({state:'hidden'});
+    await page.locator('#btn-more').click();
+    await page.locator('#menu-accounts').click();
     await checkText(page,'#accounts-tbody','RM 43.50');
     const transfer = (await (await fetch(url + '/api/transactions?q=Transfer%20check')).json())[0];
     assert.equal(transfer.targetAccountId,'second');
     await fetch(url + '/api/transactions/' + transfer.id, {method:'DELETE'});
+    await page.locator('#tab-btn-history').click();
     await page.locator('#btn-add-tx').click();
     await page.locator('#receipt-amount').fill('5.00');
     await page.locator('#tx-form [name=description]').fill('Income check');
@@ -226,13 +340,18 @@ async function fillExpense(page, amount, description) {
     await page.locator('#tx-form-type').selectOption('INCOME');
     await page.locator('#save-expense').click();
     await page.locator('#receipt').waitFor({state:'hidden'});
+    await page.locator('#btn-more').click();
+    await page.locator('#menu-accounts').click();
     await checkText(page,'#accounts-tbody','RM 50.50');
     const income = (await (await fetch(url + '/api/transactions?q=Income%20check')).json())[0];
     await fetch(url + '/api/transactions/' + income.id, {method:'DELETE'});
     await page.locator('#budgets-tbody').getByRole('button',{name:'Edit',exact:true}).click();
     await page.locator('#budget-form [name=monthlyLimit]').fill('60.00');
     await page.locator('#budget-form button[type=submit]').click();
+    await page.locator('#tab-btn-viz').click();
     await checkText(page,'#gauges','RM 60.00');
+    await page.locator('#btn-more').click();
+    await page.locator('#menu-accounts').click();
     await page.locator('#btn-add-budget').click();
     await page.locator('#budget-form [name=id]').fill('transport');
     await page.locator('#budget-form [name=category]').fill('Transport');
@@ -254,7 +373,7 @@ async function fillExpense(page, amount, description) {
     const summary = await (await fetch(url + '/api/analytics/summary?month=' + month)).json();
     assert.equal(summary.budgetBurnRates[0].spent,'54.50');
     assert.deepEqual(errors,[]);
-    console.log('PASS: desktop/mobile save, budget rejection/override, balance validation, focus, hidden-row recovery, AI key-missing error panel, tab memory, retry and restart.');
+    console.log('PASS: desktop/mobile save, budget rejection/override, balance validation, focus, hidden-row recovery, AI key-missing panel, tab memory, retry and restart.');
   } finally {
     if (browser) await browser.close();
     await stopServer();

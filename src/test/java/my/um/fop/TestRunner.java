@@ -412,7 +412,7 @@ public class TestRunner {
     private static void testStaticWebAssets() throws Exception {
         String[] paths = {"/", "/index.html", "/styles.css", "/app.js"};
         String[] types = {"text/html", "text/html", "text/css", "application/javascript"};
-        String[] contents = {"id=\"tab-ai\"", "id=\"tab-viz\"", ".tab-panel", "s.categorySpending"};
+        String[] contents = {"id=\"assistant-window\"", "id=\"tab-viz\"", ".tab-panel", "s.categorySpending"};
         for (int i = 0; i < paths.length; i++) {
             HttpURLConnection conn = (HttpURLConnection) URI.create("http://127.0.0.1:8080" + paths[i]).toURL().openConnection();
             assert conn.getResponseCode() == 200 : "Missing GUI asset: " + paths[i];
