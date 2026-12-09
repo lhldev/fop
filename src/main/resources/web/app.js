@@ -4939,24 +4939,51 @@ function accountLabel(id) {
   return st ? st.label : id;
 }
 
-async function directorApprove() {
-  try {
-    await api("POST", "/api/system/personas/director/approve", {});
-    hideExceptionBanner();
-    await refreshAll();
-    directorJustRefreshed = true;
-    await refreshDirector();
-  } catch (e) { /* banner already shown by api() */ }
-  $("btn-director-next").focus();
-}
+function showDirectorToast(entry) {
+  const stack = $("director-toast-stack");
+  if (!stack || !entry || (entry.outcome || "recorded") !== "recorded") return;
+  const catKeyName = directorCatKey(entry);
+  const clickable = !!entry.txId;
+  const toast = document.createElement(clickable ? "button" : "div");
+  if (clickable) toast.type = "button";
+  toast.className = "director-toast is-recorded";
 
-async function directorReject() {
-  try {
-    await api("POST", "/api/system/personas/director/reject", {});
-    hideExceptionBanner();
-    await refreshDirector();
-  } catch (e) { /* banner already shown by api() */ }
-  $("btn-director-next").focus();
+  const circle = document.createElement("span");
+  circle.className = "icon-circle cat-" + catKeyName;
+  circle.setAttribute("aria-hidden", "true");
+  circle.innerHTML = ico(catIcon(catKeyName));
+
+  const body = document.createElement("span");
+  body.className = "director-toast__body";
+  const title = document.createElement("span");
+  title.className = "director-toast__title";
+  title.textContent = entry.label || entry.eventId;
+  const sub = document.createElement("span");
+  sub.className = "director-toast__sub";
+  sub.textContent = [entry.category, accountLabel(entry.accountId)].filter(Boolean).join(" \u00b7 ");
+  body.append(title, sub);
+
+  const amt = document.createElement("span");
+  amt.className = "director-toast__amt num" + (entry.type === "INCOME" ? " is-income" : "");
+  amt.textContent = signedRM(entry.type, entry.amount);
+
+  toast.append(circle, body, amt);
+  if (clickable) {
+    toast.addEventListener("click", () => {
+      toast.remove();
+      jumpToTransaction(entry.txId).catch(() => {});
+    });
+  }
+
+  while (stack.children.length >= 2) stack.lastElementChild.remove();
+  stack.prepend(toast);
+  requestAnimationFrame(() => toast.classList.add("is-visible"));
+
+  setTimeout(() => {
+    toast.classList.remove("is-visible");
+    toast.classList.add("is-leaving");
+    setTimeout(() => toast.remove(), 260);
+  }, 3400);
 }
 
 function directorTileState(ev) {
@@ -5035,16 +5062,19 @@ function renderDirectorHistory(entries) {
   }
   const previous = directorHistoryKeys;
   const keys = [];
+  const freshEntries = [];
   entries.forEach((entry) => {
     const ek = historyEntryKey(entry);
     keys.push(ek);
     const outcome = entry.outcome || "recorded";
     const catKeyName = directorCatKey(entry);
+    const isFresh = directorHistoryRendered && previous.indexOf(ek) < 0;
+    if (isFresh && outcome === "recorded") freshEntries.push(entry);
     const clickable = outcome === "recorded" && !!entry.txId;
     const row = document.createElement(clickable ? "button" : "div");
     if (clickable) row.type = "button";
     row.className = "director-hrow is-" + outcome;
-    if (directorHistoryRendered && previous.indexOf(ek) < 0) row.classList.add("director-fresh");
+    if (isFresh) row.classList.add("director-fresh");
 
     const circle = document.createElement("span");
     circle.className = "icon-circle cat-" + catKeyName;
@@ -5055,7 +5085,7 @@ function renderDirectorHistory(entries) {
     if (outcome === "recorded") {
       sub = [entry.category, accountLabel(entry.accountId), entry.time].filter(Boolean).join(" \u00b7 ");
     } else if (outcome === "held") {
-      sub = "Held \u00b7 needs your approval";
+      sub = "Held \u00b7 awaiting decision";
     } else {
       sub = entry.message || (outcome.charAt(0).toUpperCase() + outcome.slice(1));
     }
@@ -5083,24 +5113,9 @@ function renderDirectorHistory(entries) {
       row.title = "View this transaction in the Ledger tab";
       row.addEventListener("click", () => jumpToTransaction(entry.txId).catch(() => {}));
     }
-    if (outcome === "held") {
-      const actions = document.createElement("div");
-      actions.className = "director-hrow__actions";
-      const approve = document.createElement("button");
-      approve.type = "button";
-      approve.className = "btn btn--ink btn--sm";
-      approve.textContent = "Approve";
-      approve.addEventListener("click", directorApprove);
-      const reject = document.createElement("button");
-      reject.type = "button";
-      reject.className = "btn btn--ghost btn--sm";
-      reject.textContent = "Reject";
-      reject.addEventListener("click", directorReject);
-      actions.append(approve, reject);
-      row.append(actions);
-    }
     wrap.append(row);
   });
+  if (freshEntries.length) showDirectorToast(freshEntries[0]);
   directorHistoryKeys = keys;
   directorHistoryRendered = true;
 }

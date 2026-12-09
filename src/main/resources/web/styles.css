@@ -1628,7 +1628,37 @@ button.payee-row:focus-visible { outline: 2px solid var(--header-band); outline-
   position: absolute; inset: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
 }
 .director-budgets { padding-right: 4px; }
+.director-history { padding-right: 10px; }
 .director-budgets > * { flex-shrink: 0; }
+
+.director-toast-stack {
+  position: fixed; top: 72px; right: 24px; z-index: 55;
+  display: flex; flex-direction: column; align-items: flex-end; gap: 8px;
+  pointer-events: none; max-width: min(320px, calc(100vw - 32px));
+}
+.director-toast {
+  display: flex; align-items: center; gap: 9px; width: 100%;
+  padding: 8px 12px; border-radius: 10px;
+  background: rgba(255, 255, 255, .96); backdrop-filter: blur(8px);
+  border: 1px solid var(--hairline); box-shadow: 0 8px 22px rgba(24, 22, 18, .10);
+  color: var(--ink); pointer-events: auto;
+  opacity: 0; transform: translateY(-6px);
+  transition: opacity .24s ease, transform .24s ease;
+}
+.director-toast.is-visible { opacity: 1; transform: translateY(0); }
+.director-toast.is-leaving { opacity: 0; transform: translateY(-6px); }
+.director-toast.is-held { background: var(--unusual-bg); border-color: var(--unusual-border); }
+.director-toast.is-refused, .director-toast.is-failed { border-color: var(--danger); }
+.director-toast .icon-circle { width: 26px; height: 26px; flex-shrink: 0; }
+.director-toast__body { display: flex; flex-direction: column; min-width: 0; flex: 1 1 auto; }
+.director-toast__title { font-size: 13px; font-weight: 600; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.director-toast__sub { font-size: 12px; color: var(--muted); line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.director-toast.is-refused .director-toast__sub, .director-toast.is-failed .director-toast__sub { color: var(--danger); }
+.director-toast__amt { font-size: 13px; font-weight: 600; white-space: nowrap; flex-shrink: 0; }
+.director-toast__amt.is-income { color: var(--income); }
+@media (max-width: 640px) {
+  .director-toast-stack { top: auto; bottom: 74px; right: 12px; left: 12px; max-width: none; align-items: stretch; }
+}
 
 .director-triggers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 8px; margin-bottom: 16px; }
 .director-tile {

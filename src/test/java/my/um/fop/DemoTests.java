@@ -39,7 +39,6 @@ final class DemoTests {
         checkScriptsShape();
         checkBankingEvents();
         checkChecklist();
-        checkRejectApproval();
         checkDirectorOnlyTicks();
         checkSeenWithoutPersona();
         checkTemplateVersionRebuild();
@@ -107,52 +106,6 @@ final class DemoTests {
             join(resets, 20000);
             assert !triggers.isAlive() && !resets.isAlive()
                 : "Director/ledger lock ordering still deadlocks (threads did not finish).";
-
-            // Approval gate: second unusual transfer must be rejected, not recorded.
-            ledger.activatePersona("shopee-seller");
-            int before = countTransactions(ledger);
-            ignore(director.action(new FinanceInput("{\"action\":\"trigger\",\"event\":\"unusual_transfer\"}")));
-            boolean rejected = false;
-            try {
-                ignore(director.action(new FinanceInput("{\"action\":\"trigger\",\"event\":\"unusual_transfer\"}")));
-            } catch (FinanceException ex) {
-                rejected = ex.status == 409;
-            }
-            assert rejected : "Second unusual transfer should throw FinanceException 409.";
-            assert countTransactions(ledger) == before
-                : "A pending transfer must not record; count changed from " + before;
-            // D7: "next" must hit the approval gate the same way. Walk the scripted order
-            // (read from scriptForTest, not hardcoded) until the event at the current position
-            // needs approval while one is already pending: that next call must 409 WITHOUT
-            // consuming the scripted position. Resolve the pending transfer at the end.
-            int guard = 0;
-            while (guard++ < 12) {
-                my.um.fop.service.DirectorEvent[] script = director.scriptForTest("shopee-seller");
-                int pos = scriptPositionOf(director.status());
-                if (script[pos % script.length].needsApproval()) break;
-                try {
-                    ignore(director.action(new FinanceInput("{\"action\":\"next\"}")));
-                } catch (FinanceException drain) {
-                    // Repeated scripted expenses may hit the backend budget gate or the
-                    // spendable-balance floor mid-walk; the position walk still holds.
-                }
-            }
-            int gatePos = scriptPositionOf(director.status());
-            my.um.fop.service.DirectorEvent[] gateScript = director.scriptForTest("shopee-seller");
-            assert gateScript[gatePos % gateScript.length].needsApproval()
-                : "The scripted event at position " + gatePos + " must need approval.";
-            boolean blockedNext = false;
-            try {
-                ignore(director.action(new FinanceInput("{\"action\":\"next\"}")));
-            } catch (FinanceException blocked) {
-                blockedNext = blocked.status == 409;
-            }
-            assert blockedNext : "next on a pending gate must 409.";
-            assert scriptPositionOf(director.status()) == gatePos
-                : "A blocked next must not consume the scripted position (" + gatePos + " -> "
-                    + scriptPositionOf(director.status()) + ").";
-            // Reject the pending transfer so the demo state is unambiguous again.
-            ignore(director.reject());
         } finally {
             deleteTree(dir);
         }
@@ -264,22 +217,9 @@ final class DemoTests {
 
             ignore(director.action(new FinanceInput("{\"action\":\"trigger\",\"event\":\"ptptn_refund\"}")));
             s = director.status();
-            assert s.contains("\"outcome\":\"held\"") : "A held transfer must appear in history: " + s;
-            assert eventJson(s, "ptptn_refund").contains("\"status\":\"held\"")
-                : "ptptn_refund tile must be held: " + eventJson(s, "ptptn_refund");
-
-            s = director.reject();
-            assert !s.contains("\"outcome\":\"held\"") : "reject() must remove the held entry: " + s;
-            assert countOf(s, "\"outcome\":\"rejected\"") == 1 : "reject() must leave one rejected entry: " + s;
-
-            // Two other events first, so the script position is not parked on ptptn_refund.
-            ignore(director.action(new FinanceInput("{\"action\":\"trigger\",\"event\":\"grab_ride\"}")));
-            ignore(director.action(new FinanceInput("{\"action\":\"trigger\",\"event\":\"ptptn_refund\"}")));
-            ignore(director.approve());
-            s = director.status();
-            assert !s.contains("\"outcome\":\"held\"") : "approve() must remove the held entry: " + s;
+            assert !s.contains("\"outcome\":\"held\"") : "ptptn_refund must record directly without approval: " + s;
             assert eventJson(s, "ptptn_refund").contains("\"status\":\"recorded\"")
-                : "ptptn_refund tile must be recorded after approve: " + eventJson(s, "ptptn_refund");
+                : "ptptn_refund tile must be recorded directly: " + eventJson(s, "ptptn_refund");
 
             boolean refused = false;
             try {
@@ -322,12 +262,8 @@ final class DemoTests {
             DemoDirectorService director = noTimerDirector(ledger);
             ledger.activatePersona("shopee-seller");
             ignore(director.action(new FinanceInput("{\"action\":\"autoplay\",\"on\":true}")));
-            ignore(director.action(new FinanceInput("{\"action\":\"trigger\",\"event\":\"unusual_transfer\"}")));
-            ignore(director.approve());
-            assert director.stepForTest() : "Autoplay must still be armed after approve().";
-            ignore(director.action(new FinanceInput("{\"action\":\"trigger\",\"event\":\"unusual_transfer\"}")));
-            ignore(director.reject());
-            assert director.stepForTest() : "Autoplay must still be armed after reject().";
+            assert director.stepForTest() : "Autoplay must be armed.";
+            assert director.stepForTest() : "Autoplay must stay armed after a step.";
             ignore(director.action(new FinanceInput("{\"action\":\"autoplay\",\"on\":false}")));
             assert !director.stepForTest() : "Autoplay off must disarm the tick chain.";
         } finally {
@@ -337,73 +273,26 @@ final class DemoTests {
 
     /**
      * Drives the real autoplay claim+step chain (stepForTest: tick() minus the 5 s wait) against
-     * the exact student script order [allowance, mamak, grab, ptptn(needsApproval), textbook,
-     * duitnow, maxis(bill), gaming(buster)]: two consecutive steps must both record (post-fire
-     * re-arm), a step while a transfer is pending must re-arm without recording (holdoff), and
-     * the step after approve()/reject() must record again (decision re-arms).
+     * the student script order: consecutive steps record without pausing for approval.
      */
     private static void checkAutoplaySteps() throws IOException {
         File dir = tempDir("fop-demo-steps-");
         try {
-            // approve path
-            {
-                LedgerService ledger = new LedgerService(dir);
-                DemoDirectorService director = noTimerDirector(ledger);
-                ledger.activatePersona("student");
-                ignore(director.action(new FinanceInput("{\"action\":\"autoplay\",\"on\":true}")));
-                int base = countTransactions(ledger);
-                // 1-2: two consecutive steps each record one transaction (post-fire re-arm).
-                assert director.stepForTest() : "First step must claim the armed tick chain.";
-                int after1 = countTransactions(ledger);
-                assert after1 == base + 1 : "Step 1 must record exactly one transaction.";
-                assert director.stepForTest() : "Second step must still find an armed chain (post-fire re-arm).";
-                assert countTransactions(ledger) == after1 + 1
-                    : "Step 2 must record exactly one transaction (post-fire re-arm missing).";
-                // 3: keep stepping until the scripted approval event is pending, then one more
-                // step must re-arm via the holdoff WITHOUT recording.
-                int safety = 0;
-                while (director.status().indexOf("\"pending\":{") < 0 && safety++ < 10) {
-                    if (!director.stepForTest()) throw new AssertionError("Tick chain died before the pending event.");
-                }
-                assert director.status().indexOf("\"pending\":{") >= 0
-                    : "Autoplay must stage the scripted student transfer (pending).";
-                int after2 = countTransactions(ledger);
-                assert director.stepForTest() : "A step while pending must re-arm via the holdoff.";
-                assert countTransactions(ledger) == after2
-                    : "Holdoff step must not record (pending transfer stands).";
-                // 4: approve commits the pending row, and the next step records again.
-                ignore(director.approve());
-                int afterApprove = countTransactions(ledger);
-                assert afterApprove == after2 + 1 : "approve() must commit exactly the pending transaction.";
-                assert director.stepForTest() : "Autoplay must re-arm after approve().";
-                assert countTransactions(ledger) == afterApprove + 1
-                    : "One step after approve must record exactly one transaction (approve re-arm missing).";
-            }
-            // reject path (fresh persona state in the same temp ledger)
-            {
-                LedgerService ledger = new LedgerService(dir);
-                DemoDirectorService director = noTimerDirector(ledger);
-                ledger.activatePersona("student");
-                ignore(director.action(new FinanceInput("{\"action\":\"autoplay\",\"on\":true}")));
-                int base = countTransactions(ledger);
-                int safety = 0;
-                while (director.status().indexOf("\"pending\":{") < 0 && safety++ < 10) {
-                    if (!director.stepForTest()) throw new AssertionError("Tick chain died before the pending event.");
-                }
-                assert director.status().indexOf("\"pending\":{") >= 0
-                    : "Reject path: autoplay must stage a pending transfer.";
-                // One holdoff step while pending must re-arm without recording.
-                int beforeReject = countTransactions(ledger);
-                assert director.stepForTest() : "Reject path: pending step must re-arm via the holdoff.";
-                assert countTransactions(ledger) == beforeReject
-                    : "Reject path: holdoff step must not record.";
-                ignore(director.reject());
-                assert countTransactions(ledger) == beforeReject : "reject() must not record anything.";
-                assert director.stepForTest() : "Autoplay must re-arm after reject().";
-                assert countTransactions(ledger) == beforeReject + 1
-                    : "One step after reject must record exactly one transaction (reject re-arm missing).";
-                assert countTransactions(ledger) >= base : "Sanity: the reject path recorded rows.";
-            }
+            LedgerService ledger = new LedgerService(dir);
+            DemoDirectorService director = noTimerDirector(ledger);
+            ledger.activatePersona("student");
+            ignore(director.action(new FinanceInput("{\"action\":\"autoplay\",\"on\":true}")));
+            int base = countTransactions(ledger);
+            assert director.stepForTest() : "First step must claim the armed tick chain.";
+            int after1 = countTransactions(ledger);
+            assert after1 == base + 1 : "Step 1 must record exactly one transaction.";
+            assert director.stepForTest() : "Second step must still find an armed chain (post-fire re-arm).";
+            assert countTransactions(ledger) == after1 + 1
+                : "Step 2 must record exactly one transaction (post-fire re-arm missing).";
+            assert director.stepForTest() : "Third step must keep recording.";
+            assert director.stepForTest() : "Fourth step (ptptn_refund) must record directly without pausing.";
+            assert countTransactions(ledger) == base + 4
+                : "Four autoplay steps must record four transactions without blocking.";
         } finally {
             deleteTree(dir);
         }
@@ -710,7 +599,7 @@ final class DemoTests {
                     if ("BILL".equals(script[e].type())) bills++;
                     if (script[e].budgetBuster()) busters++;
                 }
-                assert approvals == 1 : PERSONA_IDS[i] + " must have exactly one approval event, has " + approvals;
+                assert approvals == 0 : PERSONA_IDS[i] + " must have no approval events, has " + approvals;
                 assert duitnow == 1 : PERSONA_IDS[i] + " must have exactly one DuitNow event, has " + duitnow;
                 assert bills == 1 : PERSONA_IDS[i] + " must have exactly one BILL event, has " + bills;
                 assert busters == 1 : PERSONA_IDS[i] + " must have exactly one budget buster, has " + busters;
@@ -825,11 +714,6 @@ final class DemoTests {
                 "\"date\":\"" + LocalDate.now() + "\"}")));
             assert director.status().contains("\"id\":\"duitnow\",\"label\":\"Send a DuitNow transfer by hand\",\"done\":true")
                 : "A manual DuitNow transfer must tick the duitnow beat: " + director.status();
-            // Approving the held transfer ticks approval.
-            ignore(director.action(new FinanceInput("{\"action\":\"trigger\",\"event\":\"ptptn_refund\"}")));
-            ignore(director.approve());
-            assert director.status().contains("\"id\":\"approval\",\"label\":\"Approve or reject the held transfer\",\"done\":true")
-                : "Approving the held transfer must tick the approval beat: " + director.status();
             ignore(director.action(new FinanceInput("{\"action\":\"seen\",\"beat\":\"assistant\"}")));
             assert director.status().contains("\"id\":\"assistant\",\"label\":\"Get an answer from the Assistant\",\"done\":true")
                 : "seen assistant must tick the assistant beat: " + director.status();
@@ -862,22 +746,6 @@ final class DemoTests {
                 rejectedStatus = true;
             }
             assert !rejectedStatus : "status() must work without an active persona (it reports none).";
-        } finally {
-            deleteTree(dir);
-        }
-    }
-
-    /** Rejecting the held transfer also ticks the approval beat. */
-    private static void checkRejectApproval() throws IOException {
-        File dir = tempDir("fop-demo-reject-");
-        try {
-            LedgerService ledger = new LedgerService(dir);
-            DemoDirectorService director = noTimerDirector(ledger);
-            ledger.activatePersona("freelancer");
-            ignore(director.action(new FinanceInput("{\"action\":\"trigger\",\"event\":\"retainer_transfer\"}")));
-            ignore(director.reject());
-            assert director.status().contains("\"id\":\"approval\",\"label\":\"Approve or reject the held transfer\",\"done\":true")
-                : "Rejecting the held transfer must tick the approval beat: " + director.status();
         } finally {
             deleteTree(dir);
         }

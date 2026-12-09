@@ -62,7 +62,6 @@ public final class DemoDirectorService {
         {"budget_blocked", "Hit a budget limit (HTTP 422)"},
         {"budget_override", "Save it with Force Override Budget Limit"},
         {"director_event", "Record a Director event"},
-        {"approval", "Approve or reject the held transfer"},
         {"duitnow", "Send a DuitNow transfer by hand"},
         {"insights", "Open Insights"},
         {"assistant", "Get an answer from the Assistant"}
@@ -115,7 +114,7 @@ public final class DemoDirectorService {
                     new DirectorEvent("allowance_topup", "Allowance top-up", "INCOME", "Allowance", "300", "500", false, false),
                     new DirectorEvent("mamak_meal", "Mamak meal", "EXPENSE", "Food", "8", "20", false, false),
                     new DirectorEvent("grab_ride", "Grab ride", "EXPENSE", "Transport", "10", "35", false, false),
-                    new DirectorEvent("ptptn_refund", "PTPTN refund transfer", "INCOME", "Other Income", "3000", "4500", true, false),
+                    new DirectorEvent("ptptn_refund", "PTPTN refund transfer", "INCOME", "Other Income", "3000", "4500", false, false),
                     new DirectorEvent("textbook", "Second-hand textbook", "EXPENSE", "Education", "30", "90", false, false),
                     new DirectorEvent("duitnow_housemate", "DuitNow to housemate", "DUITNOW", "DuitNow Transfer", "15", "40", false, false),
                     new DirectorEvent("maxis_bill", "Maxis postpaid bill", "BILL", "Bills", "35", "50", false, false),
@@ -128,7 +127,7 @@ public final class DemoDirectorService {
                     new DirectorEvent("invoice_paid", "Client invoice paid", "INCOME", "Freelance", "400", "1200", false, false),
                     new DirectorEvent("software_subscription", "Software subscription", "EXPENSE", "Software", "120", "180", false, false),
                     new DirectorEvent("coworking_daypass", "Coworking day pass", "EXPENSE", "Rent", "30", "60", false, false),
-                    new DirectorEvent("retainer_transfer", "Retainer wire transfer", "INCOME", "Other Income", "3000", "4000", true, false),
+                    new DirectorEvent("retainer_transfer", "Retainer wire transfer", "INCOME", "Other Income", "3000", "4000", false, false),
                     new DirectorEvent("tax_setaside", "LHDN tax set-aside", "EXPENSE", "Tax Saving", "300", "500", false, false),
                     new DirectorEvent("duitnow_subcontractor", "DuitNow to subcontractor", "DUITNOW", "DuitNow Transfer", "200", "450", false, false),
                     new DirectorEvent("unifi_bill", "Unifi home fibre", "BILL", "Bills", "129", "149", false, false),
@@ -141,7 +140,7 @@ public final class DemoDirectorService {
                     new DirectorEvent("dca_buy", "Monthly DCA buy", "EXPENSE", "DCA Investing", "300", "400", false, false),
                     new DirectorEvent("trading_fee", "Trading fee", "EXPENSE", "Trading Fees", "8", "25", false, false),
                     new DirectorEvent("dividend_credit", "Dividend credited", "INCOME", "Trading Profit", "60", "200", false, false),
-                    new DirectorEvent("bonus_payout_transfer", "Bonus payout transfer", "INCOME", "Other Income", "3500", "5000", true, false),
+                    new DirectorEvent("bonus_payout_transfer", "Bonus payout transfer", "INCOME", "Other Income", "3500", "5000", false, false),
                     new DirectorEvent("brokerage_topup", "Brokerage top-up", "EXPENSE", "Living Expenses", "100", "400", false, false),
                     new DirectorEvent("duitnow_brokerage", "DuitNow to brokerage", "DUITNOW", "DuitNow Transfer", "200", "400", false, false),
                     new DirectorEvent("tnb_bill", "TNB electricity", "BILL", "Bills", "60", "120", false, false),
@@ -154,7 +153,7 @@ public final class DemoDirectorService {
                 return new DirectorEvent[] {
                     new DirectorEvent("shopee_payment", "New Shopee payment", "INCOME", "Sales", "120", "480", false, false),
                     new DirectorEvent("customer_refund", "Customer refund", "EXPENSE", "Refunds", "40", "90", false, false),
-                    new DirectorEvent("unusual_transfer", "Unusual transfer", "INCOME", "Other Income", "3000", "5000", true, false),
+                    new DirectorEvent("unusual_transfer", "Unusual transfer", "INCOME", "Other Income", "3000", "5000", false, false),
                     new DirectorEvent("pay_supplier", "Pay supplier", "EXPENSE", "Stock", "200", "400", false, false),
                     new DirectorEvent("ads_spend", "Ads spend", "EXPENSE", "Ads", "80", "150", false, false),
                     new DirectorEvent("duitnow_packaging", "DuitNow to packaging supplier", "DUITNOW", "DuitNow Transfer", "150", "300", false, false),
@@ -383,19 +382,10 @@ public final class DemoDirectorService {
         nextRandomAmount = null;
     }
 
-    /** Fires one event through the agent pipeline: classify, then commit or hold for approval.
+    /** Fires one event through the agent pipeline and commits it to the ledger.
      * The amount is drawn by the caller (amountFor for scripted previews, randomAmount for
      * manual triggers) so the previewed and fired amounts always agree. */
     private String fire(DirectorEvent event, String amount) throws java.io.IOException {
-        if (event.needsApproval()) {
-            if (pendingEventId != null) {
-                // The approval gate: only one unusual transfer may wait at a time; otherwise the
-                // second one would silently bypass the approval step and record straight away.
-                throw new FinanceException(409, "Another transfer is already waiting for approval. Approve or reject it first.");
-            }
-            stagePending(event, amount);
-            return status();
-        }
         return commit(event, amount);
     }
 
