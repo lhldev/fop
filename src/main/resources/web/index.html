@@ -104,6 +104,17 @@
         <svg class="i side-account__chev" aria-hidden="true"><use href="icons.svg#i-chevron-right"/></svg>
       </button>
     </div>
+    <div class="side-status" id="persistence-bar">
+      <button type="button" class="side-status__btn" id="persistence-toggle" aria-expanded="false" aria-controls="persistence-panel" title="Data files">
+        <span class="side-status__dot" aria-hidden="true"></span>
+        <span class="side-status__text" id="persistence-summary">Loading…</span>
+      </button>
+      <div class="side-status__panel" id="persistence-panel" role="region" aria-label="Data files" hidden>
+        <p class="side-status__info" id="persistence-status-text">Persistence: loading…</p>
+        <button id="btn-reload-data" class="btn side-status__reload" type="button" title="POST /api/system/reload"><svg class="i" aria-hidden="true"><use href="icons.svg#i-refresh"/></svg>Reload from files</button>
+        <p class="side-status__credit">Campus Ledger · Universiti Malaya · WIX1002 Track 8</p>
+      </div>
+    </div>
   </nav>
   <main id="workspaces" class="app-main" tabindex="-1">
     <!-- ============ Exception banner (class, HTTP status, message) ============ -->
@@ -833,11 +844,6 @@
 <div class="form-actions"><button type="button" id="receipt-cancel" class="btn btn--ghost">Cancel</button><button type="submit" id="save-expense" class="btn btn--brass">Save expense</button></div>
 </form></dialog>
 
-<!-- ============ Footer: persistence bar ============ -->
-<footer class="persist" id="persistence-bar">
-  <p class="persist__info"><span id="persistence-status-text">Persistence: loading…</span> <span class="muted">· Campus Ledger · Universiti Malaya · WIX1002 Track 8</span></p>
-  <button id="btn-reload-data" class="persist__reload" type="button" title="POST /api/system/reload"><svg class="i" aria-hidden="true"><use href="icons.svg#i-refresh"/></svg>Reload from files</button>
-</footer>
 </main>
 </div>
 

@@ -119,7 +119,10 @@ async function fillExpense(page, amount, description) {
     await lunch.locator('summary').click();
     await lunch.getByText(/demo-wallet.*Food/).waitFor({state:'visible'});
     await lunch.locator('summary').click();
+    await page.locator('#persistence-toggle').click();
     await page.locator('#btn-reload-data').click();
+    await page.keyboard.press('Escape');
+    assert.equal(await page.locator('#persistence-panel').isHidden(), true, 'Escape closes the status panel');
     await openAccounts(page);
     await checkText(page,'#accounts-tbody','RM 87.50');
     await go(page, 'overview');
@@ -346,14 +349,12 @@ async function fillExpense(page, amount, description) {
     // Reload keeps the saved dest (sessionStorage campus-dest).
     await page.reload();
     assert.equal(await page.evaluate(() => document.body.dataset.dest),'loans');
-    // Officer gets the full row (no 180px task column) and the footer stays right of the sidebar.
+    // Officer gets the full row (no 180px task column); the persistence status is a sidebar chip.
     await go(page, 'officer');
     assert.equal((await page.locator('.bank-panel[data-banking-task="officer"]').boundingBox()).width >= 600, true);
-    assert.equal(await page.evaluate(() => {
-      const footer = document.querySelector('#persistence-bar').getBoundingClientRect();
-      const sidebar = document.querySelector('#sidebar').getBoundingClientRect();
-      return footer.left >= sidebar.right;
-    }), true);
+    assert.equal(await page.locator('#sidebar #persistence-bar').count(), 1, 'Persistence status lives in the sidebar');
+    assert.equal(await page.locator('footer.persist').count(), 0, 'No footer bar');
+    assert.match(await page.locator('#persistence-summary').textContent(), /Saved|Loaded|Not saved/);
     assert.deepEqual(await page.locator('#sidebar .side-link').evaluateAll(btns => btns.map(b => b.dataset.dest)),
       ['overview','budgets','insights','transactions','payments','loans','officer','demos','accounts']);
     await go(page, 'overview');

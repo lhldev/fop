@@ -312,11 +312,18 @@ async function refreshPersistence() {
     const head = saved ? "Saved " + saved : (loaded ? "Loaded " + loaded : "Not saved yet");
     t.textContent = [head].concat(counts).join(" · ") + (s.lastSaveError ? " · lastSaveError: " + s.lastSaveError : "");
     t.title = t.textContent;
+    const sum = $("persistence-summary");
+    sum.textContent = s.lastSaveError ? "Save failed" : head;
+    sum.title = t.textContent;
     bar.classList.toggle("err", !!s.lastSaveError);
     bar.classList.toggle("ok", !s.lastSaveError);
   } catch (e) {
     t.textContent = "Persistence: unavailable (backend offline?)";
+    const sum = $("persistence-summary");
+    sum.textContent = "Backend offline";
+    sum.title = t.textContent;
     bar.classList.add("err");
+    bar.classList.remove("ok");
   }
 }
 $("btn-reload-data").addEventListener("click", async () => {
@@ -325,6 +332,19 @@ $("btn-reload-data").addEventListener("click", async () => {
     hideExceptionBanner();
     await refreshAll();
   } catch (e) { /* banner already shown by api() */ }
+});
+
+/* Sidebar status chip: the button opens a small panel with the full counts and Reload. */
+function setPersistencePanel(open) {
+  $("persistence-panel").hidden = !open;
+  $("persistence-toggle").setAttribute("aria-expanded", open ? "true" : "false");
+}
+$("persistence-toggle").addEventListener("click", () => setPersistencePanel($("persistence-panel").hidden));
+document.addEventListener("click", (event) => {
+  if (!$("persistence-panel").hidden && !event.target.closest("#persistence-bar")) setPersistencePanel(false);
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && !$("persistence-panel").hidden) { setPersistencePanel(false); $("persistence-toggle").focus(); }
 });
 
 /* ---------------- tabs & pages ---------------- */
@@ -1305,7 +1325,7 @@ function maybeShowAssistantHint() {
 maybeShowAssistantHint();
 
 /* Keep the launcher off page text: the hint hides and the pill shrinks to its icon
-   while they would cover visible text (or, for the hint, the persistence bar). */
+   while they would cover visible text (or, for the hint, the persistence status). */
 let fabFullWidth = 0;
 function isLauncherPart(node) {
   return !!(node.closest && (node.closest(".assistant-launcher") || node.closest("#assistant-window")));
