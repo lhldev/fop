@@ -35,7 +35,7 @@ DuitNow/FPX payments, budgets, and savings.
 Docker Compose injects `.env` as environment variables.
 
 ```bash
-cp -n .env.example .env      # then set ILMU_API_KEY=sk-... in .env (required for AI chat)
+cp .env.example .env      # then set ILMU_API_KEY=sk-... in .env (required for AI chat)
 docker compose up --build -d
 # open http://127.0.0.1:8080
 ```
