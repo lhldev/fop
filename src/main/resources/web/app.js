@@ -410,6 +410,7 @@ function markDest(dest) {
   }
   document.title = DESTS[dest].label + " · Campus Ledger";
   try { sessionStorage.setItem("campus-dest", dest); } catch (_) {}
+  if (DESTS[dest].tab === "banking") { try { sessionStorage.setItem("campus-task", $("banking-task").value); } catch (_) {} }
 }
 function goTo(dest, opts) {
   const d = DESTS[dest] ? dest : "overview";
@@ -4513,7 +4514,9 @@ async function boot() {
   const today = new Date();
   $("nw-asof").textContent = "as of " + today.getDate() + " " + MONTH_SHORT[today.getMonth()] + " " + today.getFullYear();
   let restoreDest = "overview";
+  let savedTask = "";
   try {
+    savedTask = sessionStorage.getItem("campus-task") || "";
     const savedDest = sessionStorage.getItem("campus-dest");
     if (DESTS[savedDest]) restoreDest = savedDest;
     else {
@@ -4522,6 +4525,8 @@ async function boot() {
     }
   } catch (_) {}
   goTo(restoreDest, { noFocus: true, keepAssistant: true });
+  /* Reopen the sub-item the user was on, but only if it belongs to the restored page. */
+  if (savedTask && TASK_DEST[savedTask] === restoreDest && $("banking-task").value !== savedTask) setBankingTask(savedTask);
   syncDuitnowAmount();
   dnGo("type", { focus: false, animate: false });
   await refreshAll();

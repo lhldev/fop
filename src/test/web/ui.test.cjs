@@ -293,6 +293,17 @@ async function fillExpense(page, amount, description) {
     assert.equal(await page.locator('#tab-accounts').isVisible(),true);
     assert.equal(await page.locator('.side-link[data-dest="accounts"]').getAttribute('aria-current'),'page');
     assert.equal(await page.locator('.side-link[aria-current="page"]').count(),1);
+    await go(page, 'loans');
+    await task(page, 'loanapply');
+    await page.reload();
+    assert.equal(await page.evaluate(() => document.getElementById('banking-task').value), 'loanapply', 'reload keeps Apply for a loan');
+    assert.equal(await page.locator('.side-sublink[data-task="loanapply"]').getAttribute('aria-current'), 'true');
+    await go(page, 'payments');
+    await task(page, 'bills');
+    await page.reload();
+    assert.equal(await page.evaluate(() => document.getElementById('banking-task').value), 'bills', 'reload keeps Pay a bill');
+    await go(page, 'loans');
+    assert.equal(await page.evaluate(() => document.getElementById('banking-task').value), 'loans', 'switching page still opens its default sub-item');
     await go(page, 'officer');
     await page.reload();
     assert.equal(await page.locator('.side-link[data-dest="officer"]').getAttribute('aria-current'),'page');
