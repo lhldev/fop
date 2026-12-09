@@ -1,4 +1,4 @@
-# fop — Malaysian Student Budget & Expense Tracker
+# Campus Ledger — Malaysian Student Budget & Expense Tracker
 
 **Universiti Malaya — WIX1002 Fundamentals of Programming (FOP)**
 **Track 8:** Fintech & Personal Finance — *Student Budget & Expense Tracker*
