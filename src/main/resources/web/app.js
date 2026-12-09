@@ -371,7 +371,7 @@ const DESTS = {
   demos: { tab: "demos", label: "Demo tools" }
 };
 const TAB_DEST = { viz: "overview", history: "transactions", accounts: "accounts", banking: "payments", insights: "insights", demos: "demos" };
-const TASK_DEST = { cash: "payments", bills: "payments", payees: "payments", duitnow: "payments", loans: "loans", loanpay: "loans", officer: "officer" };
+const TASK_DEST = { cash: "payments", bills: "payments", payees: "payments", duitnow: "payments", loans: "loans", loanapply: "loans", loanpay: "loans", officer: "officer" };
 const BAR_TAB = { overview: "viz", payments: "banking", transactions: "history" };
 let goingTo = false;
 /* Marks which page each navigation control points at: the sidebar link, the bar tab,
@@ -3026,12 +3026,7 @@ function renderTransactionsTable(txs) {
   const tb = $("transactions-tbody");
   tb.innerHTML = "";
   if (!txs.length) {
-    const cell = el("td", {colspan:"7", class:"empty-cell"}, accountsCache.length ? "No entries match this view. " : "Add an account to start. ");
-    if (accountsCache.length) {
-      const button = el("button", {class:"btn btn--ghost", type:"button"}, "Record your first expense");
-      button.addEventListener("click", openReceipt);
-      cell.appendChild(button);
-    }
+    const cell = el("td", {colspan:"6", class:"empty-cell"}, accountsCache.length ? "No entries match this view. Deposits, withdrawals, transfers and payments appear here." : "Add an account to start.");
     tb.appendChild(el("tr")).appendChild(cell);
   }
   txs.forEach(t => {
@@ -3052,12 +3047,7 @@ function renderTransactionsTable(txs) {
         '</span><span class="ellipsis" title="' + esc(t.category) + '">' + esc(t.category) + '</span></span></td>' +
       '<td class="col-acct"><span class="acct-cell">' + (function () { const pr = providerByAccount.get(t.accountId); return pr ? '<span class="acct-cell__logo">' + providerLogo(pr, 16) + '</span>' : ""; })() + '<span class="ellipsis" title="' + esc(acct) + '">' + esc(acct) + '</span></span></td>' +
       '<td class="col-recip' + (recip ? '' : ' col-recip--empty') + '"><span class="ellipsis" title="' + esc(recip) + '">' + esc(recip || "\u2014") + '</span></td>' +
-      '<td class="col-amt num' + (type === "INCOME" ? ' tx-amt--income' : '') + '">' + esc(txAmountText(t)) + '</td>' +
-      '<td class="col-act"><button type="button" class="icon-action" aria-label="Delete ' + esc(title) + '" title="Delete">' + ico("trash") + '</button></td>';
-    tr.querySelector(".icon-action").addEventListener("click", async () => {
-      if (!confirm("Delete transaction " + t.id + "? Its effect on balances will be reversed.")) return;
-      try { await api("DELETE", "/api/transactions/" + encodeURIComponent(t.id)); await refreshAll(); } catch (_) {}
-    });
+      '<td class="col-amt num' + (type === "INCOME" ? ' tx-amt--income' : '') + '">' + esc(txAmountText(t)) + '</td>';
     if (savedTransaction && t.id === savedTransaction.id && highlightedSavedId !== t.id) {
       highlightedSavedId = t.id;
       tr.classList.add("saved-row");
@@ -4055,7 +4045,7 @@ function renderLoanPayCards() {
   });
   if (!active.length && !pending.length) {
     html = '<p class="muted">No unfinished loans.</p>' +
-      '<button type="button" class="bank-link" data-goto="loans">Apply for a loan</button>';
+      '<button type="button" class="bank-link" data-goto="loanapply">Apply for a loan</button>';
   }
   /* A single active loan is checked by default so Pay is one click. */
   if (active.length === 1 && !box.querySelector('input[name="loanId"]:checked')) html = html.replace('value="' + esc(active[0].id) + '"', 'value="' + esc(active[0].id) + '" checked');
@@ -4070,6 +4060,7 @@ function renderLoansColumn() {
   box.innerHTML = "";
   if (!loansCache.length) {
     box.appendChild(el("p", { class: "muted" }, "No loans yet."));
+    box.appendChild(el("button", { class: "bank-link", type: "button", "data-goto": "loanapply" }, "Apply for a loan"));
   } else {
     loansCache.forEach((l) => box.appendChild(buildLoanCard(l)));
   }
