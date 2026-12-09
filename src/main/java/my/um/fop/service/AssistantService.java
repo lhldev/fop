@@ -260,13 +260,7 @@ public final class AssistantService {
     }
 
     private Budget matchBudget(Transaction tx) {
-        LedgerState state = ledger.snapshot();
-        YearMonth month = YearMonth.from(tx.date);
-        for (int i = 0; i < state.budgets.size(); i++) {
-            Budget b = state.budgets.at(i);
-            if (b.matches(tx.category, month)) return b;
-        }
-        return null;
+        return ledger.snapshot().budgetFor(tx.category, YearMonth.from(tx.date));
     }
 
     private String alertData(Transaction tx, Budget budget, BigDecimal spent, boolean over, boolean combined) {
@@ -491,11 +485,7 @@ public final class AssistantService {
         LedgerState state = ledger.snapshot();
         LocalDate today = today();
         YearMonth month = period == null || period.isBlank() ? YearMonth.from(today) : YearMonth.parse(period);
-        Budget budget = null;
-        for (int i = 0; i < state.budgets.size(); i++) {
-            Budget b = state.budgets.at(i);
-            if (b.matches(category, month)) { budget = b; break; }
-        }
+        Budget budget = state.budgetFor(category, month);
         if (budget == null) throw new EntityNotFoundException("No budget for " + category + " in " + month + ".");
         BigDecimal spent = new BigDecimal("0.00");
         for (int i = 0; i < state.transactions.size(); i++) {

@@ -46,15 +46,12 @@ public final class AnalyticsService {
 
     private final LedgerState state;
     private final Groups categories, months, accountTypes;
-    private final BigDecimal[] budgetSpend;
 
     public AnalyticsService(LedgerState state) {
         this.state = state;
         categories = new Groups(state.transactions.size());
         months = new Groups(state.transactions.size());
         accountTypes = new Groups(state.accounts.size());
-        budgetSpend = new BigDecimal[state.budgets.size()];
-        for (int i = 0; i < budgetSpend.length; i++) budgetSpend[i] = ZERO;
         for (int i = 0; i < state.transactions.size(); i++) {
             Transaction tx = state.transactions.at(i);
             YearMonth month = YearMonth.from(tx.date);
@@ -64,8 +61,6 @@ public final class AnalyticsService {
                 category.count++;
                 category.amount = category.amount.add(tx.amount);
                 flow.amount = flow.amount.add(tx.amount);
-                int budget = budgetIndex(tx.category, month);
-                if (budget >= 0) budgetSpend[budget] = budgetSpend[budget].add(tx.amount);
             } else if (tx.isIncome()) flow.income = flow.income.add(tx.amount);
         }
         for (int i = 0; i < state.accounts.size(); i++) {
@@ -76,14 +71,9 @@ public final class AnalyticsService {
         }
     }
 
-    private int budgetIndex(String category, YearMonth month) {
-        for (int i = 0; i < state.budgets.size(); i++) if (state.budgets.at(i).matches(category, month)) return i;
-        return -1;
-    }
-
     public boolean exceedsBudget(Transaction next) {
-        int index = budgetIndex(next.category, YearMonth.from(next.date));
-        return index >= 0 && budgetSpend[index].add(next.amount).compareTo(state.budgets.at(index).monthlyLimit) > 0;
+        Budget b = state.budgetFor(next.category, YearMonth.from(next.date));
+        return b != null && state.spentIn(b.category, b.month).add(next.amount).compareTo(b.monthlyLimit) > 0;
     }
 
     public boolean flagged(Transaction tx) {
@@ -91,10 +81,9 @@ public final class AnalyticsService {
         if (tx.flagged) return true;
         Total category = categories.find(tx.category);
         if (tx.amount.multiply(BigDecimal.valueOf(category.count)).compareTo(category.amount.multiply(TWO)) > 0) return true;
-        int index = budgetIndex(tx.category, YearMonth.from(tx.date));
-        if (index < 0) return false;
-        Budget budget = state.budgets.at(index);
-        return budgetSpend[index].multiply(HUNDRED).compareTo(budget.monthlyLimit.multiply(BigDecimal.valueOf(budget.alertThresholdPct))) >= 0;
+        Budget budget = state.budgetFor(tx.category, YearMonth.from(tx.date));
+        if (budget == null) return false;
+        return state.spentIn(budget.category, budget.month).multiply(HUNDRED).compareTo(budget.monthlyLimit.multiply(BigDecimal.valueOf(budget.alertThresholdPct))) >= 0;
     }
 
     private BigDecimal safeToSpendPerDay(LocalDate today) {
@@ -109,10 +98,11 @@ public final class AnalyticsService {
         BigDecimal budgetRemaining = ZERO;
         BigDecimal billsBudgetRemaining = ZERO;
         boolean hasSpendingBudget = false;
-        for (int i = 0; i < budgetSpend.length; i++) {
-            Budget budget = state.budgets.at(i);
-            if (!budget.month.equals(currentMonth)) continue;
-            BigDecimal remaining = budget.monthlyLimit.subtract(budgetSpend[i]).max(ZERO);
+        for (int i = 0; i < state.budgets.size(); i++) {
+            Budget row = state.budgets.at(i);
+            Budget budget = state.budgetFor(row.category, currentMonth);
+            if (budget == null || !budget.id.equals(row.id)) continue;
+            BigDecimal remaining = budget.monthlyLimit.subtract(state.spentIn(budget.category, currentMonth)).max(ZERO);
             if (budget.category.equalsIgnoreCase("Bills")) {
                 billsBudgetRemaining = remaining;
             } else {
@@ -160,17 +150,26 @@ public final class AnalyticsService {
         }
         out.append("],\"budgetBurnRates\":[");
         boolean firstBudget = true;
-        for (int i = 0; i < budgetSpend.length; i++) {
-            Budget b = state.budgets.at(i);
-            if (!month.isEmpty() && !b.month.toString().equals(month)) continue;
-            BigDecimal pct = budgetSpend[i].multiply(HUNDRED).divide(b.monthlyLimit, 2, RoundingMode.HALF_UP);
+        for (int i = 0; i < state.budgets.size(); i++) {
+            Budget row = state.budgets.at(i);
+            Budget b = row;
+            BigDecimal spent;
+            if (month.isEmpty()) {
+                spent = state.spentIn(row.category, row.month);
+            } else {
+                YearMonth ym = YearMonth.parse(month);
+                b = state.budgetFor(row.category, ym);
+                if (b == null || !b.id.equals(row.id)) continue;
+                spent = state.spentIn(b.category, ym);
+            }
+            BigDecimal pct = spent.multiply(HUNDRED).divide(b.monthlyLimit, 2, RoundingMode.HALF_UP);
             if (!firstBudget) out.append(',');
             firstBudget = false;
             out.append("{\"id\":").append(quote(b.id)).append(",\"category\":").append(quote(b.category))
                 .append(",\"month\":").append(quote(b.month.toString())).append(",\"monthlyLimit\":").append(quote(b.monthlyLimit.toPlainString()))
-                .append(",\"spent\":").append(quote(budgetSpend[i].toPlainString())).append(",\"alertThresholdPct\":").append(b.alertThresholdPct)
+                .append(",\"spent\":").append(quote(spent.toPlainString())).append(",\"alertThresholdPct\":").append(b.alertThresholdPct)
                 .append(",\"burnRatePct\":").append(pct.toPlainString())
-                .append(",\"overBudget\":").append(budgetSpend[i].compareTo(b.monthlyLimit) > 0).append('}');
+                .append(",\"overBudget\":").append(spent.compareTo(b.monthlyLimit) > 0).append('}');
         }
         out.append("],\"accountDistribution\":[");
         for (int i = 0; i < accountTypes.count; i++) {

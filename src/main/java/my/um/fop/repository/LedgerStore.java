@@ -11,6 +11,7 @@ import my.um.fop.model.BillPaymentLink;
 import my.um.fop.model.FinanceRecord;
 import my.um.fop.model.Loan;
 import my.um.fop.model.Payee;
+import my.um.fop.model.ProviderLink;
 import my.um.fop.model.SavedBill;
 import my.um.fop.model.Transaction;
 import static my.um.fop.util.Json.quote;
@@ -18,11 +19,12 @@ import static my.um.fop.util.Json.quote;
 /** One writer (the running JVM). A commit marker lets startup finish interrupted multi-file saves. */
 public final class LedgerStore {
     private static final String[] FILES = {"accounts.txt", "transactions.txt", "budgets.txt", "loans.txt", "payees.txt",
-        "bills.txt", "payments.txt", "savedbills.txt"};
+        "bills.txt", "payments.txt", "savedbills.txt", "links.txt"};
     private static final int LEGACY_TABLE_COUNT = 3;
     private static final int BANK_TABLE_COUNT = 5;
     private static final int BILL_TABLE_COUNT = 7;
     private static final int SAVED_TABLE_COUNT = 8;
+    private static final int LINKS_TABLE_COUNT = 9;
     private static final String DEFERRED_COMMIT = "Commit recorded; finishing on next request: ";
     private File directory;
     private File pending;
@@ -30,6 +32,7 @@ public final class LedgerStore {
     private File stagedBankFormat;
     private File billFormat;
     private File savedFormat;
+    private File linksFormat;
     private boolean snapshotExpected;
     private String lastLoad, lastSave, lastSaveError;
 
@@ -48,6 +51,7 @@ public final class LedgerStore {
         this.stagedBankFormat = new File(directory, ".finance-v2.tmp");
         this.billFormat = new File(directory, ".finance-bills");
         this.savedFormat = new File(directory, ".finance-savedbills");
+        this.linksFormat = new File(directory, ".finance-links");
         lastSave = null;
         lastSaveError = null;
         snapshotExpected = false;
@@ -95,7 +99,7 @@ public final class LedgerStore {
     }
 
     private static void parse(LedgerState state, int table, String[] fields) {
-        int expected = switch (table) { case 0 -> 5; case 1 -> 9; case 3 -> 10; case 5 -> 8; case 7 -> 5; default -> 6; };
+        int expected = switch (table) { case 0 -> 5; case 1 -> 9; case 3 -> 10; case 5 -> 8; case 7 -> 5; case 8 -> 7; default -> 6; };
         if (fields.length != expected)
             throw new IllegalArgumentException("Expected " + expected + " columns.");
         switch (table) {
@@ -138,6 +142,10 @@ public final class LedgerStore {
                 if (!"SAVEDBILL".equals(fields[0])) throw new IllegalArgumentException("Expected SAVEDBILL.");
                 state.addSavedBill(new SavedBill(fields[1], fields[2], fields[3], fields[4]));
             }
+            case 8 -> {
+                if (!"LINK".equals(fields[0])) throw new IllegalArgumentException("Expected LINK.");
+                state.addLink(new ProviderLink(fields[1], fields[2], fields[3], fields[4], fields[5], fields[6]));
+            }
             default -> {
                 if (!"BUDGET".equals(fields[0])) throw new IllegalArgumentException("Expected BUDGET.");
                 state.putBudget(new Budget(fields[1], fields[2], fields[3], fields[4], fields[5]), false);
@@ -157,6 +165,7 @@ public final class LedgerStore {
             stage(FILES[5], state.bills);
             stage(FILES[6], state.billLinks);
             stage(FILES[7], state.savedBills);
+            stage(FILES[8], state.links);
             if (!stagedBankFormat.createNewFile() && !stagedBankFormat.isFile()) {
                 throw new IOException("Cannot stage ledger format: " + stagedBankFormat);
             }
@@ -214,6 +223,8 @@ public final class LedgerStore {
     }
 
     private int requiredTableCount(boolean recovering) {
+        if (linksFormat.exists() || new File(directory, "links.txt").exists()
+            || (recovering && new File(directory, "links.txt.tmp").exists())) return LINKS_TABLE_COUNT;
         if (savedFormat.exists() || new File(directory, "savedbills.txt").exists()
             || (recovering && new File(directory, "savedbills.txt.tmp").exists())) return SAVED_TABLE_COUNT;
         if (billFormat.exists()) return BILL_TABLE_COUNT;
@@ -236,8 +247,10 @@ public final class LedgerStore {
             throw new IOException("Cannot mark ledger format: " + bankFormat);
         if (tableCount >= BILL_TABLE_COUNT && !billFormat.isFile() && !billFormat.createNewFile())
             throw new IOException("Cannot mark bill storage: " + billFormat);
-        if (tableCount == SAVED_TABLE_COUNT && !savedFormat.isFile() && !savedFormat.createNewFile())
+        if (tableCount >= SAVED_TABLE_COUNT && !savedFormat.isFile() && !savedFormat.createNewFile())
             throw new IOException("Cannot mark saved bill storage: " + savedFormat);
+        if (tableCount == LINKS_TABLE_COUNT && !linksFormat.isFile() && !linksFormat.createNewFile())
+            throw new IOException("Cannot mark provider link storage: " + linksFormat);
     }
 
     public String status(LedgerState state, String loadError) {
@@ -251,6 +264,7 @@ public final class LedgerStore {
             + ",\"accounts\":" + state.accounts.size() + ",\"transactions\":" + state.transactions.size()
             + ",\"budgets\":" + state.budgets.size() + ",\"loans\":" + state.loans.size() + ",\"payees\":" + state.payees.size()
             + ",\"savedBills\":" + state.savedBills.size()
+            + ",\"links\":" + state.links.size() + ",\"linksPath\":" + quote(new File(directory, FILES[8]).getPath())
             + ",\"bills\":" + state.bills.size() + ",\"billsPath\":" + quote(new File(directory, FILES[5]).getPath())
             + ",\"billPayments\":" + state.billLinks.size() + ",\"billPaymentsPath\":" + quote(new File(directory, FILES[6]).getPath())
             + ",\"lastLoad\":" + quote(lastLoad) + ",\"lastSave\":" + quote(lastSave)

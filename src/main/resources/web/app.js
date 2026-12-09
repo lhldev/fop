@@ -300,22 +300,30 @@ async function refreshPersistence() {
   const t = $("persistence-status-text");
   try {
     const s = await api("GET", "/api/system/persistence-status");
-    const counts = ["account", "transaction", "budget", "loan", "payee", "savedBill"]
+    const counts = ["account", "transaction", "budget", "loan", "payee", "savedBill", "link"]
       .filter((k) => s[k + "s"] != null)
       .map((k) => {
-        const one = k === "savedBill" ? "saved bill" : k;
-        return s[k + "s"] + " " + (Number(s[k + "s"]) === 1 ? one : one + "s");
+        const one = k === "savedBill" ? "saved bill" : (k === "link" ? "linked account" : k);
+        const many = k === "savedBill" ? "saved bills" : (k === "link" ? "linked accounts" : one + "s");
+        return s[k + "s"] + " " + (Number(s[k + "s"]) === 1 ? one : many);
       });
     const saved = fmtStamp(s.lastSave || s.lastSaveTime);
     const loaded = fmtStamp(s.lastLoad);
     const head = saved ? "Saved " + saved : (loaded ? "Loaded " + loaded : "Not saved yet");
     t.textContent = [head].concat(counts).join(" · ") + (s.lastSaveError ? " · lastSaveError: " + s.lastSaveError : "");
     t.title = t.textContent;
+    const sum = $("persistence-summary");
+    sum.textContent = s.lastSaveError ? "Save failed" : head;
+    sum.title = t.textContent;
     bar.classList.toggle("err", !!s.lastSaveError);
     bar.classList.toggle("ok", !s.lastSaveError);
   } catch (e) {
     t.textContent = "Persistence: unavailable (backend offline?)";
+    const sum = $("persistence-summary");
+    sum.textContent = "Backend offline";
+    sum.title = t.textContent;
     bar.classList.add("err");
+    bar.classList.remove("ok");
   }
 }
 $("btn-reload-data").addEventListener("click", async () => {
@@ -324,6 +332,19 @@ $("btn-reload-data").addEventListener("click", async () => {
     hideExceptionBanner();
     await refreshAll();
   } catch (e) { /* banner already shown by api() */ }
+});
+
+/* Sidebar status chip: the button opens a small panel with the full counts and Reload. */
+function setPersistencePanel(open) {
+  $("persistence-panel").hidden = !open;
+  $("persistence-toggle").setAttribute("aria-expanded", open ? "true" : "false");
+}
+$("persistence-toggle").addEventListener("click", () => setPersistencePanel($("persistence-panel").hidden));
+document.addEventListener("click", (event) => {
+  if (!$("persistence-panel").hidden && !event.target.closest("#persistence-bar")) setPersistencePanel(false);
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && !$("persistence-panel").hidden) { setPersistencePanel(false); $("persistence-toggle").focus(); }
 });
 
 /* ---------------- tabs & pages ---------------- */
@@ -357,9 +378,79 @@ function closeAssistantSheetOnPhone() {
 function focusComposer() { $(isPhoneLayout() ? "atab-chat" : "ai-chat-input").focus(); }
 const TAB_ORDER = ["viz", "banking", "history"];
 const PAGE_KEYS = ["viz", "banking", "history", "accounts", "insights", "demos"];
-const MENU_ITEMS = ["menu-accounts", "menu-insights", "menu-demos"];
+const MENU_ITEMS = ["menu-accounts", "menu-budgets", "menu-insights", "menu-loans", "menu-officer", "menu-demos"];
+const DESTS = {
+  overview: { tab: "viz", label: "Overview" },
+  transactions: { tab: "history", label: "Transactions" },
+  accounts: { tab: "accounts", label: "Accounts" },
+  budgets: { tab: "accounts", label: "Budgets" },
+  payments: { tab: "banking", label: "Payments", task: "cash" },
+  insights: { tab: "insights", label: "Insights" },
+  loans: { tab: "banking", label: "Loans", task: "loans" },
+  officer: { tab: "banking", label: "Bank officer", task: "officer" },
+  demos: { tab: "demos", label: "Demo tools" }
+};
+const TAB_DEST = { viz: "overview", history: "transactions", accounts: "accounts", banking: "payments", insights: "insights", demos: "demos" };
+const TASK_DEST = { cash: "payments", bills: "payments", payees: "payments", duitnow: "payments", loans: "loans", loanapply: "loans", loanpay: "loans", officer: "officer" };
+const BAR_TAB = { overview: "viz", payments: "banking", transactions: "history" };
+let goingTo = false;
+/* Marks which page each navigation control points at: the sidebar link, the bar tab,
+   the More menu item, the title of the shared Accounts/Budgets page. */
+function markDest(dest) {
+  document.body.dataset.dest = dest;
+  document.querySelectorAll(".side-link").forEach((b) => {
+    if (b.dataset.dest === dest) b.setAttribute("aria-current", "page");
+    else b.removeAttribute("aria-current");
+  });
+  const shownTask = (() => { const t = $("banking-task").value; return t === "payees" ? "duitnow" : t; })();
+  document.querySelectorAll(".side-sublink").forEach((b) => {
+    if (DESTS[dest].tab === "banking" && b.dataset.dest === dest && b.dataset.task === shownTask) b.setAttribute("aria-current", "true");
+    else b.removeAttribute("aria-current");
+  });
+  document.querySelectorAll(".tab-btn").forEach((b) => {
+    const on = b.dataset.tab === BAR_TAB[dest];
+    b.classList.toggle("active", on);
+    b.setAttribute("aria-selected", on ? "true" : "false");
+    b.tabIndex = on ? 0 : (BAR_TAB[dest] ? -1 : (b.id === "tab-btn-viz" ? 0 : -1));
+  });
+  const moreBtn = $("btn-more");
+  if (moreBtn) moreBtn.classList.toggle("is-active", !BAR_TAB[dest]);
+  document.querySelectorAll(".more-menu__item").forEach((item) => {
+    if (item.dataset.dest === dest) item.setAttribute("aria-current", "page");
+    else item.removeAttribute("aria-current");
+  });
+  if (DESTS[dest].tab === "banking") {
+    $("banking-page-title").textContent = DESTS[dest].label;
+  }
+  if (dest === "accounts" || dest === "budgets") {
+    $("accounts-page-title").textContent = dest === "accounts" ? "Accounts" : "Budgets";
+    $("accounts-page-sub").textContent = dest === "accounts"
+      ? "Open or close accounts and see what each one holds."
+      : "Monthly limits by category. Each one repeats every month until a newer one for the same category starts.";
+  }
+  document.title = DESTS[dest].label + " · Campus Ledger";
+  try { sessionStorage.setItem("campus-dest", dest); } catch (_) {}
+  if (DESTS[dest].tab === "banking") { try { sessionStorage.setItem("campus-task", $("banking-task").value); } catch (_) {} }
+}
+function goTo(dest, opts) {
+  const d = DESTS[dest] ? dest : "overview";
+  const def = DESTS[d];
+  goingTo = true;
+  try {
+    selectTab(def.tab);
+    if (def.task && TASK_DEST[$("banking-task").value] !== d) setBankingTask(def.task);
+  } finally {
+    goingTo = false;
+  }
+  markDest(d);
+  if (!(opts && opts.keepAssistant)) closeAssistantSheetOnPhone();
+  if (!(opts && opts.noFocus)) {
+    const h1 = document.querySelector("#tab-" + def.tab + " h1");
+    if (h1) h1.focus();
+  }
+}
 document.querySelectorAll(".tab-btn").forEach((btn) => {
-  btn.addEventListener("click", () => { closeAssistantSheetOnPhone(); selectTab(btn.dataset.tab); });
+  btn.addEventListener("click", () => { goTo(btn.dataset.dest, { noFocus: true }); });
   btn.addEventListener("keydown", (event) => {
     if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
     event.preventDefault();
@@ -370,7 +461,7 @@ document.querySelectorAll(".tab-btn").forEach((btn) => {
       : event.key === "ArrowRight" ? (i + 1) % n
       : (i - 1 + n) % n;
     const name = TAB_ORDER[next];
-    selectTab(name);
+    goTo(TAB_DEST[name], { noFocus: true, keepAssistant: true });
     $("tab-btn-" + name).focus();
   });
 });
@@ -384,19 +475,6 @@ function selectTab(name) {
   if (isPhoneLayout() && document.body.dataset.tab !== page) window.scrollTo({ top: 0, behavior: "instant" });
   try { sessionStorage.setItem("campus-tab", page); } catch (_) {}
   document.body.dataset.tab = page;
-  const menuPage = !TAB_ORDER.includes(page);
-  document.querySelectorAll(".tab-btn").forEach((b) => {
-    const on = b.dataset.tab === page && !menuPage;
-    b.classList.toggle("active", on);
-    b.setAttribute("aria-selected", on ? "true" : "false");
-    b.tabIndex = menuPage ? (b.id === "tab-btn-viz" ? 0 : -1) : (on ? 0 : -1);
-  });
-  const moreBtn = $("btn-more");
-  if (moreBtn) moreBtn.classList.toggle("is-active", menuPage);
-  document.querySelectorAll(".more-menu__item").forEach((item) => {
-    if (item.dataset.tab === page) item.setAttribute("aria-current", "page");
-    else item.removeAttribute("aria-current");
-  });
   document.querySelectorAll(".tab-panel").forEach((p) => {
     p.classList.toggle("active", p.id === "tab-" + page);
     p.hidden = p.id !== "tab-" + page;
@@ -406,6 +484,7 @@ function selectTab(name) {
     if (page === "insights") reportDemoSeen("insights");
     if (page === "demos" && personaActive) refreshDirector();
   }, 0);
+  if (!goingTo) markDest(page === "banking" ? (TASK_DEST[$("banking-task").value] || "payments") : TAB_DEST[page]);
 }
 
 /* ---------- three-dot more menu ---------- */
@@ -429,12 +508,8 @@ function closeMoreMenu(returnFocus) {
   if (returnFocus) $("btn-more").focus();
 }
 function chooseMoreItem(item) {
-  closeAssistantSheetOnPhone();
-  const page = item.dataset.tab;
   setMoreMenu(false);
-  selectTab(page);
-  const h1 = document.querySelector("#tab-" + page + " h1");
-  if (h1) h1.focus();
+  goTo(item.dataset.dest);
 }
 const moreBtn = $("btn-more");
 moreBtn.addEventListener("click", () => {
@@ -442,6 +517,9 @@ moreBtn.addEventListener("click", () => {
   setMoreMenu(true);
   menuFocus(1);
 });
+document.querySelectorAll(".side-link").forEach((b) => b.addEventListener("click", () => goTo(b.dataset.dest)));
+document.querySelectorAll(".side-sublink").forEach((b) => b.addEventListener("click", () => { goTo(b.dataset.dest); setBankingTask(b.dataset.task); }));
+document.querySelector(".sidebar__brand").addEventListener("click", (e) => { e.preventDefault(); goTo("overview"); });
 moreBtn.addEventListener("keydown", (event) => {
   if (event.key === "ArrowDown" || event.key === "ArrowUp") {
     event.preventDefault();
@@ -472,8 +550,8 @@ document.addEventListener("click", (event) => {
 });
 
 /* ---------- cross-page links ---------- */
-$("btn-goto-accounts").addEventListener("click", () => selectTab("accounts"));
-$("btn-goto-history").addEventListener("click", () => selectTab("history"));
+$("btn-goto-accounts").addEventListener("click", () => goTo("accounts"));
+$("btn-goto-history").addEventListener("click", () => goTo("transactions"));
 
 /* ============================================================
    TAB 1 — Assistant (minimal AI-chat layout + notices sidebar)
@@ -1133,7 +1211,7 @@ const PAGE_PRESETS = {
   ] },
   accounts: { label: "Accounts", tiles: [
     ["wallet", "Which budget is closest to its limit?", "Which of my budgets is closest to its limit this month? Show category breakdown."],
-    PRESET_503020,
+    ["arrows-shuffle", "Sync my connected accounts", "Sync all my connected banks and e-wallets via MCP and tell me what changed."],
     ["building-bank", "Where are my savings protected?", "How does PIDM deposit protection work for my savings? Cite the local guide you use."]
   ] },
   insights: { label: "Insights", tiles: [
@@ -1247,7 +1325,7 @@ function maybeShowAssistantHint() {
 maybeShowAssistantHint();
 
 /* Keep the launcher off page text: the hint hides and the pill shrinks to its icon
-   while they would cover visible text (or, for the hint, the persistence bar). */
+   while they would cover visible text (or, for the hint, the persistence status). */
 let fabFullWidth = 0;
 function isLauncherPart(node) {
   return !!(node.closest && (node.closest(".assistant-launcher") || node.closest("#assistant-window")));
@@ -1711,7 +1789,7 @@ const NEG_INK = () => cssVar("--danger", "#B23A28");
 const catColor = (key) => cssVar("--cat-" + key + "-fg", "#6B6658");
 const COMP_VARS = { SAVINGS: "--comp-savings", STUDENT_EWALLET: "--comp-ewallet", STABLECOIN: "--comp-usdt" };
 const COMP_LABELS = { SAVINGS: "Savings", STUDENT_EWALLET: "E-wallet", STABLECOIN: "USDT" };
-const compColor = (type) => cssVar(COMP_VARS[type] || "--comp-other", "#8B93A7");
+const compColor = (type) => cssVar(COMP_VARS[type] || "--comp-other", "#7A7468");
 const compLabel = (type) => COMP_LABELS[type] || prettyType(type);
 const shortLabel = (s, n) => { const t = String(s || "?"); return t.length > n ? t.slice(0, n - 1) + "…" : t; };
 
@@ -1962,7 +2040,7 @@ function budgetCard(b, info) {
 }
 
 function openBudgetForCategory(category) {
-  selectTab("accounts");
+  goTo("budgets", { noFocus: true });
   $("btn-add-budget").click();
   const form = $("budget-form");
   form.elements.category.value = category || "";
@@ -2325,9 +2403,213 @@ $("bill-scheduled-clear").addEventListener("click", clearScheduledBillPayment);
 
 /* ---------- accounts CRUD ---------- */
 let accountsCache = [];
+
+/* ---------- connected banks & e-wallets (read-only mock connectors) ---------- */
+let providersCache = [];
+let providerByAccount = new Map();
+let connectCode = null;
+let connectReturnFocus = null;
+
+/* Provider logo tile; falls back to the provider's two-letter initials when the image fails. */
+function providerLogo(p, size) {
+  const initials = String(p.label || "?").trim().slice(0, 2).toUpperCase();
+  if (!p.logo) return '<span class="prov-logo prov-logo--' + size + '">' + esc(initials) + '</span>';
+  return '<span class="prov-logo prov-logo--' + size + '">' +
+    '<img src="' + esc(p.logo) + '" alt="" loading="lazy" data-initials="' + esc(initials) + '"></span>';
+}
+/* error does not bubble, so the listener runs in capture phase on document (same as bankLogoCheck). */
+const provLogoCheck = (e) => {
+  const t = e.target;
+  if (!t || !t.classList || t.tagName !== "IMG" || !t.hasAttribute("data-initials")) return;
+  const span = t.parentElement;
+  if (!span || !span.classList.contains("prov-logo")) return;
+  span.textContent = t.getAttribute("data-initials") || "";
+};
+document.addEventListener("error", provLogoCheck, true);
+
+/* Display-only relative time for the last sync stamp (the timestamp itself comes from Java). */
+function fmtAgo(iso) {
+  if (!iso) return "Not synced yet";
+  const then = Date.parse(iso);
+  if (Number.isNaN(then)) return "Not synced yet";
+  const sec = Math.max(0, Math.floor((Date.now() - then) / 1000));
+  if (sec < 60) return "Synced just now";
+  const min = Math.floor(sec / 60);
+  if (min < 60) return "Synced " + min + " min ago";
+  const h = Math.floor(min / 60);
+  if (h < 24) return "Synced " + h + " h ago";
+  const d = Math.floor(h / 24);
+  return "Synced " + d + (d === 1 ? " day ago" : " days ago");
+}
+
+async function refreshProviders() {
+  try {
+    const r = await api("GET", "/api/providers");
+    providersCache = Array.isArray(r && r.providers) ? r.providers : [];
+    providerByAccount = new Map();
+    providersCache.forEach((p) => {
+      (p.accounts || []).forEach((acct) => {
+        providerByAccount.set(acct.accountId, { code: p.code, label: p.label, logo: p.logo, status: acct.status, lastSynced: acct.lastSynced });
+      });
+    });
+    renderProviders();
+    /* E20: re-render the accounts views when accounts loaded before providers. */
+    if (accountsCache && accountsCache.length) renderAccountsTable();
+  } catch (e) {
+    /* banner already shown by api() */
+    if (!providersCache.length && $("providers-list")) $("providers-list").innerHTML = '<p class="muted">Could not load connected banks.</p>';
+  }
+}
+
+function renderProviders() {
+  const box = $("providers-list");
+  if (!box) return;
+  const linked = providersCache.filter((p) => p.status !== "NOT_CONNECTED");
+  const anyConnected = providersCache.some((p) => p.status === "CONNECTED");
+  const syncAll = $("btn-sync-all");
+  if (syncAll) syncAll.hidden = !anyConnected;
+  if (!linked.length) {
+    box.innerHTML = '<p class="muted">No banks or e-wallets connected yet.</p>';
+    return;
+  }
+  box.innerHTML = "";
+  linked.forEach((p) => {
+    const row = el("div", { class: "providers-row" + (p.status === "DISCONNECTED" ? " providers-row--off" : "") });
+    const accounts = p.accounts || [];
+    const names = accounts.map((acct) => acct.name).filter(Boolean).join(", ") || p.code;
+    row.innerHTML =
+      '<span class="providers-row__logo">' + providerLogo(p, 32) + '</span>' +
+      '<div class="providers-row__main"><div class="providers-row__name" title="' + esc(p.label) + '">' + esc(p.label) + '</div>' +
+      '<div class="providers-row__meta" title="' + esc(names) + '">' + esc(names) + '</div>' +
+      '<div class="providers-row__status">' + esc(p.status === "CONNECTED" ? fmtAgo(p.lastSynced) : "Disconnected · kept as manual") + '</div></div>' +
+      '<div class="providers-row__actions"></div>';
+    const actions = row.querySelector(".providers-row__actions");
+    if (p.status === "CONNECTED") {
+      const sync = el("button", { class: "section-link", type: "button" }, "Sync");
+      sync.addEventListener("click", async () => {
+        try { await api("POST", "/api/providers/" + encodeURIComponent(p.code) + "/sync", {}); await refreshAll(); } catch (e) { /* banner shown */ }
+      });
+      const disc = el("button", { class: "section-link section-link--danger", type: "button" }, "Disconnect");
+      disc.addEventListener("click", async () => {
+        if (!confirm("Disconnect " + p.label + "? Its accounts and history stay in your ledger as manual accounts.")) return;
+        try { await api("DELETE", "/api/providers/" + encodeURIComponent(p.code)); await refreshAll(); } catch (e) { /* banner shown */ }
+      });
+      actions.appendChild(sync); actions.appendChild(disc);
+    } else {
+      const rec = el("button", { class: "section-link", type: "button" }, "Reconnect");
+      rec.addEventListener("click", () => openConnect(p.code));
+      actions.appendChild(rec);
+    }
+    box.appendChild(row);
+  });
+}
+
+$("btn-sync-all").addEventListener("click", async () => {
+  try { await api("POST", "/api/providers/sync", {}); await refreshAll(); } catch (e) { /* banner shown */ }
+});
+
+/* Connect dialog: pick provider -> simulated consent -> result. Read-only; linking happens in Java. */
+function connectPickButton(p) {
+  const connected = p.status === "CONNECTED";
+  const btn = el("button", { class: "connect-pick", type: "button" });
+  if (connected) btn.setAttribute("disabled", "");
+  btn.innerHTML = providerLogo(p, 40) +
+    '<span class="connect-pick__label" title="' + esc(p.label) + '">' + esc(p.label) + '</span>' +
+    '<span class="connect-pick__tag">' + (connected ? "Connected" : (p.status === "DISCONNECTED" ? "Reconnect" : p.kind === "BANK" ? "Bank" : "E-wallet")) + '</span>';
+  if (!connected) btn.addEventListener("click", () => { connectCode = p.code; showConnectConsent(p); });
+  return btn;
+}
+
+function showConnectStep(step) {
+  $("connect-step-pick").hidden = step !== "pick";
+  $("connect-step-consent").hidden = step !== "consent";
+  $("connect-step-done").hidden = step !== "done";
+}
+
+function showConnectConsent(p) {
+  $("connect-brand").innerHTML = providerLogo(p, 40) + '<span class="connect-brand__label">' + esc(p.label) + '</span>';
+  $("connect-label").textContent = p.label;
+  showConnectStep("consent");
+}
+
+function renderConnectGrids() {
+  const banks = providersCache.filter((p) => p.kind === "BANK");
+  const wallets = providersCache.filter((p) => p.kind !== "BANK");
+  const gridB = $("connect-grid-bank");
+  const gridE = $("connect-grid-ewallet");
+  gridB.innerHTML = ""; gridE.innerHTML = "";
+  banks.forEach((p) => gridB.appendChild(connectPickButton(p)));
+  wallets.forEach((p) => gridE.appendChild(connectPickButton(p)));
+}
+
+function openConnect(code) {
+  connectReturnFocus = document.activeElement;
+  const dlg = $("connect-dialog");
+  dlg.prepend($("exception-banner"));
+  renderConnectGrids();
+  connectCode = code || null;
+  if (connectCode) {
+    const p = providersCache.find((x) => x.code === connectCode);
+    if (p) showConnectConsent(p); else showConnectStep("pick");
+  } else {
+    showConnectStep("pick");
+  }
+  dlg.showModal();
+}
+
+$("btn-overview-connect").addEventListener("click", () => openConnect(null));
+$("btn-first-connect").addEventListener("click", () => openConnect(null));
+$("btn-connect-provider").addEventListener("click", () => openConnect(null));
+$("connect-back").addEventListener("click", () => showConnectStep("pick"));
+$("connect-close").addEventListener("click", () => $("connect-dialog").close());
+$("connect-done").addEventListener("click", () => $("connect-dialog").close());
+
+$("connect-allow").addEventListener("click", async () => {
+  if (!connectCode) return;
+  const code = connectCode;
+  const p = providersCache.find((x) => x.code === code);
+  const btn = $("connect-allow");
+  const original = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = "Connecting…";
+  try {
+    const r = await api("POST", "/api/providers/" + encodeURIComponent(code) + "/link", {});
+    const imported = r && Number.isFinite(r.imported) ? r.imported : 0;
+    const provider = (r && r.provider) || p || { label: code };
+    $("connect-done-brand").innerHTML = providerLogo(provider, 40) + '<span class="connect-brand__label">' + esc(provider.label) + '</span>';
+    $("connect-done-text").textContent = "Connected " + provider.label + ". " +
+      (imported > 0 ? "Imported " + imported + " transaction" + (imported === 1 ? "" : "s") + "." : "No new transactions.");
+    const list = $("connect-done-accounts");
+    list.innerHTML = "";
+    ((provider && provider.accounts) || []).forEach((acct) => {
+      const li = el("li");
+      li.textContent = (acct.name || acct.accountId || "") + (acct.accountId ? " (" + acct.accountId + ")" : "");
+      list.appendChild(li);
+    });
+    showConnectStep("done");
+    await refreshAll();
+  } catch (e) {
+    /* banner shown; stay on the consent step (E16) */
+  } finally {
+    btn.disabled = false;
+    btn.textContent = original;
+  }
+});
+
+$("connect-dialog").addEventListener("close", () => {
+  $("workspaces").prepend($("exception-banner"));
+  connectCode = null;
+  showConnectStep("pick");
+  const visible = (n) => n && n.offsetParent !== null;
+  if (connectReturnFocus && document.contains(connectReturnFocus) && visible(connectReturnFocus)) connectReturnFocus.focus();
+  else if (visible($("btn-connect-provider"))) $("btn-connect-provider").focus();
+  else if (visible($("btn-overview-connect"))) $("btn-overview-connect").focus();
+  connectReturnFocus = null;
+});
 async function refreshAccounts() {
   try {
     accountsCache = await api("GET", "/api/accounts");
+    $("side-account-meta").textContent = accountsCache.length + (accountsCache.length === 1 ? " account" : " accounts");
     renderAccountsTable();
     syncAccountSelects();
   } catch (e) { /* banner shown */ }
@@ -2340,6 +2622,15 @@ const ACCOUNT_STYLE = {
   STABLECOIN: { label: "USDT stablecoin", cls: "usdt" }
 };
 const EWALLET_CAP = 1500, STABLECOIN_FEE = 1, SAVINGS_RATE_PCT = 2.5;
+/* Linked cards take a dark tone of their bank's colour, so cards of the same type look different. */
+const PROVIDER_CARD_BG = {
+  MAYBANK: "#5B5317", CIMB: "#6B1E22", PBB: "#7A1F3D", RHB: "#14505A", HLB: "#1E3550", AMBANK: "#3F1717",
+  TNG: "#1F3B6E", BOOST: "#6A1F2B", SHOPEEPAY: "#7A3218", GXBANK: "#3A2560", BOOSTBANK: "#26282D", AEON: "#5C1F4A", RYT: "#23246B"
+};
+function cardBgFor(accountId) {
+  const prov = providerByAccount.get(accountId);
+  return prov && PROVIDER_CARD_BG[prov.code] ? PROVIDER_CARD_BG[prov.code] : "";
+}
 const fmtWhole = (n) => Number.isInteger(n) ? n.toLocaleString("en-MY")
   : n.toLocaleString("en-MY", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -2358,13 +2649,17 @@ function accountRule(a) {
 function bankCardElement(a, ruleText) {
   const st = ACCOUNT_STYLE[a.type] || { label: prettyType(a.type), cls: "usdt" };
   const rule = ruleText;
-  const card = el("article", { class: "bank-card bank-card--" + st.cls });
+  const card = el("article", { class: "bank-card bank-card--" + st.cls, "data-id": a.id });
+  const prov = providerByAccount.get(a.id);
+  const bg = cardBgFor(a.id);
+  if (bg) card.style.setProperty("--card-bg", bg);
+  const ruleWithProv = prov ? rule + " · " + (prov.status === "CONNECTED" ? fmtAgo(prov.lastSynced) : "Disconnected") : rule;
   card.innerHTML =
-    '<div class="bank-card__top"><span class="bank-card__type">' + esc(st.label) + '</span><span class="bank-card__id" title="' + esc(a.id) + '">' + esc(a.id) + '</span></div>' +
+    '<div class="bank-card__top"><span class="bank-card__meta">' + (prov ? '<span class="bank-card__prov" title="' + esc(prov.label) + '">' + providerLogo(prov, 20) + '</span>' : "") + '<span class="bank-card__type">' + esc(st.label) + '</span></span><span class="bank-card__id" title="' + esc(a.id) + '">' + esc(a.id) + '</span></div>' +
     '<div class="bank-card__mid"><span class="bank-card__chip" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span></span>' +
     '<span class="bank-card__balance num" title="' + esc(fmtSigned(a.balance)) + '">' + esc(fmtSigned(a.balance)) + '</span></div>' +
     '<div class="bank-card__bottom"><div class="bank-card__name" title="' + esc(a.name) + '">' + esc(a.name) + '</div>' +
-    '<div class="bank-card__rule" title="' + esc(rule) + '">' + esc(rule) + '</div></div>';
+    '<div class="bank-card__rule" title="' + esc(ruleWithProv) + '">' + esc(ruleWithProv) + '</div></div>';
   return card;
 }
 
@@ -2382,10 +2677,9 @@ function renderAccountsTable() {
   tb.innerHTML = "";
   renderAccountCards();
   $("first-account").classList.toggle("hidden", accountsCache.length > 0);
-  $("btn-add-expense").disabled = !accountsCache.length;
   $("btn-statement").disabled = !accountsCache.length;
   if (!accountsCache.length) {
-    tb.appendChild(el("tr", null, "")).appendChild(el("td", { colspan: "5", class: "empty-cell" }, "No accounts — add one."));
+    tb.appendChild(el("tr", null, "")).appendChild(el("td", { colspan: "6", class: "empty-cell" }, "No accounts — add one."));
     return;
   }
   accountsCache.forEach((a) => {
@@ -2398,6 +2692,7 @@ function renderAccountsTable() {
     tr.innerHTML =
       `<td class="amt" data-label="ID">${esc(a.id)}</td>` +
       `<td data-label="Type"><span class="type-pill type-${esc(a.type || a.recordType || "")}">${esc(a.type || a.recordType || "")}</span></td>` +
+      `<td data-label="Source">${(function () { const pr = providerByAccount.get(a.id); if (!pr) return '<span class="src-cell">Manual</span>'; return '<span class="src-cell">' + providerLogo(pr, 16) + ' ' + esc(pr.label) + (pr.status === "DISCONNECTED" ? ' · disconnected' : '') + '</span>'; })()}</td>` +
       `<td data-label="Name">${esc(a.name)}</td>` +
       `<td class="amt" data-label="Balance">${fmtRM(a.balance)}</td>` +
       `<td class="row-actions"></td>`;
@@ -2543,7 +2838,6 @@ function updateReceiptType() {
   $("save-expense").textContent = "Save " + label;
 }
 $("tx-form-type").addEventListener("change", updateReceiptType);
-$("btn-add-expense").addEventListener("click", openReceipt);
 /* Bank statement lives in its own dialog, opened from the History head (A2/A3). */
 $("btn-statement").addEventListener("click", () => {
   const dlg = $("statement-dialog");
@@ -2554,7 +2848,7 @@ $("btn-statement").addEventListener("click", () => {
 });
 $("statement-close").addEventListener("click", () => $("statement-dialog").close());
 $("statement-dialog").addEventListener("close", () => {
-  document.querySelector("header.appbar").after($("exception-banner"));
+  $("workspaces").prepend($("exception-banner"));
   $("btn-statement").focus();
 });
 
@@ -2563,7 +2857,7 @@ $("tx-form-cancel").addEventListener("click", closeReceipt);
 $("receipt-cancel").addEventListener("click", closeReceipt);
 receipt.addEventListener("cancel", event => { if (savingExpense) event.preventDefault(); });
 receipt.addEventListener("close", () => {
-  document.querySelector("header.appbar").after($("exception-banner"));
+  $("workspaces").prepend($("exception-banner"));
   if (receiptOpener) receiptOpener.focus();
 });
 receiptForm.addEventListener("submit", async event => {
@@ -2719,11 +3013,6 @@ function renderRecent(txs, month) {
   if (!txs.length) {
     const empty = el("div", { class: "empty-box" });
     empty.appendChild(el("p", null, "Nothing recorded in " + monthLabel(month) + " yet."));
-    if (accountsCache.length) {
-      const add = el("button", { type: "button", class: "btn btn--brass" }, "+ Add expense");
-      add.addEventListener("click", openReceipt);
-      empty.appendChild(add);
-    }
     box.appendChild(empty);
     return;
   }
@@ -2758,12 +3047,7 @@ function renderTransactionsTable(txs) {
   const tb = $("transactions-tbody");
   tb.innerHTML = "";
   if (!txs.length) {
-    const cell = el("td", {colspan:"7", class:"empty-cell"}, accountsCache.length ? "No entries match this view. " : "Add an account to start. ");
-    if (accountsCache.length) {
-      const button = el("button", {class:"btn btn--ghost", type:"button"}, "Record your first expense");
-      button.addEventListener("click", openReceipt);
-      cell.appendChild(button);
-    }
+    const cell = el("td", {colspan:"6", class:"empty-cell"}, accountsCache.length ? "No entries match this view. Deposits, withdrawals, transfers and payments appear here." : "Add an account to start.");
     tb.appendChild(el("tr")).appendChild(cell);
   }
   txs.forEach(t => {
@@ -2782,14 +3066,9 @@ function renderTransactionsTable(txs) {
         '</p><p>Reference: ' + esc(t.id) + '</p></details></td>' +
       '<td class="col-cat"><span class="cat-cell cat-' + key + '"><span class="icon-circle icon-circle--24" aria-hidden="true">' + ico(catIcon(key)) +
         '</span><span class="ellipsis" title="' + esc(t.category) + '">' + esc(t.category) + '</span></span></td>' +
-      '<td class="col-acct"><span class="ellipsis" title="' + esc(acct) + '">' + esc(acct) + '</span></td>' +
+      '<td class="col-acct"><span class="acct-cell">' + (function () { const pr = providerByAccount.get(t.accountId); return pr ? '<span class="acct-cell__logo">' + providerLogo(pr, 16) + '</span>' : ""; })() + '<span class="ellipsis" title="' + esc(acct) + '">' + esc(acct) + '</span></span></td>' +
       '<td class="col-recip' + (recip ? '' : ' col-recip--empty') + '"><span class="ellipsis" title="' + esc(recip) + '">' + esc(recip || "\u2014") + '</span></td>' +
-      '<td class="col-amt num' + (type === "INCOME" ? ' tx-amt--income' : '') + '">' + esc(txAmountText(t)) + '</td>' +
-      '<td class="col-act"><button type="button" class="icon-action" aria-label="Delete ' + esc(title) + '" title="Delete">' + ico("trash") + '</button></td>';
-    tr.querySelector(".icon-action").addEventListener("click", async () => {
-      if (!confirm("Delete transaction " + t.id + "? Its effect on balances will be reversed.")) return;
-      try { await api("DELETE", "/api/transactions/" + encodeURIComponent(t.id)); await refreshAll(); } catch (_) {}
-    });
+      '<td class="col-amt num' + (type === "INCOME" ? ' tx-amt--income' : '') + '">' + esc(txAmountText(t)) + '</td>';
     if (savedTransaction && t.id === savedTransaction.id && highlightedSavedId !== t.id) {
       highlightedSavedId = t.id;
       tr.classList.add("saved-row");
@@ -2883,6 +3162,7 @@ function applyBankingTask(task) {
     b.classList.toggle("active", on);
     if (on) b.setAttribute("aria-current", "true"); else b.removeAttribute("aria-current");
   });
+  if (!goingTo && document.body.dataset.tab === "banking" && TASK_DEST[task]) markDest(TASK_DEST[task]);
 }
 
 /* ---------- payees ---------- */
@@ -3221,10 +3501,11 @@ function renderDuitnowAccounts() {
   }
   const cards = accountsCache.map((a) => {
     const st = ACCOUNT_STYLE[a.type] || { label: prettyType(a.type), cls: "usdt" };
+    const bg = cardBgFor(a.id);
     const fee = a.type === "STABLECOIN" ? `<span class="fee-pill">+RM ${esc(STABLECOIN_FEE)} fee</span>` : "";
     return (checked) =>
       `<label class="from-card"><input type="radio" name="accountId" value="${esc(a.id)}"${checked ? " checked" : ""}>` +
-      `<span class="bank-card bank-card--${st.cls} from-card__face">` +
+      `<span class="bank-card bank-card--${st.cls} from-card__face"${bg ? ` style="--card-bg:${bg}"` : ""}>` +
         `<span class="bank-card__top"><span class="bank-card__type">${esc(st.label)}</span><span class="bank-card__id" title="${esc(a.id)}">${esc(a.id)}</span></span>` +
         `<span class="bank-card__mid"><span class="bank-card__chip" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span></span>` +
         `<span class="bank-card__balance num" title="${esc(fmtSigned(a.balance))}">${esc(fmtSigned(a.balance))}</span></span>` +
@@ -3708,6 +3989,8 @@ function syncLoanPayOption() {
     if (fullEl) fullEl.textContent = "RM 0.00";
     setCents(amount, 0);
     amount.readOnly = true;
+    $("loan-pay-amount-field").hidden = true;
+    updateLoanPaySummary();
     return;
   }
   radios.forEach((r) => { r.disabled = false; });
@@ -3725,6 +4008,21 @@ function syncLoanPayOption() {
     if (amount.readOnly) setCents(amount, 0); /* Switching INTO other from monthly/full. */
     amount.readOnly = false;
   }
+  $("loan-pay-amount-field").hidden = !(loan && checkedOpt && checkedOpt.value === "other");
+  updateLoanPaySummary();
+}
+
+/* Footer line and button label for Pay instalment; display only, the server does the paying. */
+function updateLoanPaySummary() {
+  const sum = $("loan-pay-summary"), btn = $("loan-pay-submit");
+  if (!sum || !btn) return;
+  const picked = $("loan-pay-cards").querySelector('input[name="loanId"]:checked');
+  const loan = picked ? loansCache.find((l) => l.status === "ACTIVE" && l.id === picked.value) : null;
+  const cents = centsOf($("loan-pay-amount"));
+  if (!loan) { sum.textContent = "Pick a loan to pay."; btn.textContent = "Pay"; return; }
+  if (!cents) { sum.textContent = "Enter an amount to pay."; btn.textContent = "Pay"; return; }
+  sum.innerHTML = "<strong>" + esc(fmtRM(cents / 100)) + "</strong> from " + esc(accountName(loan.accountId));
+  btn.textContent = "Pay " + fmtRM(cents / 100);
 }
 
 function openLoanPayment(loanId) {
@@ -3751,26 +4049,24 @@ function renderLoanPayCards() {
     html +=
       '<label class="loan-pick__card"><input type="radio" name="loanId" value="' + esc(l.id) + '"' +
       (l.id === prev ? " checked" : "") + ">" +
-      '<span class="payee-row__name ellipsis" title="' + esc(name) + '">' + esc(name) + "</span>" +
-      '<span class="payee-row__sub ellipsis" title="' + esc(l.id) + '">' + esc(l.id) + "</span>" +
-      '<span class="payee-row__sub num">' + esc(fmtRM(l.outstanding)) + " left</span>" +
-      '<span class="payee-row__sub ellipsis" title="' + esc(monthly) + '">' + esc(monthly) + "</span>" +
-      '<span class="payee-row__check" aria-hidden="true">' + ico("check") + "</span></label>";
+      '<span class="loan-pick__head"><span class="loan-pick__name ellipsis" title="' + esc(name) + '">' + esc(name) + '</span><span class="loan-pick__id">' + esc(l.id) + '</span></span>' +
+      '<span class="loan-pick__amt num">' + esc(fmtRM(l.outstanding)) + '</span><span class="loan-pick__lbl">left to pay</span>' +
+      '<span class="loan-pick__meta" title="' + esc(monthly) + '">' + esc(monthly) + "</span>" +
+      '<span class="loan-pick__check" aria-hidden="true">' + ico("check") + "</span></label>";
   });
   pending.forEach((l) => {
     const name = prettyType(l.loanType) + " loan";
     const monthly = fmtRM(l.monthlyInstalment) + " a month \u00b7 from " + accountName(l.accountId);
     html +=
       '<div class="loan-pick__card is-disabled" aria-disabled="true">' +
-      '<span class="payee-row__name ellipsis" title="' + esc(name) + '">' + esc(name) + "</span>" +
-      '<span class="payee-row__sub ellipsis" title="' + esc(l.id) + '">' + esc(l.id) + "</span>" +
-      '<span class="payee-row__sub num">' + esc(fmtRM(l.outstanding)) + " left</span>" +
-      '<span class="payee-row__sub ellipsis" title="' + esc(monthly) + '">' + esc(monthly) + "</span>" +
-      '<span class="payee-row__sub">Waiting for officer approval</span></div>';
+      '<span class="loan-pick__head"><span class="loan-pick__name ellipsis" title="' + esc(name) + '">' + esc(name) + '</span><span class="loan-pick__id">' + esc(l.id) + '</span></span>' +
+      '<span class="loan-pick__amt num">' + esc(fmtRM(l.outstanding)) + '</span><span class="loan-pick__lbl">left to pay</span>' +
+      '<span class="loan-pick__meta" title="' + esc(monthly) + '">' + esc(monthly) + "</span>" +
+      '<span class="loan-pick__badge">Waiting for officer approval</span></div>';
   });
   if (!active.length && !pending.length) {
     html = '<p class="muted">No unfinished loans.</p>' +
-      '<button type="button" class="bank-link" data-goto="loans">Apply for a loan</button>';
+      '<button type="button" class="bank-link" data-goto="loanapply">Apply for a loan</button>';
   }
   /* A single active loan is checked by default so Pay is one click. */
   if (active.length === 1 && !box.querySelector('input[name="loanId"]:checked')) html = html.replace('value="' + esc(active[0].id) + '"', 'value="' + esc(active[0].id) + '" checked');
@@ -3785,6 +4081,7 @@ function renderLoansColumn() {
   box.innerHTML = "";
   if (!loansCache.length) {
     box.appendChild(el("p", { class: "muted" }, "No loans yet."));
+    box.appendChild(el("button", { class: "bank-link", type: "button", "data-goto": "loanapply" }, "Apply for a loan"));
   } else {
     loansCache.forEach((l) => box.appendChild(buildLoanCard(l)));
   }
@@ -4217,7 +4514,7 @@ bindBankForm("statement-form", async (d) => {
    Boot & auto-refresh
    ============================================================ */
 async function refreshAll() {
-  await Promise.allSettled([refreshAccounts(), refreshBudgets(), refreshPayees(), refreshLoans(), refreshBills(), refreshAnalytics(), refreshPersistence(), refreshAssistant(), refreshSavedBills()]);
+  await Promise.allSettled([refreshAccounts(), refreshProviders(), refreshBudgets(), refreshPayees(), refreshLoans(), refreshBills(), refreshAnalytics(), refreshPersistence(), refreshAssistant(), refreshSavedBills()]);
   renderBankingViews();
   syncCategoryFilter();
   await Promise.allSettled([refreshTransactions(), refreshRecent()]);
@@ -4236,12 +4533,20 @@ async function boot() {
   updateMonthHeading();
   const today = new Date();
   $("nw-asof").textContent = "as of " + today.getDate() + " " + MONTH_SHORT[today.getMonth()] + " " + today.getFullYear();
-  let initialTab = "viz";
+  let restoreDest = "overview";
+  let savedTask = "";
   try {
-    const saved = sessionStorage.getItem("campus-tab");
-    if (PAGE_KEYS.includes(saved)) initialTab = saved;
+    savedTask = sessionStorage.getItem("campus-task") || "";
+    const savedDest = sessionStorage.getItem("campus-dest");
+    if (DESTS[savedDest]) restoreDest = savedDest;
+    else {
+      const savedTab = sessionStorage.getItem("campus-tab");
+      if (TAB_DEST[savedTab]) restoreDest = TAB_DEST[savedTab];
+    }
   } catch (_) {}
-  selectTab(initialTab);
+  goTo(restoreDest, { noFocus: true, keepAssistant: true });
+  /* Reopen the sub-item the user was on, but only if it belongs to the restored page. */
+  if (savedTask && TASK_DEST[savedTask] === restoreDest && $("banking-task").value !== savedTask) setBankingTask(savedTask);
   syncDuitnowAmount();
   dnGo("type", { focus: false, animate: false });
   await refreshAll();
@@ -4282,6 +4587,7 @@ $("history-month-prev").addEventListener("click", () => shiftMonth(-1));
 $("history-month-next").addEventListener("click", () => shiftMonth(1));
 $("retry-spending").addEventListener("click", refreshAnalytics);
 $("loan-pay-cards").addEventListener("change", () => syncLoanPayOption());
+$("loan-pay-amount").addEventListener("input", updateLoanPaySummary);
 $("loan-pay-opts").addEventListener("change", (ev) => {
   if (ev.target && ev.target.name === "payOpt" && ev.target.value === "other") {
     /* Only the user clicking Other focuses the freed amount field. */
@@ -4828,7 +5134,7 @@ async function refreshDirectorBudgets(force) {
 
 /* Demo accounts: the Overview bank card plus how far this demo has moved each balance. */
 function renderDirectorAccounts(net) {
-  const key = JSON.stringify([accountsCache.map((a) => [a.id, a.balance, a.name, a.type]), net]);
+  const key = JSON.stringify([accountsCache.map((a) => [a.id, a.balance, a.name, a.type, providerByAccount.get(a.id) ? providerByAccount.get(a.id).code + ":" + providerByAccount.get(a.id).status : ""]), net]);
   if (key === lastDirectorAccountsKey) return;
   lastDirectorAccountsKey = key;
   const wrap = $("director-accounts");
@@ -4959,13 +5265,13 @@ scheduleDirectorPoll();
 refreshPersonas();
 
 $("btn-first-account").addEventListener("click", () => {
-  selectTab("accounts");
+  goTo("accounts", { noFocus: true });
   $("btn-add-account").click();
   $("account-form").scrollIntoView({block:"center"});
   $("account-form").elements.id.focus();
 });
 $("btn-budget-shortcut").addEventListener("click", () => {
-  selectTab("accounts");
+  goTo("budgets", { noFocus: true });
   $("budget-management-title").focus();
   $("budget-management-title").scrollIntoView({block:"center"});
 });

@@ -33,6 +33,13 @@ serve("malaysian-bank", [
   tool("sync_duitnow_feed", "Ask Java to import the mock DuitNow feed into the specified account.", {
     accountId: id,
   }, ["accountId"], body => ({ method: "POST", path: "/api/transactions/sync-duitnow", body })),
+  tool("list_providers", "List the banks and e-wallets the user can connect, which are connected, their linked accounts and when each last synced. Connecting or disconnecting is done by the user in the app, never by this tool.", {}, [],
+    () => ({ method: "GET", path: "/api/providers" })),
+  tool("sync_provider", "Pull new balances and transactions from one connected bank or e-wallet into the ledger.", {
+    code: choices("MAYBANK", "CIMB", "PBB", "RHB", "HLB", "AMBANK", "TNG", "BOOST", "SHOPEEPAY", "GXBANK", "BOOSTBANK", "AEON", "RYT"),
+  }, ["code"], ({ code }) => ({ method: "POST", path: "/api/providers/" + encodeURIComponent(code) + "/sync", body: {} })),
+  tool("sync_all_providers", "Pull new balances and transactions from every connected bank or e-wallet.", {}, [],
+    () => ({ method: "POST", path: "/api/providers/sync", body: {} })),
   tool("get_account", "Fetch a single ledger account and its current MYR balance.", { id }, ["id"],
     ({ id }) => ({ method: "GET", path: "/api/accounts/" + encodeURIComponent(id) })),
   tool("deposit", "Deposit MYR into the specified ledger account.", {

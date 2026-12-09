@@ -7,12 +7,18 @@ import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.time.YearMonth;
 import java.util.Locale;
 import java.util.UUID;
 import my.um.fop.exception.BudgetLimitExceededException;
 import my.um.fop.exception.CorruptedDataFileException;
+import my.um.fop.connector.BankConnector;
+import my.um.fop.connector.ConnectorAccount;
+import my.um.fop.connector.ConnectorDirectory;
+import my.um.fop.connector.FeedEntry;
 import my.um.fop.exception.FinanceException;
 import my.um.fop.model.Account;
 import my.um.fop.model.Budget;
@@ -20,6 +26,7 @@ import my.um.fop.model.Bill;
 import my.um.fop.model.FinanceFields;
 import my.um.fop.model.Loan;
 import my.um.fop.model.Payee;
+import my.um.fop.model.ProviderLink;
 import my.um.fop.model.SavedBill;
 import my.um.fop.model.Transaction;
 import my.um.fop.repository.LedgerState;
@@ -237,6 +244,12 @@ public final class LedgerService {
             case "savedBills" -> state.savedBills.require(id).toJson();
             default -> throw new IllegalArgumentException("Unknown financial table.");
         };
+    }
+
+    /** Every provider and its link rows, in connector-directory order (13 connectors). */
+    public synchronized String providers() throws IOException {
+        ready();
+        return providersJson(state);
     }
 
     /** Copies of every account (balances cannot be changed through them), in file order. */
@@ -506,6 +519,11 @@ public final class LedgerService {
                 result = a.toJson();
             }
             case "deleteAccount" -> {
+                int li = draft.links.indexOf(id);
+                if (li >= 0 && draft.links.at(li).connected()) {
+                    throw new FinanceException(409, "Account " + id + " is linked to "
+                        + ConnectorDirectory.require(draft.links.at(li).provider).label() + ". Disconnect it first.");
+                }
                 draft.accounts.require(id);
                 for (int i = 0; i < draft.loans.size(); i++) {
                     Loan loan = draft.loans.at(i);
@@ -517,6 +535,7 @@ public final class LedgerService {
                     Transaction tx = draft.transactions.at(i);
                     if (id.equals(tx.accountId) || id.equals(tx.targetAccountId())) throw new FinanceException(409, "Account is used by a transaction.");
                 }
+                if (li >= 0) draft.links.remove(id);
                 draft.accounts.remove(id);
                 result = deleted(id);
             }
@@ -757,6 +776,75 @@ public final class LedgerService {
                 loan.pay(pay);
                 result = "{\"loan\":" + loan.toJson() + ",\"transaction\":" + tx.toJson() + ",\"paid\":" + quote(pay.toPlainString()) + "}";
             }
+            case "linkProvider" -> {
+                BankConnector c = ConnectorDirectory.require(id);
+                for (int i = 0; i < draft.links.size(); i++) {
+                    ProviderLink link = draft.links.at(i);
+                    if (link.provider.equals(c.code()) && link.connected()) {
+                        throw new FinanceException(409, c.label() + " is already connected.");
+                    }
+                }
+                for (int k = 0; k < c.accounts().length; k++) {
+                    ConnectorAccount a = c.accounts()[k];
+                    int byRef = -1;
+                    for (int j = 0; j < draft.links.size(); j++) {
+                        ProviderLink l = draft.links.at(j);
+                        if (l.provider.equals(c.code()) && l.remoteRef.equals(a.remoteRef)) { byRef = j; break; }
+                    }
+                    if (byRef >= 0) {
+                        ProviderLink l = draft.links.at(byRef);
+                        draft.links.replace(byRef, l.with(l.lastSynced, "CONNECTED", now()));
+                        continue;
+                    }
+                    int idx = draft.links.indexOf(a.accountId);
+                    if (idx >= 0) {
+                        ProviderLink link = draft.links.at(idx);
+                        if (!link.provider.equals(c.code()) || link.connected()) {
+                            throw new FinanceException(409, "Account ID " + a.accountId
+                                + " is already used by an account that is not linked to " + c.label() + ".");
+                        }
+                        draft.links.replace(idx, link.with(link.lastSynced, "CONNECTED", now()));
+                    } else if (draft.accounts.indexOf(a.accountId) >= 0) {
+                        throw new FinanceException(409, "Account ID " + a.accountId
+                            + " is already used by an account that is not linked to " + c.label() + ".");
+                    } else {
+                        draft.addAccount(Account.create(a.type, a.accountId, a.name, a.openingBalance, a.extra));
+                        draft.addLink(new ProviderLink(a.accountId, c.code(), a.remoteRef, now(), "", "CONNECTED"));
+                    }
+                }
+                int n = syncConnector(draft, c);
+                result = "{\"provider\":" + providerJson(draft, c) + ",\"imported\":" + n + "}";
+            }
+            case "syncProvider" -> {
+                StringBuilder list = new StringBuilder();
+                int total = 0;
+                if (id != null) {
+                    BankConnector c = ConnectorDirectory.require(id);
+                    if (!isConnected(draft, c)) throw new FinanceException(409, c.label() + " is not connected.");
+                    total = syncConnector(draft, c);
+                    list.append(providerJson(draft, c));
+                } else {
+                    for (int i = 0; i < ConnectorDirectory.count(); i++) {
+                        BankConnector c = ConnectorDirectory.at(i);
+                        if (!isConnected(draft, c)) continue;
+                        total += syncConnector(draft, c);
+                        if (list.length() > 0) list.append(',');
+                        list.append(providerJson(draft, c));
+                    }
+                }
+                result = "{\"imported\":" + total + ",\"providers\":[" + list + "]}";
+            }
+            case "unlinkProvider" -> {
+                BankConnector c = ConnectorDirectory.require(id);
+                if (!isConnected(draft, c)) throw new FinanceException(409, c.label() + " is not connected.");
+                for (int i = 0; i < draft.links.size(); i++) {
+                    ProviderLink link = draft.links.at(i);
+                    if (link.provider.equals(c.code()) && link.connected()) {
+                        draft.links.replace(i, link.with(link.lastSynced, "DISCONNECTED", link.linkedAt));
+                    }
+                }
+                result = "{\"provider\":" + providerJson(draft, c) + "}";
+            }
             default -> throw new IllegalArgumentException("Unknown finance operation.");
         }
         store.save(draft);
@@ -793,6 +881,95 @@ public final class LedgerService {
             case "NRIC" -> "NRIC";
             default -> "Account";
         };
+    }
+
+    private static String now() { return Instant.now().truncatedTo(ChronoUnit.SECONDS).toString(); }
+
+    /** The contract JSON for one provider and its link rows, in links-table order. */
+    private static String providerJson(LedgerState s, BankConnector c) {
+        boolean anyRow = false;
+        boolean connected = false;
+        String lastSynced = null;
+        for (int i = 0; i < s.links.size(); i++) {
+            ProviderLink link = s.links.at(i);
+            if (!link.provider.equals(c.code())) continue;
+            anyRow = true;
+            if (link.connected()) {
+                connected = true;
+                if (!link.lastSynced.isEmpty() && (lastSynced == null || link.lastSynced.compareTo(lastSynced) > 0)) {
+                    lastSynced = link.lastSynced;
+                }
+            }
+        }
+        StringBuilder accounts = new StringBuilder();
+        for (int i = 0; i < s.links.size(); i++) {
+            ProviderLink link = s.links.at(i);
+            if (!link.provider.equals(c.code())) continue;
+            if (accounts.length() > 0) accounts.append(',');
+            accounts.append("{\"accountId\":").append(quote(link.accountId))
+                .append(",\"name\":").append(quote(s.accounts.require(link.accountId).name))
+                .append(",\"status\":").append(quote(link.status))
+                .append(",\"lastSynced\":").append(link.lastSynced.isEmpty() ? "null" : quote(link.lastSynced))
+                .append('}');
+        }
+        String status = anyRow ? (connected ? "CONNECTED" : "DISCONNECTED") : "NOT_CONNECTED";
+        return "{\"code\":" + quote(c.code()) + ",\"label\":" + quote(c.label())
+            + ",\"kind\":" + quote(c.kind()) + ",\"logo\":" + quote(c.logo())
+            + ",\"status\":" + quote(status)
+            + ",\"lastSynced\":" + (lastSynced == null ? "null" : quote(lastSynced))
+            + ",\"accounts\":[" + accounts + "]}";
+    }
+
+    private static String providersJson(LedgerState s) {
+        StringBuilder list = new StringBuilder();
+        for (int i = 0; i < ConnectorDirectory.count(); i++) {
+            if (list.length() > 0) list.append(',');
+            list.append(providerJson(s, ConnectorDirectory.at(i)));
+        }
+        return "{\"providers\":[" + list + "]}";
+    }
+
+    private static boolean isConnected(LedgerState s, BankConnector c) {
+        for (int i = 0; i < s.links.size(); i++) {
+            ProviderLink link = s.links.at(i);
+            if (link.provider.equals(c.code()) && link.connected()) return true;
+        }
+        return false;
+    }
+
+    /** Imports every unseen feed entry of one link into the draft ledger; the bank already recorded them. */
+    private int importFeed(LedgerState draft, BankConnector c, ProviderLink link) {
+        Account account = draft.accounts.require(link.accountId);
+        int count = 0;
+        FeedEntry[] entries = c.feed(link.remoteRef);
+        for (int i = 0; i < entries.length; i++) {
+            FeedEntry e = entries[i];
+            String txId = UUID.nameUUIDFromBytes(("connector-v1:" + c.code() + ":" + link.remoteRef + ":" + e.ref)
+                .getBytes(StandardCharsets.UTF_8)).toString();
+            int existing = draft.transactions.indexOf(txId);
+            if (existing >= 0) {
+                if (!draft.transactions.at(existing).accountId.equals(account.id)) {
+                    throw new FinanceException(409, "Feed transaction ID is already in use.");
+                }
+                continue;
+            }
+            Transaction tx = Transaction.create(e.type, txId, account, e.category, e.amount,
+                BillSchedule.today().minusDays(e.daysAgo).toString(), e.description, false, c.label() + " feed");
+            post(draft, tx, true);
+            count++;
+        }
+        return count;
+    }
+
+    private int syncConnector(LedgerState draft, BankConnector c) {
+        int count = 0;
+        for (int i = 0; i < draft.links.size(); i++) {
+            ProviderLink link = draft.links.at(i);
+            if (!link.provider.equals(c.code()) || !link.connected()) continue;
+            count += importFeed(draft, c, link);
+            draft.links.replace(i, link.with(now(), "CONNECTED", link.linkedAt));
+        }
+        return count;
     }
 
     private static String pair(Transaction tx, Account account) {

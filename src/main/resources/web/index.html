@@ -6,7 +6,7 @@
 <meta name="site-kind" content="software">
 <meta name="description" content="Track monthly spending, category budgets and account balances in Malaysian ringgit.">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
-<meta name="theme-color" content="#16233A">
+<meta name="theme-color" content="#302D29">
 <title>Campus Ledger · Student finances</title>
 <link rel="icon" type="image/svg+xml" href="campus-ledger.svg">
 <link rel="manifest" href="manifest.webmanifest">
@@ -22,16 +22,11 @@
 <!-- ============ Header: brand, demo chip, four-tab navigation ============ -->
 <header class="appbar">
   <div class="appbar__brand">Campus Ledger</div>
-  <span id="persona-chip" class="appbar__demo hidden" role="status">
-    <span id="persona-chip-text">Demo</span>
-    <span aria-hidden="true">·</span>
-    <button type="button" id="btn-chip-restore" class="appbar__demo-restore" title="Return to your own ledger">Return to my data</button>
-  </span>
   <nav class="appbar__navwrap" aria-label="Pages">
     <div class="appbar__nav" role="tablist" aria-label="Your finances">
-      <button id="tab-btn-viz" class="tab-btn active" data-tab="viz" role="tab" aria-controls="tab-viz" aria-selected="true" type="button"><svg class="i tab-btn__ico" aria-hidden="true"><use href="icons.svg#i-home"/></svg><span>Overview</span></button>
-      <button id="tab-btn-banking" class="tab-btn" data-tab="banking" role="tab" aria-controls="tab-banking" aria-selected="false" tabindex="-1" type="button"><svg class="i tab-btn__ico" aria-hidden="true"><use href="icons.svg#i-arrows-left-right"/></svg><span>Transfer</span></button>
-      <button id="tab-btn-history" class="tab-btn" data-tab="history" role="tab" aria-controls="tab-history" aria-selected="false" tabindex="-1" type="button"><svg class="i tab-btn__ico" aria-hidden="true"><use href="icons.svg#i-receipt"/></svg><span>History</span></button>
+      <button id="tab-btn-viz" class="tab-btn active" data-tab="viz" data-dest="overview" role="tab" aria-controls="tab-viz" aria-selected="true" type="button"><svg class="i tab-btn__ico" aria-hidden="true"><use href="icons.svg#i-home"/></svg><span>Overview</span></button>
+      <button id="tab-btn-banking" class="tab-btn" data-tab="banking" data-dest="payments" role="tab" aria-controls="tab-banking" aria-selected="false" tabindex="-1" type="button"><svg class="i tab-btn__ico" aria-hidden="true"><use href="icons.svg#i-arrows-left-right"/></svg><span>Transfer</span></button>
+      <button id="tab-btn-history" class="tab-btn" data-tab="history" data-dest="transactions" role="tab" aria-controls="tab-history" aria-selected="false" tabindex="-1" type="button"><svg class="i tab-btn__ico" aria-hidden="true"><use href="icons.svg#i-receipt"/></svg><span>History</span></button>
     </div>
     <!-- Phone only: the bottom bar's Assistant item. It mirrors #btn-assistant (same open/close, same unread count). -->
     <button id="nav-assistant" class="nav-assistant" type="button" aria-controls="assistant-window" aria-expanded="false">
@@ -43,28 +38,90 @@
         <svg class="i i-20" aria-hidden="true"><use href="icons.svg#i-dots"/></svg><span class="more-btn__label" aria-hidden="true">More</span>
       </button>
       <div id="more-menu" class="more-menu" role="menu" aria-label="More pages" hidden>
-        <button id="menu-accounts" class="more-menu__item" type="button" role="menuitem" data-tab="accounts">
-          <svg class="i" aria-hidden="true"><use href="icons.svg#i-wallet"/></svg><span>Accounts</span><small>and budgets</small>
+        <button id="menu-accounts" class="more-menu__item" type="button" role="menuitem" data-tab="accounts" data-dest="accounts">
+          <svg class="i" aria-hidden="true"><use href="icons.svg#i-wallet"/></svg><span>Accounts</span>
         </button>
-        <button id="menu-insights" class="more-menu__item" type="button" role="menuitem" data-tab="insights">
+        <button id="menu-budgets" class="more-menu__item" type="button" role="menuitem" data-tab="accounts" data-dest="budgets">
+          <svg class="i" aria-hidden="true"><use href="icons.svg#i-target"/></svg><span>Budgets</span>
+        </button>
+        <button id="menu-insights" class="more-menu__item" type="button" role="menuitem" data-tab="insights" data-dest="insights">
           <svg class="i" aria-hidden="true"><use href="icons.svg#i-coin"/></svg><span>Insights</span>
         </button>
         <hr class="more-menu__rule">
-        <button id="menu-demos" class="more-menu__item" type="button" role="menuitem" data-tab="demos">
-          <svg class="i" aria-hidden="true"><use href="icons.svg#i-users"/></svg><span>Demos</span><small>personas</small>
+        <button id="menu-loans" class="more-menu__item" type="button" role="menuitem" data-tab="banking" data-dest="loans">
+          <svg class="i" aria-hidden="true"><use href="icons.svg#i-building-bank"/></svg><span>Loans</span>
+        </button>
+        <hr class="more-menu__rule">
+        <button id="menu-officer" class="more-menu__item" type="button" role="menuitem" data-tab="banking" data-dest="officer">
+          <svg class="i" aria-hidden="true"><use href="icons.svg#i-lock"/></svg><span>Bank officer</span>
+        </button>
+        <button id="menu-demos" class="more-menu__item" type="button" role="menuitem" data-tab="demos" data-dest="demos">
+          <svg class="i" aria-hidden="true"><use href="icons.svg#i-users"/></svg><span>Demo tools</span>
         </button>
       </div>
     </div>
   </nav>
 </header>
 
-<!-- ============ Exception banner (class, HTTP status, message) ============ -->
-<div id="exception-banner" class="exc-banner hidden" role="alert">
-  <div class="exc-banner__text"><span id="exception-banner-text">No error</span></div>
-  <button type="button" class="exc-banner__dismiss" id="exception-banner-close" aria-label="Dismiss error" title="Dismiss"><svg class="i" aria-hidden="true"><use href="icons.svg#i-x"/></svg></button>
-</div>
-
-<main id="workspaces" class="app-main" tabindex="-1">
+<div class="shell">
+  <nav id="sidebar" class="sidebar" aria-label="Dashboard">
+    <a class="sidebar__brand" href="#"><img src="campus-ledger.svg" alt="" width="30" height="30"><span>Campus Ledger</span></a>
+    <span id="persona-chip" class="appbar__demo hidden" role="status">
+      <span id="persona-chip-text">Demo</span>
+      <span aria-hidden="true">·</span>
+      <button type="button" id="btn-chip-restore" class="appbar__demo-restore" title="Return to your own ledger">Return to my data</button>
+    </span>
+    <ul class="sidebar__list">
+      <li><button type="button" class="side-link" data-dest="overview"><svg class="i" aria-hidden="true"><use href="icons.svg#i-home"/></svg><span>Overview</span></button></li>
+      <li><button type="button" class="side-link" data-dest="budgets"><svg class="i" aria-hidden="true"><use href="icons.svg#i-target"/></svg><span>Budgets</span></button></li>
+      <li><button type="button" class="side-link" data-dest="insights"><svg class="i" aria-hidden="true"><use href="icons.svg#i-chart"/></svg><span>Insights</span></button></li>
+    </ul>
+    <ul class="sidebar__list sidebar__list--secondary">
+      <li><button type="button" class="side-link" data-dest="transactions"><svg class="i" aria-hidden="true"><use href="icons.svg#i-receipt"/></svg><span>Transactions</span></button></li>
+    </ul>
+    <ul class="sidebar__list sidebar__list--secondary">
+      <li><button type="button" class="side-link" data-dest="payments"><svg class="i" aria-hidden="true"><use href="icons.svg#i-send"/></svg><span>Payments</span></button>
+        <ul class="side-sub" aria-label="Payments tasks">
+          <li><button type="button" class="side-sublink" data-dest="payments" data-task="cash"><svg class="i" aria-hidden="true"><use href="icons.svg#i-cash"/></svg><span>Deposit/withdraw</span></button></li>
+          <li><button type="button" class="side-sublink" data-dest="payments" data-task="bills"><svg class="i" aria-hidden="true"><use href="icons.svg#i-receipt"/></svg><span>Pay a bill</span></button></li>
+          <li><button type="button" class="side-sublink" data-dest="payments" data-task="duitnow"><svg class="i" aria-hidden="true"><use href="icons.svg#i-send"/></svg><span>DuitNow</span></button></li>
+        </ul></li>
+      <li><button type="button" class="side-link" data-dest="loans"><svg class="i" aria-hidden="true"><use href="icons.svg#i-building-bank"/></svg><span>Loans</span></button>
+        <ul class="side-sub" aria-label="Loan tasks">
+          <li><button type="button" class="side-sublink" data-dest="loans" data-task="loans"><svg class="i" aria-hidden="true"><use href="icons.svg#i-building-bank"/></svg><span>My loans</span></button></li>
+          <li><button type="button" class="side-sublink" data-dest="loans" data-task="loanapply"><svg class="i" aria-hidden="true"><use href="icons.svg#i-plus"/></svg><span>Apply for a loan</span></button></li>
+          <li><button type="button" class="side-sublink" data-dest="loans" data-task="loanpay"><svg class="i" aria-hidden="true"><use href="icons.svg#i-coin"/></svg><span>Pay instalment</span></button></li>
+        </ul></li>
+    </ul>
+    <ul class="sidebar__list sidebar__list--utility">
+      <li><button type="button" class="side-link" data-dest="officer"><svg class="i" aria-hidden="true"><use href="icons.svg#i-lock"/></svg><span>Bank officer</span></button></li>
+      <li><button type="button" class="side-link" data-dest="demos"><svg class="i" aria-hidden="true"><use href="icons.svg#i-users"/></svg><span>Demo tools</span></button></li>
+    </ul>
+    <div class="sidebar__account">
+      <button type="button" class="side-link side-account" data-dest="accounts">
+        <span class="side-account__avatar" aria-hidden="true"><svg class="i"><use href="icons.svg#i-wallet"/></svg></span>
+        <span class="side-account__text"><span class="side-account__name">Accounts</span><span class="side-account__meta" id="side-account-meta"></span></span>
+        <svg class="i side-account__chev" aria-hidden="true"><use href="icons.svg#i-chevron-right"/></svg>
+      </button>
+    </div>
+    <div class="side-status" id="persistence-bar">
+      <button type="button" class="side-status__btn" id="persistence-toggle" aria-expanded="false" aria-controls="persistence-panel" title="Data files">
+        <span class="side-status__dot" aria-hidden="true"></span>
+        <span class="side-status__text" id="persistence-summary">Loading…</span>
+      </button>
+      <div class="side-status__panel" id="persistence-panel" role="region" aria-label="Data files" hidden>
+        <p class="side-status__info" id="persistence-status-text">Persistence: loading…</p>
+        <button id="btn-reload-data" class="btn side-status__reload" type="button" title="POST /api/system/reload"><svg class="i" aria-hidden="true"><use href="icons.svg#i-refresh"/></svg>Reload from files</button>
+        <p class="side-status__credit">Campus Ledger · Universiti Malaya · WIX1002 Track 8</p>
+      </div>
+    </div>
+  </nav>
+  <main id="workspaces" class="app-main" tabindex="-1">
+    <!-- ============ Exception banner (class, HTTP status, message) ============ -->
+    <div id="exception-banner" class="exc-banner hidden" role="alert">
+      <div class="exc-banner__text"><span id="exception-banner-text">No error</span></div>
+      <button type="button" class="exc-banner__dismiss" id="exception-banner-close" aria-label="Dismiss error" title="Dismiss"><svg class="i" aria-hidden="true"><use href="icons.svg#i-x"/></svg></button>
+    </div>
   <!-- ============ Assistant floating window (was Tab 1: AI Financial Harness) ============ -->
   <section id="assistant-window" class="assistant-window" role="dialog" aria-modal="false" aria-labelledby="assistant-title" hidden>
     <h1 class="sr-only">Assistant</h1>
@@ -146,52 +203,48 @@
     <h1 class="sr-only" id="overview-page-title" tabindex="-1">Overview</h1>
 
     <div class="hero">
-      <div class="header-grid">
-        <section class="header-panel nw-panel" aria-label="Net worth summary">
-          <div class="nw-panel__head">
-            <span class="nw-eyebrow">Net worth</span>
-            <span class="nw-asof" id="nw-asof"></span>
-          </div>
-          <div class="nw-figure num" id="nw-figure" aria-live="polite"><span class="nw-whole">Loading…</span></div>
-          <div class="comp-bar" id="comp-bar" role="img" aria-label="Balance split by account type"></div>
-          <div class="comp-legend" id="comp-legend"></div>
-          <div class="nw-daily-spend">
-            <div class="nw-daily-spend__top"><span>Safe to spend</span><button type="button" id="btn-view-bills" class="bills-link" aria-haspopup="dialog" aria-controls="bills-dialog">View bills <span class="bills-link__count" id="bills-upcoming-count" hidden></span></button></div>
-            <strong class="num" id="safe-to-spend-per-day" aria-live="polite">Loading…</strong>
-            <small>Based on this month’s budgets and cash after reserves and bills.</small>
-          </div>
-        </section>
-
-        <section class="header-panel flow-panel" aria-label="Cash flow for the selected month">
-          <div class="month-switch">
-            <button type="button" class="month-switch__btn" id="btn-month-prev" aria-label="Previous month"><svg class="i" aria-hidden="true"><use href="icons.svg#i-chevron-left"/></svg></button>
-            <h2 class="month-switch__label" id="month-title" aria-live="polite"></h2>
-            <button type="button" class="month-switch__btn" id="btn-month-next" aria-label="Next month"><svg class="i" aria-hidden="true"><use href="icons.svg#i-chevron-right"/></svg></button>
-          </div>
-          <input id="ledger-month" type="month" required hidden aria-hidden="true" tabindex="-1">
-          <div class="flow-row">
-            <div class="flow-row__top"><span class="flow-row__name">In</span><span class="flow-row__val flow-row__val--in num" id="stat-income">…</span></div>
-            <div class="flow-track" aria-hidden="true"><div class="flow-fill flow-fill--in" id="flow-in-bar"></div></div>
-          </div>
-          <div class="flow-row">
-            <div class="flow-row__top"><span class="flow-row__name">Out</span><span class="flow-row__val flow-row__val--out num" id="stat-expense" aria-live="polite">Loading…</span></div>
-            <div class="flow-track" aria-hidden="true"><div class="flow-fill flow-fill--out" id="flow-out-bar"></div></div>
-          </div>
-          <button type="button" id="btn-add-expense" class="header-add-btn"><svg class="i" aria-hidden="true"><use href="icons.svg#i-plus"/></svg>Add expense</button>
-          <button type="button" class="flagged-link hidden" id="flagged-entry"></button>
-        </section>
+      <span class="hero__fx" aria-hidden="true"></span>
+      <svg class="hero__grain" aria-hidden="true"><filter id="hero-grain-filter"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" stitchTiles="stitch"/></filter><rect width="100%" height="100%" filter="url(#hero-grain-filter)"/></svg>
+      <div class="hero__left">
+        <div class="hero__lbl">Total balance <small id="nw-asof"></small></div>
+        <div class="hero__big num" id="nw-figure" aria-live="polite">Loading…</div>
+        <div class="comp-bar" id="comp-bar" role="img" aria-label="Balance split by account type"></div>
+        <div class="comp-legend" id="comp-legend"></div>
+      </div>
+      <div class="hero__right">
+        <div class="hero__lbl">Safe to spend</div>
+        <div class="hero__amt num" id="safe-to-spend-per-day" aria-live="polite">Loading…</div>
+        <p>From this month’s budgets and cash, after reserves and bills.</p>
+        <button type="button" id="btn-view-bills" class="hero__pill" aria-haspopup="dialog" aria-controls="bills-dialog">View bills › <span class="hero__pill-count" id="bills-upcoming-count" hidden></span></button>
       </div>
     </div>
 
+    <div class="month-row">
+      <div class="month-switch">
+        <button type="button" class="month-switch__btn" id="btn-month-prev" aria-label="Previous month"><svg class="i" aria-hidden="true"><use href="icons.svg#i-chevron-left"/></svg></button>
+        <h2 class="month-switch__label" id="month-title" aria-live="polite"></h2>
+        <button type="button" class="month-switch__btn" id="btn-month-next" aria-label="Next month"><svg class="i" aria-hidden="true"><use href="icons.svg#i-chevron-right"/></svg></button>
+      </div>
+      <small class="month-row__hint">Figures for this month</small>
+      <input id="ledger-month" type="month" required hidden aria-hidden="true" tabindex="-1">
+    </div>
+    <div class="strip">
+      <div class="strip__cell"><div class="k">Money in</div><div class="v num" id="stat-income">…</div><div class="flow-track" aria-hidden="true"><div class="flow-fill flow-fill--in" id="flow-in-bar"></div></div></div>
+      <div class="strip__cell"><div class="k">Money out</div><div class="v num" id="stat-expense" aria-live="polite">Loading…</div><div class="flow-track" aria-hidden="true"><div class="flow-fill flow-fill--out" id="flow-out-bar"></div></div></div>
+      <div class="strip__cell"><div class="k">Unusual spending</div><button type="button" class="flagged-link hidden" id="flagged-entry"></button><div class="strip__none">Nothing unusual this month.</div></div>
+    </div>
     <div class="ledger-main">
       <!-- Your accounts -->
       <section aria-labelledby="accounts-heading">
         <div class="section-head">
           <h2 id="accounts-heading" class="h2">Your accounts</h2>
+          <div class="panel-head__actions">
+          <button type="button" id="btn-overview-connect" class="section-link section-link--ink">+ Connect</button>
           <button type="button" id="btn-goto-accounts" class="section-link">Accounts &rsaquo;</button>
+          </div>
         </div>
         <div id="accounts-grid" class="accounts-grid"></div>
-        <div id="first-account" class="empty-box hidden"><h3 class="h3">Start with what you have.</h3><p class="muted">Add a wallet or bank account to begin your ledger.</p><button type="button" id="btn-first-account" class="btn btn--ink">Add your first account</button></div>
+        <div id="first-account" class="empty-box hidden"><h3 class="h3">Start with what you have.</h3><p class="muted">Add a wallet or bank account to begin your ledger.</p><button type="button" id="btn-first-account" class="btn btn--ink">Add your first account</button><button type="button" id="btn-first-connect" class="btn btn--ghost">Connect a bank or e-wallet</button></div>
       </section>
 
       <!-- Recent transactions and budgets -->
@@ -217,8 +270,6 @@
           </div>
         </section>
       </div>
-
-      </section>
     </div>
   </section>
 
@@ -263,7 +314,7 @@
         <p class="server-note">Filtered and sorted by the server.</p>
         <div class="table-wrap">
           <table class="tx-table">
-            <thead><tr><th>Date</th><th>Description</th><th>Category</th><th>Account</th><th>Recipient</th><th class="amount-heading">Amount</th><th class="col-act"><span class="sr-only">Actions</span></th></tr></thead>
+            <thead><tr><th>Date</th><th>Description</th><th>Category</th><th>Account</th><th>Recipient</th><th class="amount-heading">Amount</th></tr></thead>
             <tbody id="transactions-tbody"><tr><td colspan="7" class="empty-cell">Loading…</td></tr></tbody>
           </table>
         </div>
@@ -278,19 +329,27 @@
       <!-- Management: accounts and budgets -->
       <div class="page-head">
         <h1 class="page-title" id="accounts-page-title" tabindex="-1">Accounts</h1>
-        <p class="page-sub">Open or close accounts and set monthly budgets.</p>
+        <p class="page-sub" id="accounts-page-sub">Open or close accounts and set monthly budgets.</p>
       </div>
       <section id="ledger-controls" aria-label="Accounts and budgets">
         <div class="ledger-layout">
+          <div class="panel" id="providers-panel">
+            <div class="panel-head">
+              <h2 class="h2">Connected banks &amp; e-wallets</h2>
+              <div class="panel-head__actions"><button type="button" id="btn-sync-all" class="section-link" hidden>Sync all</button><button type="button" id="btn-connect-provider" class="section-link section-link--ink">+ Connect</button></div>
+            </div>
+            <p class="muted providers-note">Simulated connections. No real bank is contacted.</p>
+            <div id="providers-list" class="providers-list" aria-live="polite"><p class="muted">Loading…</p></div>
+          </div>
           <div class="panel">
             <div class="panel-head">
               <h2 class="h2">Accounts</h2>
-              <button type="button" id="btn-add-account" class="section-link">+ New account</button>
+              <button type="button" id="btn-add-account" class="section-link section-link--ink">+ New account</button>
             </div>
             <div id="accounts-list" class="table-wrap">
               <table class="data-table" id="accounts-table">
-                <thead><tr><th>ID</th><th>Type</th><th>Name</th><th>Balance (RM)</th><th></th></tr></thead>
-                <tbody id="accounts-tbody"><tr><td colspan="5" class="empty-cell">Loading…</td></tr></tbody>
+                <thead><tr><th>ID</th><th>Type</th><th>Source</th><th>Name</th><th>Balance (RM)</th><th></th></tr></thead>
+                <tbody id="accounts-tbody"><tr><td colspan="6" class="empty-cell">Loading…</td></tr></tbody>
               </table>
             </div>
 
@@ -316,14 +375,14 @@
             </form>
           </div>
 
-          <div class="panel">
+          <div class="panel budget-admin-panel">
             <div class="panel-head">
               <h2 class="h2" id="budget-management-title" tabindex="-1">Budgets</h2>
               <button class="btn btn--ink" id="btn-add-budget" type="button">+ Add Budget</button>
             </div>
             <div class="table-wrap">
               <table class="data-table">
-                <thead><tr><th>ID</th><th>Category</th><th>Limit RM</th><th>Alert %</th><th>Month</th><th></th></tr></thead>
+                <thead><tr><th>ID</th><th>Category</th><th>Limit RM</th><th>Alert %</th><th>Starts</th><th></th></tr></thead>
                 <tbody id="budgets-tbody"><tr><td colspan="6" class="empty-cell">Loading…</td></tr></tbody>
               </table>
             </div>
@@ -335,7 +394,7 @@
                 <label>Category <input name="category" required placeholder="Food"></label>
                 <label>Monthly Limit (RM) <input name="monthlyLimit" type="number" step="0.01" min="0.01" required placeholder="0.00"></label>
                 <label>Alert Threshold (%) <input name="alertThresholdPct" type="number" step="1" min="1" max="100" required placeholder="80"></label>
-                <label>Month (YYYY-MM) <input name="month" required pattern="\d{4}-\d{2}" placeholder="2026-12"></label>
+                <label>Starts (YYYY-MM) <input name="month" required pattern="\d{4}-\d{2}" placeholder="2026-12"></label>
               </div>
               <div class="form-actions">
                 <button type="button" class="btn btn--ghost" id="budget-form-cancel">Cancel</button>
@@ -395,6 +454,7 @@
         <div class="bank-nav__group" role="group" aria-labelledby="bank-nav-loans">
           <p class="bank-nav__heading" id="bank-nav-loans">Loans</p>
           <button type="button" class="bank-nav__btn" data-task="loans"><svg class="i" aria-hidden="true"><use href="icons.svg#i-building-bank"/></svg><span>My loans</span></button>
+          <button type="button" class="bank-nav__btn" data-task="loanapply"><svg class="i" aria-hidden="true"><use href="icons.svg#i-plus"/></svg><span>Apply for a loan</span></button>
           <button type="button" class="bank-nav__btn" data-task="loanpay"><svg class="i" aria-hidden="true"><use href="icons.svg#i-coin"/></svg><span>Pay instalment</span></button>
         </div>
         <div class="bank-nav__group" role="group" aria-labelledby="bank-nav-officer">
@@ -409,7 +469,8 @@
         <option value="bills">Pay a bill</option>
         <option value="payees">Payees</option>
         <option value="duitnow" selected>DuitNow</option>
-        <option value="loans">Loans</option>
+        <option value="loans">My loans</option>
+        <option value="loanapply">Apply for a loan</option>
         <option value="loanpay">Pay instalment</option>
         <option value="officer">Bank officer</option>
       </select>
@@ -558,8 +619,13 @@
         <!-- e. Loans -->
         <section class="bank-panel" data-banking-task="loans" hidden aria-labelledby="bank-title-loans">
           <h2 class="bank-title" id="bank-title-loans">My loans</h2>
+          <p class="bank-sub">Loans you have applied for and what is left on each.</p>
+          <div class="loan-list" id="loans-list"><p class="muted">Loading…</p></div>
+        </section>
+        <!-- e1. Apply for a loan (split from My loans) -->
+        <section class="bank-panel" data-banking-task="loanapply" hidden aria-labelledby="bank-title-loanapply">
+          <h2 class="bank-title" id="bank-title-loanapply">Apply for a loan</h2>
           <p class="bank-sub">The bank officer approves or rejects each application.</p>
-          <h3 class="bank-subtitle bank-subtitle--first">Apply for a loan</h3>
           <form id="loan-form" class="bank-form">
             <div class="bank-pair">
               <label class="bank-field">Account <select name="accountId" class="account-select"><option value="">(no accounts)</option></select></label>
@@ -577,8 +643,6 @@
             </div>
             <div class="bank-actions"><button type="submit" class="btn btn--brass">Apply</button></div>
           </form>
-          <h3 class="bank-subtitle">Your loans</h3>
-          <div class="loan-list" id="loans-list"><p class="muted">Loading…</p></div>
         </section>
 
         <!-- e2. Pay instalment (split from the Loans apply task) -->
@@ -598,8 +662,8 @@
                 <label class="pay-opt"><input type="radio" name="payOpt" value="other"><span class="pay-opt__name">Other amount</span></label>
               </div>
             </fieldset>
-            <label class="bank-field">Amount <span class="field-prefix"><span aria-hidden="true">RM</span><input name="amount" id="loan-pay-amount" class="amount-input" type="text" inputmode="numeric" autocomplete="off" value="0.00" data-cents></span></label>
-            <div class="bank-actions"><button type="submit" class="btn btn--brass" id="loan-pay-submit">Pay</button></div>
+            <label class="bank-field" id="loan-pay-amount-field">Amount <span class="field-prefix"><span aria-hidden="true">RM</span><input name="amount" id="loan-pay-amount" class="amount-input" type="text" inputmode="numeric" autocomplete="off" value="0.00" data-cents></span></label>
+            <div class="loan-pay-foot"><p class="loan-pay-sum" id="loan-pay-summary" aria-live="polite"></p><button type="submit" class="btn btn--brass" id="loan-pay-submit">Pay</button></div>
           </form>
         </section>
 
@@ -640,7 +704,7 @@
 <!-- ============ TAB 3: DEMOS (personas + director) ============ -->
 <section id="tab-demos" class="tab-panel" hidden aria-labelledby="demos-page-title">
   <div class="page-head">
-    <h1 class="page-title" id="demos-page-title" tabindex="-1">Demos</h1>
+    <h1 class="page-title" id="demos-page-title" tabindex="-1">Demo tools</h1>
     <p class="page-sub">Pick a persona and run its full demo. Everything happens in a separate demo ledger.</p>
   </div>
   <div class="demos-page">
@@ -779,13 +843,9 @@
 </div>
 <div class="form-actions"><button type="button" id="receipt-cancel" class="btn btn--ghost">Cancel</button><button type="submit" id="save-expense" class="btn btn--brass">Save expense</button></div>
 </form></dialog>
-</main>
 
-<!-- ============ Footer: persistence bar ============ -->
-<footer class="persist" id="persistence-bar">
-  <p class="persist__info"><span id="persistence-status-text">Persistence: loading…</span> <span class="muted">· Campus Ledger · Universiti Malaya · WIX1002 Track 8</span></p>
-  <button id="btn-reload-data" class="persist__reload" type="button" title="POST /api/system/reload"><svg class="i" aria-hidden="true"><use href="icons.svg#i-refresh"/></svg>Reload from files</button>
-</footer>
+</main>
+</div>
 
 <!-- ============ Assistant launcher ============ -->
 <div class="assistant-launcher">
@@ -821,6 +881,28 @@
               </div>
             </form>
   <div id="statement-result"></div>
+</dialog>
+<dialog id="connect-dialog" class="connect-dialog" aria-labelledby="connect-title">
+  <div class="statement-dialog__head"><h2 id="connect-title" class="h2">Connect a bank or e-wallet</h2><button type="button" class="icon-action" id="connect-close" aria-label="Close"><svg class="i" aria-hidden="true"><use href="icons.svg#i-x"/></svg></button></div>
+  <section id="connect-step-pick" class="connect-step">
+    <p class="bank-sub">Pick where your money is. Campus Ledger reads balances and history; it never moves money.</p>
+    <h3 class="connect-group">Banks</h3><div class="connect-grid" id="connect-grid-bank"></div>
+    <h3 class="connect-group">E-wallets</h3><div class="connect-grid" id="connect-grid-ewallet"></div>
+  </section>
+  <section id="connect-step-consent" class="connect-step" hidden>
+    <div class="connect-brand" id="connect-brand"></div>
+    <p>Campus Ledger will be able to read from <strong id="connect-label"></strong>:</p>
+    <ul class="connect-scopes"><li>Account names and balances</li><li>Transaction history</li></ul>
+    <p class="muted">It cannot send money, pay bills or change anything at the provider. You can disconnect at any time.</p>
+    <p class="connect-sim">Simulated connection for this demo. No real bank is contacted and no login is needed.</p>
+    <div class="form-actions"><button type="button" class="btn btn--ghost" id="connect-back">Back</button><button type="button" class="btn btn--ink" id="connect-allow">Allow and connect</button></div>
+  </section>
+  <section id="connect-step-done" class="connect-step" hidden>
+    <div class="connect-brand" id="connect-done-brand"></div>
+    <p id="connect-done-text"></p>
+    <ul class="connect-accounts" id="connect-done-accounts"></ul>
+    <div class="form-actions"><button type="button" class="btn btn--ink" id="connect-done">Done</button></div>
+  </section>
 </dialog>
 <script src="app.js"></script>
 </body>
