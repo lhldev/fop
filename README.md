@@ -12,7 +12,7 @@ DuitNow/FPX payments, budgets, and savings.
 - **AI via Pi agent:** `@earendil-works/pi-coding-agent` (`pi-config/`) running **ILMU-GLM-5.3** — built by
   YTL AI Labs in partnership with Z.ai on sovereign Malaysian infrastructure, adopted first at Universiti
   Malaya via the ILMUcode program — with direct bank, analyzer, and RAG MCP tools (`pi-config/mcp.json`).
-- **Two-tab web GUI** (static HTML/CSS/JS in `src/main/resources/web/`) plus an optional `Scanner` text
+- **Web GUI** (static HTML/CSS/JS in `src/main/resources/web/`): Overview, Transfer and History tabs, a More menu (Accounts, Budgets, Insights, Loans, Officer, Demos) and a floating Assistant window, plus an optional `Scanner` text
   menu (`--bank-menu`), both backed by the same Java ledger.
 
 ## UN Sustainable Development Goals
@@ -115,7 +115,7 @@ transactions, budgets, analytics, CLI) keeps working normally.
 src/main/java/my/um/fop/   Main.java · model/ · repository/ (T[] + int count) · service/
                            exception/ (custom exceptions) · ai/PiHarnessService.java
                            http/ (FinanceHandler, AiChatHandler, KnowledgeHandler, ...)
-src/main/resources/web/    Two-tab GUI (index.html, styles.css, app.js)
+src/main/resources/web/    Web GUI (index.html, styles.css, app.js)
 pi-config/                 Pi agent dir: models.json, mcp.json, settings.json
 mcp/                       Thin JSON-RPC stdio→HTTP adapters (bank, analyzer, rag) — no business logic
 knowledge/                 Malaysian finance RAG corpus (*.md)
@@ -148,7 +148,7 @@ Custom exceptions return `{ "error": "<SimpleName>", "message": "...", "timestam
 
 | Method & Path | Purpose |
 |---|---|
-| `GET /` | Two-tab web GUI (assets from `src/main/resources/web/`). |
+| `GET /` | Web GUI (assets from `src/main/resources/web/`). |
 | `GET /api/health` | Service health: model, agent dir, `fallbackPolicy`, `apiKeyConfigured`. |
 | `POST /api/ai/chat` (`{"prompt":"..."}`) · `GET /api/ai/chat?prompt=...` · `POST /api/ai/chat/stream` | Pi agent chat (SSE variant available); `AIServiceException` on any AI failure. |
 | `GET /api/knowledge/search?query=&limit=&sourceFilter=` · `GET /api/knowledge/document?filename=&section=` | Java keyword-overlap RAG over `knowledge/*.md` (backing the MCP tools). |
