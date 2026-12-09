@@ -300,6 +300,8 @@ async function fillExpense(page, amount, description) {
     await page.evaluate(() => { sessionStorage.removeItem('campus-dest'); sessionStorage.setItem('campus-tab','history'); });
     await page.reload();
     assert.equal(await page.evaluate(() => document.body.dataset.dest),'transactions');
+    assert.equal(await page.locator('#transactions-tbody .icon-action').count(), 0, 'History rows cannot be deleted');
+    assert.equal(await page.locator('#tab-history th.col-act').count(), 0, 'No actions column on History');
     assert.equal(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight + 1), true, 'History page itself must not scroll');
     await page.setViewportSize({width:1366, height:768});
     assert.equal(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight + 1), true, 'History page must not scroll at 1366x768');
@@ -327,7 +329,7 @@ async function fillExpense(page, amount, description) {
     assert.equal(await page.locator('.side-link[aria-current="page"]').count(),1);
     // Loans shows its two sub-items in the sidebar and no in-page task list.
     await go(page, 'loans');
-    assert.deepEqual(await page.locator('.side-sublink[data-dest="loans"]:visible').evaluateAll(btns => btns.map(b => b.dataset.task)), ['loans','loanpay']);
+    assert.deepEqual(await page.locator('.side-sublink[data-dest="loans"]:visible').evaluateAll(btns => btns.map(b => b.dataset.task)), ['loans','loanapply','loanpay']);
     assert.equal(await page.locator('.bank-nav').isVisible(), false);
     assert.equal(await page.locator('.side-sublink[data-dest="payments"]:visible').count(), 0, 'Payments sub-items stay collapsed off the Payments page');
     // Reload keeps the saved dest (sessionStorage campus-dest).
@@ -369,11 +371,15 @@ async function fillExpense(page, amount, description) {
     // Banking controls only exist visually once that page is selected.
     await go(page, 'payments');
     assert.equal(await page.locator('#banking-task').getAttribute('tabindex'),'-1');
-    for (const task of ['bills', 'payees', 'duitnow', 'loans', 'loanpay', 'officer', 'cash']) {
+    for (const task of ['bills', 'payees', 'duitnow', 'loans', 'loanapply', 'loanpay', 'officer', 'cash']) {
       await page.locator('#banking-task').selectOption(task);
       assert.deepEqual(await page.locator('#tab-banking [data-banking-task]:visible').evaluateAll(panels =>
         panels.map(panel => panel.dataset.bankingTask)), [task]);
     }
+    // The loan apply form moved off My loans onto its own Apply for a loan task.
+    await page.locator('#banking-task').selectOption('loans');
+    assert.equal(await page.locator('#tab-banking [data-banking-task="loans"] #loan-form').count(), 0, 'Apply form is not on My loans');
+    assert.equal(await page.locator('#tab-banking [data-banking-task="loanapply"] #loan-form').count(), 1, 'Apply form lives on Apply for a loan');
     // One-off DuitNow transfer by account number, end to end (bank -> number -> amount -> ledger).
     await page.locator('#banking-task').selectOption('duitnow');
     await page.locator('[data-dn-type="ACCOUNT"]').click();

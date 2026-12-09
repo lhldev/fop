@@ -89,6 +89,7 @@
       <li><button type="button" class="side-link" data-dest="loans"><svg class="i" aria-hidden="true"><use href="icons.svg#i-building-bank"/></svg><span>Loans</span></button>
         <ul class="side-sub" aria-label="Loan tasks">
           <li><button type="button" class="side-sublink" data-dest="loans" data-task="loans"><svg class="i" aria-hidden="true"><use href="icons.svg#i-building-bank"/></svg><span>My loans</span></button></li>
+          <li><button type="button" class="side-sublink" data-dest="loans" data-task="loanapply"><svg class="i" aria-hidden="true"><use href="icons.svg#i-plus"/></svg><span>Apply for a loan</span></button></li>
           <li><button type="button" class="side-sublink" data-dest="loans" data-task="loanpay"><svg class="i" aria-hidden="true"><use href="icons.svg#i-coin"/></svg><span>Pay instalment</span></button></li>
         </ul></li>
     </ul>
@@ -302,7 +303,7 @@
         <p class="server-note">Filtered and sorted by the server.</p>
         <div class="table-wrap">
           <table class="tx-table">
-            <thead><tr><th>Date</th><th>Description</th><th>Category</th><th>Account</th><th>Recipient</th><th class="amount-heading">Amount</th><th class="col-act"><span class="sr-only">Actions</span></th></tr></thead>
+            <thead><tr><th>Date</th><th>Description</th><th>Category</th><th>Account</th><th>Recipient</th><th class="amount-heading">Amount</th></tr></thead>
             <tbody id="transactions-tbody"><tr><td colspan="7" class="empty-cell">Loading…</td></tr></tbody>
           </table>
         </div>
@@ -442,6 +443,7 @@
         <div class="bank-nav__group" role="group" aria-labelledby="bank-nav-loans">
           <p class="bank-nav__heading" id="bank-nav-loans">Loans</p>
           <button type="button" class="bank-nav__btn" data-task="loans"><svg class="i" aria-hidden="true"><use href="icons.svg#i-building-bank"/></svg><span>My loans</span></button>
+          <button type="button" class="bank-nav__btn" data-task="loanapply"><svg class="i" aria-hidden="true"><use href="icons.svg#i-plus"/></svg><span>Apply for a loan</span></button>
           <button type="button" class="bank-nav__btn" data-task="loanpay"><svg class="i" aria-hidden="true"><use href="icons.svg#i-coin"/></svg><span>Pay instalment</span></button>
         </div>
         <div class="bank-nav__group" role="group" aria-labelledby="bank-nav-officer">
@@ -456,7 +458,8 @@
         <option value="bills">Pay a bill</option>
         <option value="payees">Payees</option>
         <option value="duitnow" selected>DuitNow</option>
-        <option value="loans">Loans</option>
+        <option value="loans">My loans</option>
+        <option value="loanapply">Apply for a loan</option>
         <option value="loanpay">Pay instalment</option>
         <option value="officer">Bank officer</option>
       </select>
@@ -605,8 +608,13 @@
         <!-- e. Loans -->
         <section class="bank-panel" data-banking-task="loans" hidden aria-labelledby="bank-title-loans">
           <h2 class="bank-title" id="bank-title-loans">My loans</h2>
+          <p class="bank-sub">Loans you have applied for and what is left on each.</p>
+          <div class="loan-list" id="loans-list"><p class="muted">Loading…</p></div>
+        </section>
+        <!-- e1. Apply for a loan (split from My loans) -->
+        <section class="bank-panel" data-banking-task="loanapply" hidden aria-labelledby="bank-title-loanapply">
+          <h2 class="bank-title" id="bank-title-loanapply">Apply for a loan</h2>
           <p class="bank-sub">The bank officer approves or rejects each application.</p>
-          <h3 class="bank-subtitle bank-subtitle--first">Apply for a loan</h3>
           <form id="loan-form" class="bank-form">
             <div class="bank-pair">
               <label class="bank-field">Account <select name="accountId" class="account-select"><option value="">(no accounts)</option></select></label>
@@ -624,8 +632,6 @@
             </div>
             <div class="bank-actions"><button type="submit" class="btn btn--brass">Apply</button></div>
           </form>
-          <h3 class="bank-subtitle">Your loans</h3>
-          <div class="loan-list" id="loans-list"><p class="muted">Loading…</p></div>
         </section>
 
         <!-- e2. Pay instalment (split from the Loans apply task) -->
