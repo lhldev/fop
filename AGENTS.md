@@ -7,12 +7,12 @@
 `docker-compose.yml` is the single source of compilation, audit, test, and runtime truth (`WORKDIR /app`), while zero-dependency relative defaults ensure the `.zip` archive also compiles and runs directly on a bare host JDK 21:
 
 - **Java Backend (Authoritative System of Record):** Pure Java (`com.sun.net.httpserver.HttpServer`, zero external JARs) owning all domain classes, abstract inheritance hierarchies, business rules, custom exceptions, plain-array (`T[]` + `int count`) storage, analytics aggregations, JSON serialization (`my.um.fop.util.Json`), and pipe-delimited `.txt` persistence (`data/*.txt`).
-- **Two-Tab Web GUI (`src/main/resources/web/`):** Static HTML/CSS/Vanilla JS served by the Java `HttpServer` and communicating strictly with the Java backend over HTTP/JSON:
-  1. **Tab 1 — AI Financial Harness (`ilmu-glm-5.3` + MCP Studio):** Conversational and action console where the Pi agent queries Malaysian finance documents (`knowledge/` via the `malaysian-finance-rag` MCP tools) and calls MCP tools to both query and mutate accounts, transactions, DuitNow/FPX feeds, and budgets. Fail-fast: harness failures render a prominent `#ai-error-panel` while the rest of the app keeps working.
-  2. **Tab 2 — Interactive Financial Visualizer & Ledger Dashboard:** Zero-dependency SVG/Canvas charts, budget burn-rate gauges, anomaly badges, and polymorphic CRUD/filter/sort controls powered by `GET /api/analytics/summary` and auto-refreshed after AI MCP mutations.
+- **Web GUI (`src/main/resources/web/`):** Static HTML/CSS/Vanilla JS served by the Java `HttpServer` and communicating strictly with the Java backend over HTTP/JSON. Navigation: Overview, Transfer and History tabs, a More menu (Accounts, Budgets, Insights, Loans, Officer, Demos) and a floating Assistant window. The two parts below were the original two tabs:
+  1. **Assistant window — AI Financial Harness (`ilmu-glm-5.3` + MCP Studio):** Conversational and action console where the Pi agent queries Malaysian finance documents (`knowledge/` via the `malaysian-finance-rag` MCP tools) and calls MCP tools to both query and mutate accounts, transactions, DuitNow/FPX feeds, and budgets. Fail-fast: harness failures render a prominent `#ai-error-panel` while the rest of the app keeps working.
+  2. **Ledger pages — Interactive Financial Visualizer & Ledger Dashboard:** Zero-dependency SVG/Canvas charts, budget burn-rate gauges, anomaly badges, and polymorphic CRUD/filter/sort controls powered by `GET /api/analytics/summary` and auto-refreshed after AI MCP mutations.
 - **Wrapped Pi Agent Runtime — Fail-Fast (NO AI Fallback):**
   - Wraps `@earendil-works/pi-coding-agent` (`pi --print --no-session`) configured via `pi-config/models.json` (`ilmu-glm-5.3`, built by YTL AI Labs in partnership with Z.ai on sovereign Malaysian infrastructure and adopted first at Universiti Malaya via the ILMUcode program) and `pi-config/mcp.json` (`"exposure": "direct"`).
-  - `PiHarnessService` is **fail-fast with no AI fallback**: a missing/blank `ILMU_API_KEY` throws `AIServiceException` (HTTP `503`), and any Pi process failure (CLI absent, non-zero exit, timeout, API error) throws `AIServiceException` (HTTP `502`). `AiChatHandler` catches it and returns structured exception JSON, which the GUI renders as a prominent error panel in the AI tab while the rest of the app continues working.
+  - `PiHarnessService` is **fail-fast with no AI fallback**: a missing/blank `ILMU_API_KEY` throws `AIServiceException` (HTTP `503`), and any Pi process failure (CLI absent, non-zero exit, timeout, API error) throws `AIServiceException` (HTTP `502`). `AiChatHandler` catches it and returns structured exception JSON, which the GUI renders as a prominent error panel in the Assistant window while the rest of the app continues working.
 
 ---
 
@@ -66,7 +66,7 @@ fop/
 │   │   │   ├── ai/                  # PiHarnessService (fail-fast ProcessBuilder wrapper, logs replies to data/ai_log.txt)
 │   │   │   ├── http/                # HttpServer controllers & static GUI file handler
 │   │   │   └── util/                # Zero-dependency JSON parser/serializer, ConfigService (config.txt/.env tiers) & string helpers
-│   │   └── resources/web/           # Two-tab GUI frontend assets (index.html, styles.css, app.js)
+│   │   └── resources/web/           # Web GUI frontend assets (index.html, styles.css, app.js)
 │   └── test/
 │       └── java/my/um/fop/          # Plain-array, exception, persistence & API tests (TestRunner.java)
 ├── mcp/                             # MCP stdio servers (bank-server.js, analyzer-server.js, rag-server.js + shared finance-bridge.js adapter)
@@ -142,7 +142,7 @@ Every `.java` file is graded against **Part A** of `FOP_Project_Report_Template.
 ### 3.4 Custom Exceptions & Deterministic Trigger Rules (Part A §4, Report Section 3.3)
 Place all custom exceptions in `my.um.fop.exception` with class-level Javadoc documenting **(1) exact class/method/condition when thrown** and **(2) exact HTTP controller boundary where caught and resulting status/banner**:
 - `InvalidTransactionAmountException` (HTTP `400`): amount $\le 0$, NaN/unparseable number, or exceeds per-transaction cap.
-- `AIServiceException` (HTTP `503` for unconfigured key, `502` for harness/API failures): thrown by `PiHarnessService` when `ILMU_API_KEY` is missing/blank, the `pi` CLI is unavailable, the process times out or exits non-zero, or the live API errors. Caught by `AiChatHandler` (JSON error body, and a terminal error frame on the SSE stream path) and rendered as the prominent `#ai-error-panel` in the AI tab — there is **no AI fallback**.
+- `AIServiceException` (HTTP `503` for unconfigured key, `502` for harness/API failures): thrown by `PiHarnessService` when `ILMU_API_KEY` is missing/blank, the `pi` CLI is unavailable, the process times out or exits non-zero, or the live API errors. Caught by `AiChatHandler` (JSON error body, and a terminal error frame on the SSE stream path) and rendered as the prominent `#ai-error-panel` in the Assistant window — there is **no AI fallback**.
 - `InsufficientBalanceException` (HTTP `422`): expense, transfer, or transaction reversal would drop an account below its polymorphic minimum balance.
 - `BudgetLimitExceededException` (HTTP `422`):
   - **On `POST/PUT /api/budgets`:** thrown when `monthlyLimit <= 0` or `alertThresholdPct` is outside `1..100`.
@@ -251,7 +251,7 @@ Instead of custom LLM HTTP clients or MCP protocol loops, `PiHarnessService` inv
 
 ---
 
-## 5. HTTP API & Two-Tab GUI Contract
+## 5. HTTP API & Web GUI Contract
 
 ### 5.1 HTTP/JSON Endpoints (Report Section 3.5)
 Everything can be accessed from `127.0.0.1:8080`, and `HttpServer` returns UTF-8 JSON (`Content-Type: application/json; charset=utf-8`). Caught custom exceptions return `{ "error": "<ExceptionSimpleName>", "message": "...", "timestamp": "<ISO-8601>" }`.
@@ -267,14 +267,14 @@ Everything can be accessed from `127.0.0.1:8080`, and `HttpServer` returns UTF-8
 | `GET /api/system/persistence-status` | Return `data/*.txt` paths, record counts, last load/save timestamps, and `lastSaveError`. |
 | `POST /api/system/reload` | Re-read `data/*.txt` on demand; surface `CorruptedDataFileException` as HTTP `422` for live GUI demonstration. |
 
-### 5.2 Two-Tab GUI Requirements (Part A §3 & Report Section 4)
-1. **Tab 1 — AI Financial Harness (`ilmu-glm-5.3` + MCP Studio):** Prompt console, quick-action chips (*"Sync DuitNow/TNG feed via MCP"*, *"Audit my food budget & flag anomalies"*, *"How do PTPTN & LHDN lifestyle reliefs work?"*), cited `knowledge/*.md` sources, and automatic refresh of Tab 2 analytics after MCP mutations. User-facing UI text does **not** mention "RAG" (it calls the feature **AI Financial Assistant / Knowledge**). `AIServiceException` failures render in the prominent `#ai-error-panel` instead of a fake answer.
-2. **Tab 2 — Interactive Financial Visualizer & Ledger Dashboard:**
+### 5.2 Web GUI Requirements (Part A §3 & Report Section 4)
+1. **Assistant window — AI Financial Harness (`ilmu-glm-5.3` + MCP Studio):** Prompt console, quick-action chips (*"Sync DuitNow/TNG feed via MCP"*, *"Audit my food budget & flag anomalies"*, *"How do PTPTN & LHDN lifestyle reliefs work?"*), cited `knowledge/*.md` sources, and automatic refresh of the ledger pages after MCP mutations. User-facing UI text does **not** mention "RAG" (it calls the feature **AI Financial Assistant / Knowledge**). `AIServiceException` failures render in the prominent `#ai-error-panel` instead of a fake answer.
+2. **Ledger pages (Overview, History, Accounts, Budgets, Insights) — Interactive Financial Visualizer & Ledger Dashboard:**
    - Zero-dependency SVG/Canvas charts from `GET /api/analytics/summary`: **Category Spending Breakdown**, **Monthly Income vs. Expense Cashflow**, **Budget Burn-Rate & Threshold Gauges** (changing color at `ALERT_THRESHOLD_PCT` and `>100%`), and **Polymorphic Account Distribution**.
-   - Full CRUD forms (including the *"Force Override Budget Limit"* checkbox for `allowOverBudget`), **Flagged Unusual Expense Badges**, and server-backed filter/sort controls.
+   - CRUD forms for accounts, budgets, payees and bills; transactions come from deposits, withdrawals, transfers and payments (including the *"Force Override Budget Limit"* checkbox for `allowOverBudget`), **Flagged Unusual Expense Badges**, and server-backed filter/sort controls.
 3. **Persistent Top Banners:**
    - **Custom Exception Error Banner:** Displays the exact exception class name, HTTP status, and message on any error or corrupted file reload.
-   - **Persistence Status Bar:** Shows live `.txt` record counts, timestamps, and reload trigger from `/api/system/persistence-status` and `/api/system/reload`.
+   - **Persistence Status (`#persistence-bar`, a sidebar chip):** Shows live `.txt` record counts, timestamps, and reload trigger from `/api/system/persistence-status` and `/api/system/reload`.
 
 ---
 

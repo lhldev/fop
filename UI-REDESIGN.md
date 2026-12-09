@@ -1,4 +1,6 @@
 # Campus Ledger × Receipt Book
+> Superseded: this is the early-December brief. The shipped GUI uses Overview, Transfer and History tabs, a More menu and a floating Assistant window (see AGENTS.md §1 and DESIGN.md).
+
 Final UI/UX brief for the Malaysian Student Budget & Expense Tracker.
 
 ## Campus Ledger home

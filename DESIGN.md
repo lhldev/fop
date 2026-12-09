@@ -263,8 +263,8 @@ Exception banner (`#exception-banner`): sticky, danger-bg, 4px danger left borde
 - **Force Override Budget Limit:** checkbox `allowOverBudget` in the receipt dialog and Banking forms.
 - **Anomaly badges:** "unusual" pill on Recent and All-transactions rows, the Ledger hero flagged row, and "unusual spending" notices in the Assistant sidebar.
 - **Server-side filter/sort:** "Filter and sort" disclosure and search above All transactions; state `txFilterState` is sent as query parameters to `GET /api/transactions`.
-- **Exception banner:** `#exception-banner` below the app bar. **Persistence bar:** `#persistence-bar` footer.
-- **Tab 1 AI console:** the Assistant page (mode badge, sources, tool activity).
+- **Exception banner:** `#exception-banner` below the app bar. **Persistence status:** `#persistence-bar`, a chip in the sidebar.
+- **AI console:** the floating Assistant window (mode badge, sources, tool activity).
 
 ## Do's and Don'ts
 
