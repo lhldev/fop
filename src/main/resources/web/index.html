@@ -227,7 +227,7 @@
         <div class="section-head">
           <h2 id="accounts-heading" class="h2">Your accounts</h2>
           <div class="panel-head__actions">
-          <button type="button" id="btn-overview-connect" class="section-link">+ Connect</button>
+          <button type="button" id="btn-overview-connect" class="section-link section-link--ink">+ Connect</button>
           <button type="button" id="btn-goto-accounts" class="section-link">Accounts &rsaquo;</button>
           </div>
         </div>
@@ -324,7 +324,7 @@
           <div class="panel" id="providers-panel">
             <div class="panel-head">
               <h2 class="h2">Connected banks &amp; e-wallets</h2>
-              <div class="panel-head__actions"><button type="button" id="btn-sync-all" class="section-link" hidden>Sync all</button><button type="button" id="btn-connect-provider" class="section-link">+ Connect</button></div>
+              <div class="panel-head__actions"><button type="button" id="btn-sync-all" class="section-link" hidden>Sync all</button><button type="button" id="btn-connect-provider" class="section-link section-link--ink">+ Connect</button></div>
             </div>
             <p class="muted providers-note">Simulated connections. No real bank is contacted.</p>
             <div id="providers-list" class="providers-list" aria-live="polite"><p class="muted">Loading…</p></div>
@@ -332,7 +332,7 @@
           <div class="panel">
             <div class="panel-head">
               <h2 class="h2">Accounts</h2>
-              <button type="button" id="btn-add-account" class="section-link">+ New account</button>
+              <button type="button" id="btn-add-account" class="section-link section-link--ink">+ New account</button>
             </div>
             <div id="accounts-list" class="table-wrap">
               <table class="data-table" id="accounts-table">
@@ -645,8 +645,8 @@
                 <label class="pay-opt"><input type="radio" name="payOpt" value="other"><span class="pay-opt__name">Other amount</span></label>
               </div>
             </fieldset>
-            <label class="bank-field">Amount <span class="field-prefix"><span aria-hidden="true">RM</span><input name="amount" id="loan-pay-amount" class="amount-input" type="text" inputmode="numeric" autocomplete="off" value="0.00" data-cents></span></label>
-            <div class="bank-actions"><button type="submit" class="btn btn--brass" id="loan-pay-submit">Pay</button></div>
+            <label class="bank-field" id="loan-pay-amount-field">Amount <span class="field-prefix"><span aria-hidden="true">RM</span><input name="amount" id="loan-pay-amount" class="amount-input" type="text" inputmode="numeric" autocomplete="off" value="0.00" data-cents></span></label>
+            <div class="loan-pay-foot"><p class="loan-pay-sum" id="loan-pay-summary" aria-live="polite"></p><button type="submit" class="btn btn--brass" id="loan-pay-submit">Pay</button></div>
           </form>
         </section>
 

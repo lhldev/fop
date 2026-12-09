@@ -2468,7 +2468,7 @@ function renderProviders() {
       sync.addEventListener("click", async () => {
         try { await api("POST", "/api/providers/" + encodeURIComponent(p.code) + "/sync", {}); await refreshAll(); } catch (e) { /* banner shown */ }
       });
-      const disc = el("button", { class: "section-link", type: "button" }, "Disconnect");
+      const disc = el("button", { class: "section-link section-link--danger", type: "button" }, "Disconnect");
       disc.addEventListener("click", async () => {
         if (!confirm("Disconnect " + p.label + "? Its accounts and history stay in your ledger as manual accounts.")) return;
         try { await api("DELETE", "/api/providers/" + encodeURIComponent(p.code)); await refreshAll(); } catch (e) { /* banner shown */ }
@@ -2601,6 +2601,15 @@ const ACCOUNT_STYLE = {
   STABLECOIN: { label: "USDT stablecoin", cls: "usdt" }
 };
 const EWALLET_CAP = 1500, STABLECOIN_FEE = 1, SAVINGS_RATE_PCT = 2.5;
+/* Linked cards take a dark tone of their bank's colour, so cards of the same type look different. */
+const PROVIDER_CARD_BG = {
+  MAYBANK: "#5B5317", CIMB: "#6B1E22", PBB: "#7A1F3D", RHB: "#14505A", HLB: "#1E3550", AMBANK: "#3F1717",
+  TNG: "#1F3B6E", BOOST: "#6A1F2B", SHOPEEPAY: "#7A3218", GXBANK: "#3A2560", BOOSTBANK: "#26282D", AEON: "#5C1F4A", RYT: "#23246B"
+};
+function cardBgFor(accountId) {
+  const prov = providerByAccount.get(accountId);
+  return prov && PROVIDER_CARD_BG[prov.code] ? PROVIDER_CARD_BG[prov.code] : "";
+}
 const fmtWhole = (n) => Number.isInteger(n) ? n.toLocaleString("en-MY")
   : n.toLocaleString("en-MY", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -2619,8 +2628,10 @@ function accountRule(a) {
 function bankCardElement(a, ruleText) {
   const st = ACCOUNT_STYLE[a.type] || { label: prettyType(a.type), cls: "usdt" };
   const rule = ruleText;
-  const card = el("article", { class: "bank-card bank-card--" + st.cls });
+  const card = el("article", { class: "bank-card bank-card--" + st.cls, "data-id": a.id });
   const prov = providerByAccount.get(a.id);
+  const bg = cardBgFor(a.id);
+  if (bg) card.style.setProperty("--card-bg", bg);
   const ruleWithProv = prov ? rule + " · " + (prov.status === "CONNECTED" ? fmtAgo(prov.lastSynced) : "Disconnected") : rule;
   card.innerHTML =
     '<div class="bank-card__top"><span class="bank-card__meta">' + (prov ? '<span class="bank-card__prov" title="' + esc(prov.label) + '">' + providerLogo(prov, 20) + '</span>' : "") + '<span class="bank-card__type">' + esc(st.label) + '</span></span><span class="bank-card__id" title="' + esc(a.id) + '">' + esc(a.id) + '</span></div>' +
@@ -3479,10 +3490,11 @@ function renderDuitnowAccounts() {
   }
   const cards = accountsCache.map((a) => {
     const st = ACCOUNT_STYLE[a.type] || { label: prettyType(a.type), cls: "usdt" };
+    const bg = cardBgFor(a.id);
     const fee = a.type === "STABLECOIN" ? `<span class="fee-pill">+RM ${esc(STABLECOIN_FEE)} fee</span>` : "";
     return (checked) =>
       `<label class="from-card"><input type="radio" name="accountId" value="${esc(a.id)}"${checked ? " checked" : ""}>` +
-      `<span class="bank-card bank-card--${st.cls} from-card__face">` +
+      `<span class="bank-card bank-card--${st.cls} from-card__face"${bg ? ` style="--card-bg:${bg}"` : ""}>` +
         `<span class="bank-card__top"><span class="bank-card__type">${esc(st.label)}</span><span class="bank-card__id" title="${esc(a.id)}">${esc(a.id)}</span></span>` +
         `<span class="bank-card__mid"><span class="bank-card__chip" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span></span>` +
         `<span class="bank-card__balance num" title="${esc(fmtSigned(a.balance))}">${esc(fmtSigned(a.balance))}</span></span>` +
@@ -3966,6 +3978,8 @@ function syncLoanPayOption() {
     if (fullEl) fullEl.textContent = "RM 0.00";
     setCents(amount, 0);
     amount.readOnly = true;
+    $("loan-pay-amount-field").hidden = true;
+    updateLoanPaySummary();
     return;
   }
   radios.forEach((r) => { r.disabled = false; });
@@ -3983,6 +3997,21 @@ function syncLoanPayOption() {
     if (amount.readOnly) setCents(amount, 0); /* Switching INTO other from monthly/full. */
     amount.readOnly = false;
   }
+  $("loan-pay-amount-field").hidden = !(loan && checkedOpt && checkedOpt.value === "other");
+  updateLoanPaySummary();
+}
+
+/* Footer line and button label for Pay instalment; display only, the server does the paying. */
+function updateLoanPaySummary() {
+  const sum = $("loan-pay-summary"), btn = $("loan-pay-submit");
+  if (!sum || !btn) return;
+  const picked = $("loan-pay-cards").querySelector('input[name="loanId"]:checked');
+  const loan = picked ? loansCache.find((l) => l.status === "ACTIVE" && l.id === picked.value) : null;
+  const cents = centsOf($("loan-pay-amount"));
+  if (!loan) { sum.textContent = "Pick a loan to pay."; btn.textContent = "Pay"; return; }
+  if (!cents) { sum.textContent = "Enter an amount to pay."; btn.textContent = "Pay"; return; }
+  sum.innerHTML = "<strong>" + esc(fmtRM(cents / 100)) + "</strong> from " + esc(accountName(loan.accountId));
+  btn.textContent = "Pay " + fmtRM(cents / 100);
 }
 
 function openLoanPayment(loanId) {
@@ -4009,22 +4038,20 @@ function renderLoanPayCards() {
     html +=
       '<label class="loan-pick__card"><input type="radio" name="loanId" value="' + esc(l.id) + '"' +
       (l.id === prev ? " checked" : "") + ">" +
-      '<span class="payee-row__name ellipsis" title="' + esc(name) + '">' + esc(name) + "</span>" +
-      '<span class="payee-row__sub ellipsis" title="' + esc(l.id) + '">' + esc(l.id) + "</span>" +
-      '<span class="payee-row__sub num">' + esc(fmtRM(l.outstanding)) + " left</span>" +
-      '<span class="payee-row__sub ellipsis" title="' + esc(monthly) + '">' + esc(monthly) + "</span>" +
-      '<span class="payee-row__check" aria-hidden="true">' + ico("check") + "</span></label>";
+      '<span class="loan-pick__head"><span class="loan-pick__name ellipsis" title="' + esc(name) + '">' + esc(name) + '</span><span class="loan-pick__id">' + esc(l.id) + '</span></span>' +
+      '<span class="loan-pick__amt num">' + esc(fmtRM(l.outstanding)) + '</span><span class="loan-pick__lbl">left to pay</span>' +
+      '<span class="loan-pick__meta" title="' + esc(monthly) + '">' + esc(monthly) + "</span>" +
+      '<span class="loan-pick__check" aria-hidden="true">' + ico("check") + "</span></label>";
   });
   pending.forEach((l) => {
     const name = prettyType(l.loanType) + " loan";
     const monthly = fmtRM(l.monthlyInstalment) + " a month \u00b7 from " + accountName(l.accountId);
     html +=
       '<div class="loan-pick__card is-disabled" aria-disabled="true">' +
-      '<span class="payee-row__name ellipsis" title="' + esc(name) + '">' + esc(name) + "</span>" +
-      '<span class="payee-row__sub ellipsis" title="' + esc(l.id) + '">' + esc(l.id) + "</span>" +
-      '<span class="payee-row__sub num">' + esc(fmtRM(l.outstanding)) + " left</span>" +
-      '<span class="payee-row__sub ellipsis" title="' + esc(monthly) + '">' + esc(monthly) + "</span>" +
-      '<span class="payee-row__sub">Waiting for officer approval</span></div>';
+      '<span class="loan-pick__head"><span class="loan-pick__name ellipsis" title="' + esc(name) + '">' + esc(name) + '</span><span class="loan-pick__id">' + esc(l.id) + '</span></span>' +
+      '<span class="loan-pick__amt num">' + esc(fmtRM(l.outstanding)) + '</span><span class="loan-pick__lbl">left to pay</span>' +
+      '<span class="loan-pick__meta" title="' + esc(monthly) + '">' + esc(monthly) + "</span>" +
+      '<span class="loan-pick__badge">Waiting for officer approval</span></div>';
   });
   if (!active.length && !pending.length) {
     html = '<p class="muted">No unfinished loans.</p>' +
@@ -4544,6 +4571,7 @@ $("history-month-prev").addEventListener("click", () => shiftMonth(-1));
 $("history-month-next").addEventListener("click", () => shiftMonth(1));
 $("retry-spending").addEventListener("click", refreshAnalytics);
 $("loan-pay-cards").addEventListener("change", () => syncLoanPayOption());
+$("loan-pay-amount").addEventListener("input", updateLoanPaySummary);
 $("loan-pay-opts").addEventListener("change", (ev) => {
   if (ev.target && ev.target.name === "payOpt" && ev.target.value === "other") {
     /* Only the user clicking Other focuses the freed amount field. */
@@ -5090,7 +5118,7 @@ async function refreshDirectorBudgets(force) {
 
 /* Demo accounts: the Overview bank card plus how far this demo has moved each balance. */
 function renderDirectorAccounts(net) {
-  const key = JSON.stringify([accountsCache.map((a) => [a.id, a.balance, a.name, a.type]), net]);
+  const key = JSON.stringify([accountsCache.map((a) => [a.id, a.balance, a.name, a.type, providerByAccount.get(a.id) ? providerByAccount.get(a.id).code + ":" + providerByAccount.get(a.id).status : ""]), net]);
   if (key === lastDirectorAccountsKey) return;
   lastDirectorAccountsKey = key;
   const wrap = $("director-accounts");

@@ -79,6 +79,9 @@ async function fillExpense(page, amount, description) {
     await checkText(page,'#accounts-tbody','RM 100.00');
     await go(page, 'overview');
     assert.equal(await page.locator('.side-link[data-dest="overview"]').getAttribute('aria-current'),'page');
+    assert.equal(await page.locator('#btn-overview-connect').evaluate(b => getComputedStyle(b).textDecorationLine), 'none', 'section links are buttons');
+    assert.equal(await page.locator('#btn-overview-connect').evaluate(b => getComputedStyle(b).borderTopWidth), '1px', 'section links are buttons');
+    const bg = (sel) => page.locator(sel).evaluate(c => getComputedStyle(c).getPropertyValue('--card-bg').trim());
     const today = new Date().toLocaleDateString('sv-SE', {timeZone:'Asia/Kuala_Lumpur'});
     const [year, monthNumber, day] = today.split('-').map(Number);
     const remainingDays = new Date(Date.UTC(year, monthNumber, 0)).getUTCDate() - day + 1;
@@ -298,6 +301,11 @@ async function fillExpense(page, amount, description) {
     await page.reload();
     assert.equal(await page.evaluate(() => document.body.dataset.dest),'transactions');
     assert.equal(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight + 1), true, 'History page itself must not scroll');
+    await page.setViewportSize({width:1366, height:768});
+    assert.equal(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight + 1), true, 'History page must not scroll at 1366x768');
+    assert.equal(await page.evaluate(() => { const w = [...document.querySelectorAll('#tab-history .table-wrap')].find(x => x.offsetParent); return !!w && getComputedStyle(w).overflowY === 'auto' && w.getBoundingClientRect().bottom <= innerHeight; }), true, 'History rows scroll inside the table, which fits the window');
+    await page.setViewportSize({width:1280, height:700});
+    assert.equal(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight + 1), true, 'History page must not scroll at 1280x700');
     await page.setViewportSize({width:1280, height:600});
     await page.locator('#ledger-filters').evaluate(d => { d.open = true; });
     assert.equal(await page.evaluate(() => [...document.querySelectorAll('#tab-history .table-wrap')].find(w => w.offsetParent).clientHeight >= 100), true, 'Short window still shows History rows');
@@ -528,6 +536,13 @@ async function fillExpense(page, amount, description) {
     await payRadio.waitFor({state:'attached'});
     assert.equal(await payRadio.isChecked(), true, 'single active loan is auto-checked');
     await checkText(page, '#loan-pay-opt-monthly', 'RM 127.50');
+    await checkText(page, '#loan-pay-summary', 'RM 127.50');
+    assert.equal((await page.locator('#loan-pay-submit').textContent()).trim(), 'Pay RM 127.50');
+    assert.equal(await page.locator('#loan-pay-amount-field').evaluate(f => f.hidden), true);
+    await page.locator('label.pay-opt', {has: page.locator('input[value="other"]')}).click();
+    assert.equal(await page.locator('#loan-pay-amount-field').evaluate(f => f.hidden), false);
+    await page.locator('label.pay-opt', {has: page.locator('input[value="monthly"]')}).click();
+    assert.equal(await page.locator('#loan-pay-amount-field').evaluate(f => f.hidden), true);
     const payNumber = text => Number(text.replace(/[^0-9.]/g, ''));
     const fullBefore = (await page.locator('#loan-pay-opt-full').textContent()).trim();
     const payAmount = page.locator('#loan-pay-amount');
@@ -627,6 +642,11 @@ async function fillExpense(page, amount, description) {
     assert.equal(await page.locator('link[rel=manifest]').getAttribute('href'),'manifest.webmanifest');
     assert.match(await page.evaluate(async () => (await navigator.serviceWorker.ready).active.scriptURL), /\/sw\.js$/);
     assert.equal(await page.evaluate(async () => (await caches.keys()).length > 0 && (await (await caches.open((await caches.keys())[0])).keys()).every(r => !new URL(r.url).pathname.startsWith('/api/'))), true);
+    assert.equal((await fetch(url + '/api/providers/RYT/link', {method:'POST', headers:{'Content-Type':'application/json'}, body:'{}'})).ok, true);
+    await page.reload(); await go(page, 'overview');
+    await page.locator('#accounts-grid .bank-card[data-id="RYT-SAV"]').waitFor();
+    assert.equal((await bg('#accounts-grid .bank-card[data-id="RYT-SAV"]')).toLowerCase(), '#23246b', 'linked Ryt card takes the Ryt colour');
+    assert.equal((await bg('#accounts-grid .bank-card[data-id="demo-wallet"]')).toLowerCase(), '#5a2630', 'unlinked e-wallet card keeps its type colour');
     assert.deepEqual(errors,[]);
     console.log('PASS: desktop/mobile ledger, AI error handling, restart, scheduled bills, linked payments, pay instalment options and saved bills.');
   } finally {
