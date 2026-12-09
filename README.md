@@ -53,18 +53,17 @@ pi --version   # verify `pi` is on PATH
 Java loads `config.txt` directly from the working directory (**Java never reads `.env`**; environment
 variables take precedence when both are set).
 
-```bash
-cp -n config.txt.example config.txt   # then set ILMU_API_KEY=... in config.txt
+These commands work identically on **Windows (PowerShell or Command Prompt), macOS, and Linux**:
 
+```text
 # 1. Compile
-mkdir -p out
-javac -encoding UTF-8 -Xlint:all -d out $(find src/main/java -name "*.java")
+javac -encoding UTF-8 -Xlint:all --source-path src/main/java -d out src/main/java/my/um/fop/Main.java
 
 # 2. Launch the Web GUI (default) at http://127.0.0.1:8080
-java -Dfile.encoding=UTF-8 -cp out:src/main/resources my.um.fop.Main
+java -cp out my.um.fop.Main
 
 # 3. Or launch the Scanner CLI text menu (shares the same HTTP server & ledger)
-java -Dfile.encoding=UTF-8 -cp out:src/main/resources my.um.fop.Main --bank-menu
+java -cp out my.um.fop.Main --bank-menu
 ```
 
 The `--bank-menu` mode offers a Customer menu and a Bank officer menu (loan approve/reject, monthly
