@@ -56,6 +56,10 @@ variables take precedence when both are set).
 These commands work identically on **Windows (PowerShell or Command Prompt), macOS, and Linux**:
 
 ```text
+# 0. Copy config.txt.example -> config.txt and set ILMU_API_KEY=... (required for AI chat)
+#    PowerShell / macOS / Linux: cp config.txt.example config.txt
+#    Windows Command Prompt:     copy config.txt.example config.txt
+
 # 1. Compile
 javac -encoding UTF-8 -Xlint:all --source-path src/main/java -d out src/main/java/my/um/fop/Main.java
 
